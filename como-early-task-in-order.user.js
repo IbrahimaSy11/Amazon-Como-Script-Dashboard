@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.256
+// @version      23.9.261
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -45,11 +45,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399T'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399Y'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399T', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.256');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399Y', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.261');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -89,6 +89,7 @@
     '#qa-qr-overlay[data-qa-pos="bottom-left"] { align-items: flex-end; justify-content: flex-start; }' +
     '#qa-qr-overlay[data-qa-pos="bottom-center"] { align-items: flex-end; justify-content: center; }' +
     '#qa-qr-overlay[data-qa-pos="bottom-right"] { align-items: flex-end; justify-content: flex-end; }' +
+    '#qa-qr-overlay[data-qa-pos="center"] { align-items: center; justify-content: center; }' +
     '#qa-qr-card {' +
       'pointer-events: auto; background: #ffffff !important;' +
       'border: 1px solid #d8e0e8; border-radius: 10px; width: 340px;' +
@@ -153,7 +154,7 @@
   var _qaOpenedAt = 0; /* Date.now() of the last open (echo guard) */
   var _qaRenderRAF = 0, _qaLastRenderedText = null; /* v23.9.256 (L11): rAF throttle + last rendered text */
   var _qaOpenedPointerType = 'mouse'; /* pointerType that opened it */
-  var _qaPos = 'bottom-right'; /* in-memory only; nothing is persisted */
+  var _qaPos = 'center'; /* in-memory only; nothing is persisted */
   var QA_POSITIONS = ['bottom-left', 'bottom-center', 'bottom-right'];
 
   function qaCleanText(value) {
@@ -334,6 +335,14 @@
     var leftBtn = _qaOverlay.querySelector('#qa-qr-left');
     var rightBtn = _qaOverlay.querySelector('#qa-qr-right');
     if (!leftBtn || !rightBtn) return;
+    /* v23.9.261: the centered default is not on the bottom row — both
+       arrows stay enabled there (left goes to bottom-left, right goes
+       to bottom-right, see qaMoveHorizontal). */
+    if (_qaPos === 'center') {
+      leftBtn.disabled = false;
+      rightBtn.disabled = false;
+      return;
+    }
     var idx = QA_POSITIONS.indexOf(_qaPos);
     if (idx < 0) idx = 2;
     leftBtn.disabled = idx === 0;
@@ -347,6 +356,14 @@
   }
 
   function qaMoveHorizontal(direction) {
+    /* v23.9.261: from the centered default the arrows move to the
+       bottom row on the pressed side (left -> bottom-left, right ->
+       bottom-right); the bottom row itself still moves one column. */
+    if (_qaPos === 'center') {
+      _qaPos = direction < 0 ? 'bottom-left' : 'bottom-right';
+      qaApplyPosition();
+      return;
+    }
     var idx = QA_POSITIONS.indexOf(_qaPos);
     if (idx < 0) idx = 2;
     var next = Math.max(0, Math.min(QA_POSITIONS.length - 1, idx + (direction < 0 ? -1 : 1)));
@@ -893,7 +910,6 @@
     #cbt-panel.dark .cbt-brand-link { color: #58a6ff; animation: cbtBrandGlowDark 2s ease-in-out infinite; }
     @media (prefers-reduced-motion: reduce) {
       .cbt-brand-link, #cbt-panel.dark .cbt-brand-link,
-      #cbt-profile-overlay.dark #cbt-profile-card .cbt-brand-link,
       #cbt-ac-drop.cbt-dark .cbt-brand-link {
         animation: none !important;
         text-shadow: 0 0 6px rgba(41,121,255,.55);
@@ -904,9 +920,6 @@
        The dropdown is NOT inside #cbt-panel, so the panel-scoped dark
        rules below do not reach it — it gets its own dark rules. */
     .cbt-brand-ac { display: block; text-align: center; padding: 8px 10px; border-top: 1px solid var(--cb-border); background: #f8fafc; }
-    #cbt-profile-card .cbt-brand { flex-shrink: 0; }
-    #cbt-profile-overlay.dark #cbt-profile-card .cbt-brand { color: #9ecbff; }
-    #cbt-profile-overlay.dark #cbt-profile-card .cbt-brand-link { color: #58a6ff; animation: cbtBrandGlowDark 2s ease-in-out infinite; }
     #cbt-controls { display: flex; gap: 10px; align-items: center; }
     #cbt-controls > span {
       cursor: pointer; color: var(--cb-text2); font-size: 13px; font-weight: 700;
@@ -2245,11 +2258,13 @@
       pointer-events: none;
     }
 
-    /* QR popup can only snap along the bottom row.
-       No free-floating coordinates are kept, which makes placement stable. */
+    /* QR popup snaps to the bottom row (left / center / right) or to the
+       middle of the screen ('center'). No free-floating coordinates are
+       kept, which makes placement stable. */
     #cbt-qr-overlay[data-qr-pos="bottom-left"]   { align-items:flex-end; justify-content:flex-start; }
     #cbt-qr-overlay[data-qr-pos="bottom-center"] { align-items:flex-end; justify-content:center; }
     #cbt-qr-overlay[data-qr-pos="bottom-right"]  { align-items:flex-end; justify-content:flex-end; }
+    #cbt-qr-overlay[data-qr-pos="center"]        { align-items:center; justify-content:center; }
     #cbt-qr-card {
       pointer-events: auto;
       background: #ffffff !important;
@@ -2822,60 +2837,8 @@
     }
     #cbt-panel .cbt-assoc, #cbt-panel .cbt-name-cell, #cbt-panel .cbt-search-row-name, #cbt-tp .cbt-tp-row-name { cursor: default; }
 
-    #cbt-profile-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; z-index: 2147483646; }
-    #cbt-profile-card { width: 680px; box-sizing: border-box; background: #fff; color: #172435; border: 1px solid #d4dce5; border-radius: 14px; overflow: hidden; font-family: var(--cb-sans, sans-serif); font-size: 16px; }
-    #cbt-profile-card header { display:flex; align-items:center; gap:12px; padding:16px; border-bottom:1px solid #d4dce5; }
-    #cbt-profile-card header strong { flex:1; min-width:0; white-space:nowrap; overflow-x:auto; }
-    #cbt-profile-card button { cursor:pointer; background:#2979ff; color:white; border:0; border-radius:6px; font-size:22px; width:32px; height:32px; }
-    .cbt-profile-controls { display:flex; align-items:center; justify-content:space-between; padding:14px 16px; white-space:nowrap; }
-    #cbt-profile-card select { font:inherit; margin-left:8px; padding:6px 10px; background:#f8fafc !important; color:#172435 !important; border:1px solid #cbd5e1; border-radius:6px; color-scheme:light; }
-    #cbt-profile-card select option { background:#f8fafc !important; color:#172435 !important; }
-    #cbt-profile-card .cbt-profile-controls label, #cbt-profile-card .cbt-profile-controls > span { color:inherit !important; }
-    #cbt-profile-card select:focus-visible { outline:2px solid #2979ff; outline-offset:2px; }
-    #cbt-profile-card .cbt-profile-period { display:inline-block; position:relative; margin-left:8px; vertical-align:middle; }
-    #cbt-profile-card .cbt-profile-period button { display:block; box-sizing:border-box; width:110px; height:36px; padding:6px 10px; font:inherit; text-align:left; white-space:nowrap; background:#f8fafc; color:#172435; border:1px solid #cbd5e1; border-radius:6px; }
-    #cbt-profile-card .cbt-profile-period-menu { display:block; position:absolute; left:0; top:100%; width:110px; z-index:10; padding:0; background:#f8fafc; border:1px solid #cbd5e1; box-sizing:border-box; border-radius:3px; overflow:hidden; }
-    #cbt-profile-card .cbt-profile-period-menu[hidden] { display:none !important; }
-    #cbt-profile-card .cbt-profile-period-menu button { display:block !important; width:100% !important; margin:0 !important; border:0; border-radius:0; }
-    #cbt-profile-overlay.dark .cbt-profile-period button,
-    #cbt-profile-overlay.dark .cbt-profile-period-menu { background:#18212d; color:#e6edf3; border-color:#334155; }
-    #cbt-profile-card .cbt-profile-period-menu button:hover { background:#000 !important; color:#fff !important; }
-    #cbt-profile-card .cbt-profile-period-menu button:focus-visible { outline:2px solid #2979ff; outline-offset:-2px; }
-    .cbt-profile-metrics { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; padding:0 16px 14px; }
-    .cbt-profile-metrics > div { background:#eff4fa; border-radius:8px; padding:12px; white-space:nowrap; }
-    .cbt-profile-metrics span { display:block; font-size:13px; }
-    .cbt-profile-metrics b { display:block; font-size:24px; font-variant-numeric:tabular-nums; }
-    .cbt-profile-table-wrap { max-height:300px; overflow:auto; margin:0 16px; }
-    #cbt-profile-card .cbt-profile-detail-row > td { padding:10px 8px 14px; background:#f0f6ff; }
-    #cbt-profile-card .cbt-profile-details { background:#fff; border:1px solid #93b4e7; border-left:4px solid #2979ff; border-radius:8px; padding:10px; }
-    #cbt-profile-card .cbt-profile-details-title { display:block; color:#174ea6; font-size:14px; margin-bottom:8px; }
-    #cbt-profile-card .cbt-profile-details-scroll { overflow-x:auto; }
-    #cbt-profile-card .cbt-profile-details th { background:#eaf2ff; font-size:12px; }
-    #cbt-profile-card .cbt-profile-details td { font-size:13px; }
-    #cbt-profile-overlay.dark #cbt-profile-card .cbt-profile-detail-row > td { background:#101c2d; }
-    #cbt-profile-overlay.dark #cbt-profile-card .cbt-profile-details { background:#18212d; border-color:#36577b; border-left-color:#58a6ff; }
-    #cbt-profile-overlay.dark #cbt-profile-card .cbt-profile-details-title { color:#9ecbff; }
-    #cbt-profile-overlay.dark #cbt-profile-card .cbt-profile-details th { background:#24364e; }
-    #cbt-profile-card table { width:100%; border-collapse:collapse; }
-    #cbt-profile-card button[data-profile-hour] { width:100%; height:auto; min-height:32px; padding:6px 8px; font:inherit; text-align:left; white-space:nowrap; background:transparent; color:inherit; transition:background-color 120ms ease; }
-    #cbt-profile-card button[data-profile-hour]:hover,
-    #cbt-profile-card button[data-profile-hour][aria-expanded="true"] { background:#dbeafe; color:#174ea6; }
-    #cbt-profile-card button[data-profile-hour]:focus-visible { outline:2px solid #2979ff; outline-offset:2px; background:#dbeafe; color:#174ea6; }
-    #cbt-profile-overlay.dark #cbt-profile-card button[data-profile-hour]:hover,
-    #cbt-profile-overlay.dark #cbt-profile-card button[data-profile-hour][aria-expanded="true"],
-    #cbt-profile-overlay.dark #cbt-profile-card button[data-profile-hour]:focus-visible { background:#1e3a5f; color:#e6f0ff; }
-    #cbt-profile-card th, #cbt-profile-card td { padding:10px 8px; white-space:nowrap; text-align:right; border-bottom:1px solid #d4dce5; }
-    #cbt-profile-card th:first-child, #cbt-profile-card td:first-child { text-align:left; }
-    #cbt-profile-card p { margin:14px 16px; font-size:12px; line-height:1.5; }
-    #cbt-profile-overlay.dark #cbt-profile-card { background:#0d1117; color:#dce6ef; border-color:#334155; }
-    #cbt-profile-overlay.dark .cbt-profile-metrics > div { background:#18212d; }
-    #cbt-profile-overlay.dark #cbt-profile-card select,
-    #cbt-profile-overlay.dark #cbt-profile-card select option { background:#18212d !important; color:#e6edf3 !important; border-color:#334155; color-scheme:dark; }
-    #cbt-profile-overlay.dark #cbt-profile-card header,
-    #cbt-profile-overlay.dark #cbt-profile-card th,
-    #cbt-profile-overlay.dark #cbt-profile-card td { border-color:#334155; }
-    #cbt-panel .cbt-assoc, #cbt-panel .cbt-name-cell, #cbt-panel .cbt-search-row-name, #cbt-tp .cbt-tp-row-name { cursor:pointer; }
-    #cbt-panel [title="Open associate profile"]:focus-visible, #cbt-tp [title="Open associate profile"]:focus-visible { outline:2px solid #2979ff; outline-offset:2px; }
+    /* v23.9.257: profile overlay/card styles removed with the profile
+       view. Names are no longer clickable (cursor: default above stays). */
     .cbt-ac-nm { overflow: visible; text-overflow: clip; flex-shrink: 0; }
     .cbt-ac-hd, .cbt-ac-foot, .cbt-ac-none { white-space: nowrap; }
 
@@ -4791,21 +4754,9 @@
           cbtBrandGuardLink(body);
         }
       }
-      var card = null;
-      try { card = document.querySelector('#cbt-profile-card'); } catch(eC) {}
-      if (card) {
-        var ph = card.querySelector('header');
-        if (ph) {
-          var p = ph.querySelector('[data-cbt-brand]');
-          if (!cbtBrandNodeIsGood(p)) {
-            if (p) { try { p.remove(); } catch(eR3) {} }
-            var closeBtn = ph.querySelector('[data-profile-close]');
-            var pn = cbtBrandNode('cbt-brand cbt-brand-profile');
-            try { if (closeBtn) ph.insertBefore(pn, closeBtn); else ph.appendChild(pn); } catch(eI2) {}
-          }
-          cbtBrandGuardLink(ph);
-        }
-      }
+      /* v23.9.257: profile view removed — no brand self-heal for a
+         profile card that can no longer exist. Header/footer/dropdown
+         branding is untouched. */
       /* v23.9.237: the associate-suggestions dropdown. One shared element
          (#cbt-ac-drop) serves both dialogs that show suggestions — the COMO
          Manager Action "Assign to Associate" dialog and the Outbound assign
@@ -4828,7 +4779,7 @@
          still healed exactly as before. */
     } catch(e) {}
   }
-  var _cbtBrandObserver = null, _cbtBrandProfileObserver = null;
+  var _cbtBrandObserver = null;
   var _cbtBrandLastCheck = 0, _cbtBrandCheckTimer = null;
   function cbtScheduleBrandCheck() {
     /* v23.9.253: no brand check while the tab is hidden — a mutation
@@ -4866,20 +4817,7 @@
       _cbtBrandObserver.observe(panel, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['href'] });
     } catch(e) {}
   }
-  function cbtStartBrandProfileObserver() {
-    try {
-      if (typeof MutationObserver !== 'function') return;
-      if (_cbtBrandProfileObserver) { try { _cbtBrandProfileObserver.disconnect(); } catch(e) {} }
-      var overlay = document.getElementById('cbt-profile-overlay');
-      if (!overlay) return;
-      _cbtBrandProfileObserver = new MutationObserver(function() { cbtScheduleBrandCheck(); });
-      _cbtBrandProfileObserver.observe(overlay, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['href'] });
-    } catch(e) {}
-  }
-  function cbtStopBrandProfileObserver() {
-    try { if (_cbtBrandProfileObserver) _cbtBrandProfileObserver.disconnect(); } catch(e) {}
-    _cbtBrandProfileObserver = null;
-  }
+  /* v23.9.257: profile view removed — brand profile observer deleted. */
   /* v23.9.237: the suggestions dropdown lives under document.body, not
      inside #cbt-panel, so the panel observer never sees it. It gets its
      own observer, started by acRender when the dropdown is created and
@@ -5610,7 +5548,7 @@
 
   var _liveRenderPending = false;
   function requestLiveRender() {
-    cbtScheduleProfileRefresh();
+    /* v23.9.257: profile view removed — no profile refresh on Live render. */
     /* Do not rebuild a hidden/non-mounted Live table. Data still updates in
        taskCache and renders immediately when Live becomes visible.
 
@@ -6208,7 +6146,12 @@
       card.style.zoom = popupScale;
 
     });
-    cbtScaleProfile();
+    /* v23.9.258: cbtScaleProfile() call deleted — v23.9.257 removed the
+       profile view (and the function) but left this one call behind.
+       It threw ReferenceError on every panel build, injectPanel()
+       caught it and returned with _panel2Ref null, so the dashboard
+       never showed up at all. Nothing to scale now that the profile
+       view is gone. */
     var drop = document.getElementById('cbt-ac-drop');
     if (drop) {
       drop.style.zoom = popupZ * ASSOCIATE_AUTOCOMPLETE_BASE_SCALE;
@@ -6236,11 +6179,7 @@
       var el = document.getElementById(id);
       if (el) el.classList.toggle('cbt-dark', dark);
     });
-    /* v23.9.243: the profile overlay uses the .dark class (like the panel),
-       not .cbt-dark — toggling the wrong class left an open profile on the
-       old theme when the theme was switched while it was open. */
-    var prof = document.getElementById('cbt-profile-overlay');
-    if (prof) prof.classList.toggle('dark', dark);
+    /* v23.9.257: profile view removed — no profile overlay to theme. */
   }
 
   function setUiScale(v, skipSave) {
@@ -8638,7 +8577,7 @@
       var rowCls  = (rk && rk <= 3) ? (' class="cbt-hof-' + rk + '"') : '';
       html += '<tr' + rowCls + '>' +
         '<td><span class="cbt-cw"><span class="cbt-cw-top">' +
-          '<span class="cbt-rank ' + rankCls + '" style="font-size:' + Math.min(16,22 / (String(rankTxt).length * .64)).toFixed(2) + 'px">' + rankTxt + '</span><span class="cbt-assoc" role="button" tabindex="0" title="Open associate profile">' + afaEsc(e.assoc) +
+          '<span class="cbt-rank ' + rankCls + '" style="font-size:' + Math.min(16,22 / (String(rankTxt).length * .64)).toFixed(2) + 'px">' + rankTxt + '</span><span class="cbt-assoc">' + afaEsc(e.assoc) +
           '</span></span></span></td>' +
         '<td><span class="cbt-hist-meta"' + ((e.legacyRuns || e.legacyPkgs) ? ' title="Verified only; legacy (unverified): ' + e.legacyRuns + ' runs, ' + e.legacyPkgs + ' pkgs"' : '') + '>' + e.runs + '</span></td>' +
         '<td><span class="cbt-hist-meta"' + ((e.legacyRuns || e.legacyPkgs) ? ' title="Verified only; legacy (unverified): ' + e.legacyRuns + ' runs, ' + e.legacyPkgs + ' pkgs"' : '') + '>' + e.pkgs + '</span></td>' +
@@ -10373,11 +10312,9 @@
 
     });
 
-    document.addEventListener('click', cbtProfileFromEvent);
-    document.addEventListener('keydown', function(e){
-      if ((e.key==='Enter' || e.key===' ') && e.target.matches('.cbt-assoc,.cbt-name-cell,.cbt-search-row-name,.cbt-tp-row-name')) {e.preventDefault();cbtProfileFromEvent(e);}
-    });
-    document.addEventListener('visibilitychange', function(){if(!document.hidden){cbtProfileChanged();}});
+    /* v23.9.257: profile view removed — no document click/keydown
+       listener opens a profile from a name anywhere. (The visibilitychange
+       listener here only re-rendered the open profile, so it goes too.) */
 
     document.addEventListener('input', function(e) {
       if (e.target.id === 'cbt-unified-search-input') {
@@ -10434,7 +10371,7 @@
       histEntries.forEach(function(e) {
         shown.add(e.assoc.toLowerCase());
         var rateCls = e.avgRate >= WARN_RATE ? 'good' : e.avgRate >= ALERT_RATE ? 'warn' : 'alert';
-        html += '<div class="cbt-search-row"><span class="cbt-search-row-name" role="button" tabindex="0" title="Open associate profile">' + afaEsc(e.assoc) + '</span>' +
+        html += '<div class="cbt-search-row"><span class="cbt-search-row-name">' + afaEsc(e.assoc) + '</span>' +
         '<span class="cbt-search-row-mid"><span style="display:inline-block;width:45px;text-align:right;">' + e.runs + '</span> runs | <span style="display:inline-block;width:50px;text-align:left;">' + e.totalPkgs + '</span> pkgs</span>' +
         '<span class="cbt-search-row-rate"><span class="cbt-hist-rate ' + rateCls + '">' + e.avgRate.toFixed(1) + '</span></span></div>';
       });
@@ -10458,7 +10395,7 @@
         shown.add(e.assoc.toLowerCase());
         var avgRate = e.totalSec > 0 ? e.totalPkgs / (e.totalSec / 60) : 0; /* v23.9.256 (R10): divide-by-zero guard */
         var rateCls = avgRate >= WARN_RATE ? 'good' : avgRate >= ALERT_RATE ? 'warn' : 'alert';
-        html += '<div class="cbt-search-row"><span class="cbt-search-row-name" role="button" tabindex="0" title="Open associate profile">' + afaEsc(e.assoc) + '</span>' +
+        html += '<div class="cbt-search-row"><span class="cbt-search-row-name">' + afaEsc(e.assoc) + '</span>' +
         '<span class="cbt-search-row-mid"><span style="display:inline-block;width:45px;text-align:right;">' + e.daysSet.size + '</span> days | <span style="display:inline-block;width:50px;text-align:left;">' + e.totalPkgs + '</span> pkgs</span>' +
         '<span class="cbt-search-row-rate"><span class="cbt-hist-rate ' + rateCls + '">' + (isFinite(avgRate) ? avgRate.toFixed(1) : '—') + '</span></span></div>';
       });
@@ -10662,7 +10599,7 @@
          can create a node for a genuinely new key instead of rebuilding
          the whole table. Row keys, classes, titles and the SLOW badge
          are unchanged. */
-      var rowHtml='<tr data-cbt-live-key="'+afaEsc(rowKey)+'"><td><span class="cbt-cw"><span class="cbt-cw-top"><span class="cbt-assoc" role="button" tabindex="0" title="Open associate profile">'+afaEsc(assoc)+'</span>'+slowAlert+'</span><span class="cbt-ref">'+afaEsc(shortRef)+'</span></span></td>';
+      var rowHtml='<tr data-cbt-live-key="'+afaEsc(rowKey)+'"><td><span class="cbt-cw"><span class="cbt-cw-top"><span class="cbt-assoc">'+afaEsc(assoc)+'</span>'+slowAlert+'</span><span class="cbt-ref">'+afaEsc(shortRef)+'</span></span></td>';
       rowHtml+='<td title="'+afaEsc(r.timeTitle || '')+'"><span class="cbt-elapsed '+elCls+'" data-start="'+(r.startMs||'')+'" data-live="'+((r.inProgress&&!r.paused)?'1':'0')+'">'+elTxt+'</span></td>';
       rowHtml+='<td><span class="cbt-rate '+rateCls+'" title="'+rateTitle+'">'+rateTxt+'</span></td></tr>';
       views.push({key:rowKey,elCls:elCls,elTxt:elTxt,start:r.startMs||'',live:(r.inProgress&&!r.paused)?'1':'0',
@@ -10932,7 +10869,7 @@
       var rk=e._displayRank||0;
       var rankCls=rk===1?'gold':rk===2?'silver':rk===3?'bronze':'';
       var latestRate=Number(e.lastRate), latestCls=latestRate>=WARN_RATE?'good':latestRate>=ALERT_RATE?'warn':'alert';
-      rowsHtml.push('<tr><td><span class="cbt-cw"><span class="cbt-cw-top"><span class="cbt-rank '+rankCls+'" style="font-size:'+Math.min(16,22 / (String(rk).length * .64)).toFixed(2)+'px">'+rk+'</span><span class="cbt-assoc" role="button" tabindex="0" title="Open associate profile">'+afaEsc(e.assoc)+'</span></span></span></td>'
+      rowsHtml.push('<tr><td><span class="cbt-cw"><span class="cbt-cw-top"><span class="cbt-rank '+rankCls+'" style="font-size:'+Math.min(16,22 / (String(rk).length * .64)).toFixed(2)+'px">'+rk+'</span><span class="cbt-assoc">'+afaEsc(e.assoc)+'</span></span></span></td>'
         +'<td><span class="cbt-hist-meta">'+e.runs+'</span></td><td><span class="cbt-hist-meta">'+e.totalPkgs+'</span></td>'
         +'<td>'+(bestRate>0?'<span class="cbt-hist-rate '+rateCls+'">'+bestRate.toFixed(1)+'</span>':'<span class="cbt-hist-meta">—</span>')+'</td>'
         +'<td>'+(latestRate>0?'<span class="cbt-hist-rate '+latestCls+'">'+latestRate.toFixed(1)+'</span>':'<span class="cbt-hist-meta">—</span>')+'</td></tr>');
@@ -10981,7 +10918,7 @@
         shown.add(e.assoc.toLowerCase());
         var avgRate=e.totalSec>0?e.totalPkgs/(e.totalSec/60):0;
         var rateCls=avgRate>=WARN_RATE?'good':avgRate>=ALERT_RATE?'warn':'alert';
-        html+='<div class="cbt-search-row"><span class="cbt-search-row-name" role="button" tabindex="0" title="Open associate profile">'+afaEsc(e.assoc)+'</span>' +
+        html+='<div class="cbt-search-row"><span class="cbt-search-row-name">'+afaEsc(e.assoc)+'</span>' +
         '<span class="cbt-search-row-mid"><span style="display:inline-block;width:45px;text-align:right;">'+e.daysSet.size+'</span> days | <span style="display:inline-block;width:50px;text-align:left;">'+e.totalPkgs+'</span> pkgs</span>' +
         '<span class="cbt-search-row-rate"><span class="cbt-hist-rate '+rateCls+'">'+avgRate.toFixed(1)+'</span></span></div>';
       });
@@ -11112,7 +11049,7 @@
       var rk=e._displayRank||0;
       var rankCls=rk===1?'gold':rk===2?'silver':rk===3?'bronze':'';
       var latestRate=Number(e.lastRate), latestCls=latestRate>=WARN_RATE?'good':latestRate>=ALERT_RATE?'warn':'alert';
-      rowsHtml.push('<tr><td><span class="cbt-cw"><span class="cbt-cw-top"><span class="cbt-rank '+rankCls+'" style="font-size:'+Math.min(16,22 / (String(rk).length * .64)).toFixed(2)+'px">'+rk+'</span><span class="cbt-assoc" role="button" tabindex="0" title="Open associate profile">'+afaEsc(e.assoc)+'</span></span></span></td>'
+      rowsHtml.push('<tr><td><span class="cbt-cw"><span class="cbt-cw-top"><span class="cbt-rank '+rankCls+'" style="font-size:'+Math.min(16,22 / (String(rk).length * .64)).toFixed(2)+'px">'+rk+'</span><span class="cbt-assoc">'+afaEsc(e.assoc)+'</span></span></span></td>'
         +'<td><span class="cbt-hist-meta">'+e.runs+'</span></td>'
         +'<td><span class="cbt-hist-meta">'+e.totalPkgs+'</span></td>'
         +'<td>'+(bestRate>0?'<span class="cbt-hist-rate '+rateCls+'">'+bestRate.toFixed(1)+'</span>':'<span class="cbt-hist-meta">—</span>')+'</td>'
@@ -11162,7 +11099,7 @@
     matches = prioritizeNameMatches(matches, term, function(n){ return n; });
     var html = '<div class="cbt-search-result-section">SAVED NAMES</div>';
     matches.slice(0, 50).forEach(function(n){
-      html += '<div class="cbt-search-row"><span class="cbt-search-row-name cbt-name-cell" role="button" tabindex="0" title="Open associate profile">' + afaEsc(n) + '</span>' +
+      html += '<div class="cbt-search-row"><span class="cbt-search-row-name cbt-name-cell">' + afaEsc(n) + '</span>' +
         '<span class="cbt-search-row-mid"></span>' +
         '<span class="cbt-search-row-rate" style="color:#aaa;">—</span></div>';
     });
@@ -11254,7 +11191,7 @@
        explicitly instead. Search still filters the FULL sorted list above,
        not just the first 100 rows. */
     var _rowFor = function(n){
-      return '<tr><td style="text-align:left;"><span class="cbt-name-cell" role="button" tabindex="0" title="Open associate profile">' + n + '</span></td></tr>';
+      return '<tr><td style="text-align:left;"><span class="cbt-name-cell">' + n + '</span></td></tr>';
     };
     var _buildChunk = function(start, count){
       var out = [];
@@ -11306,7 +11243,7 @@
       entries.forEach(function(e){
         shown.add(e.assoc.toLowerCase());
         var rateCls=e.avgRate>=WARN_RATE?'good':e.avgRate>=ALERT_RATE?'warn':'alert';
-        html+='<div class="cbt-search-row"><span class="cbt-search-row-name" role="button" tabindex="0" title="Open associate profile">'+afaEsc(e.assoc)+'</span>' +
+        html+='<div class="cbt-search-row"><span class="cbt-search-row-name">'+afaEsc(e.assoc)+'</span>' +
         '<span class="cbt-search-row-mid"><span style="display:inline-block;width:45px;text-align:right;">'+e.runs+'</span> runs | <span style="display:inline-block;width:50px;text-align:left;">'+e.totalPkgs+'</span> pkgs</span>' +
         '<span class="cbt-search-row-rate"><span class="cbt-hist-rate '+rateCls+'">'+e.avgRate.toFixed(1)+'</span></span></div>';
       });
@@ -11387,7 +11324,7 @@
           var r = computeRow(d);
           var displayName = d.associateId||d.associate||d.driverAssignment||d.shortClientRef||'—';
           var rc = !r.scanRate?'color:#aaa':r.scanRate>=WARN_RATE?'color:#2a9d2a':r.scanRate>=ALERT_RATE?'color:#e6a817':'color:#cc0000';
-          html += '<div class="cbt-tp-row"><span class="cbt-tp-row-name" role="button" tabindex="0" title="Open associate profile">' + displayName + '</span><span class="cbt-tp-row-mid"></span><span class="cbt-tp-row-rate" style="' + rc + ';">' + (r.scanRate?r.scanRate.toFixed(1):'—') + '</span></div>';
+          html += '<div class="cbt-tp-row"><span class="cbt-tp-row-name">' + displayName + '</span><span class="cbt-tp-row-mid"></span><span class="cbt-tp-row-rate" style="' + rc + ';">' + (r.scanRate?r.scanRate.toFixed(1):'—') + '</span></div>';
         }
       }
       } catch(eTpLiveRow) {}
@@ -11429,7 +11366,7 @@
       if (e.assoc.toLowerCase().indexOf(term) !== -1 && !seen.has(e.assoc.toLowerCase())) {
         seen.add(e.assoc.toLowerCase());
         var rc = e.avgRate>=WARN_RATE?'color:#2a9d2a':e.avgRate>=ALERT_RATE?'color:#e6a817':'color:#cc0000';
-        html += '<div class="cbt-tp-row"><span class="cbt-tp-row-name" role="button" tabindex="0" title="Open associate profile">' + afaEsc(e.assoc) + '</span><span class="cbt-tp-row-mid"></span><span class="cbt-tp-row-rate" style="' + rc + ';">' + e.avgRate.toFixed(1) + '</span></div>';
+        html += '<div class="cbt-tp-row"><span class="cbt-tp-row-name">' + afaEsc(e.assoc) + '</span><span class="cbt-tp-row-mid"></span><span class="cbt-tp-row-rate" style="' + rc + ';">' + e.avgRate.toFixed(1) + '</span></div>';
       }
       } catch(eTpHistRow) {}
     });
@@ -11449,7 +11386,7 @@
         seen.add(e.assoc.toLowerCase());
         var avg = e.totalSec>0 ? e.totalPkgs/(e.totalSec/60) : 0; /* v23.9.256 (R10): divide-by-zero guard */
         var rc = avg>=WARN_RATE?'color:#2a9d2a':avg>=ALERT_RATE?'color:#e6a817':'color:#cc0000';
-        html += '<div class="cbt-tp-row"><span class="cbt-tp-row-name" role="button" tabindex="0" title="Open associate profile">' + afaEsc(e.assoc) + '</span><span class="cbt-tp-row-mid"></span><span class="cbt-tp-row-rate" style="' + rc + ';">' + (isFinite(avg) ? avg.toFixed(1) : '—') + '</span></div>';
+        html += '<div class="cbt-tp-row"><span class="cbt-tp-row-name">' + afaEsc(e.assoc) + '</span><span class="cbt-tp-row-mid"></span><span class="cbt-tp-row-rate" style="' + rc + ';">' + (isFinite(avg) ? avg.toFixed(1) : '—') + '</span></div>';
       }
       } catch(eTpWeekRow) {}
     });
@@ -11844,11 +11781,12 @@
   var _qrSelectionTimer = 0;
   var _qrDragCleanup = null;
   var QR_POSITION_KEY = 'cbt_qr_snap_position_v23953';
-  var QR_DEFAULT_POSITION = 'bottom-right';
+  var QR_DEFAULT_POSITION = 'center';
   var QR_ALLOWED_POSITIONS = {
     'bottom-left': 1,
     'bottom-center': 1,
-    'bottom-right': 1
+    'bottom-right': 1,
+    'center': 1
   };
 
   /* Every surface this script draws. Text inside these is not selectable and
@@ -11858,7 +11796,7 @@
   function qrNormalizePosition(pos) {
     pos = String(pos || '');
     if (pos === 'middle-left') return 'bottom-left';
-    if (pos === 'middle-center') return 'bottom-center';
+    if (pos === 'middle-center') return 'center'; /* v23.9.261: the old vertical-middle position is the new true center */
     if (pos === 'middle-right') return 'bottom-right';
     return QR_ALLOWED_POSITIONS[pos] ? pos : QR_DEFAULT_POSITION;
   }
@@ -11907,6 +11845,14 @@
     direction = direction < 0 ? -1 : 1;
 
     var current = _qrOverlay.getAttribute('data-qr-pos') || qrLoadPosition();
+    /* v23.9.261: from the centered default the arrows move to the
+       bottom row on the pressed side (left -> bottom-left, right ->
+       bottom-right); the bottom row itself still moves one column. */
+    if (current === 'center') {
+      var centerNext = qrSavePosition(direction < 0 ? 'bottom-left' : 'bottom-right');
+      qrApplyPosition(centerNext);
+      return;
+    }
     var parts = String(current).split('-');
     var row = 'bottom';
     var cols = ['left', 'center', 'right'];
@@ -11924,10 +11870,21 @@
 
   }
 
-  /* Snap a dragged QR card only along the bottom row:
-     bottom-left / bottom-center / bottom-right. */
+  /* Snap a dragged QR card: dropping it in the middle third of the
+     screen, both ways, lands it in the true center ('center'); anywhere
+     else it snaps along the bottom row (bottom-left / bottom-center /
+     bottom-right). v23.9.261: the old code only knew the bottom row, so
+     a drag to the middle of the screen was forced to bottom-center and
+     the menu could never stay in the middle. */
   function qrSnapPositionFromPoint(clientX, clientY) {
     var vw = Math.max(1, window.innerWidth || document.documentElement.clientWidth || 1);
+    var vh = Math.max(1, window.innerHeight || document.documentElement.clientHeight || 1);
+
+    /* Middle third of the viewport, both ways: the true center. */
+    if (clientX >= vw / 3 && clientX <= (vw * 2 / 3) &&
+        clientY >= vh / 3 && clientY <= (vh * 2 / 3)) {
+      return 'center';
+    }
 
     var col = clientX < vw / 3
       ? 'left'
@@ -11935,7 +11892,6 @@
         ? 'right'
         : 'center';
 
-    /* Dragging upward never moves the QR upward. It always stays on bottom. */
     return 'bottom-' + col;
   }
 
@@ -14121,7 +14077,20 @@
           var existing = entries.find(function(old) {
             return old.id === entry.id && old.missingId === entry.missingId;
           });
-          if (!existing) { entries.push(entry); changed = true; }
+          if (!existing) { entries.push(entry); changed = true; return; }
+          /* v23.9.257: the cart wait. Before this, the live re-check only
+             ADDED new missing packages — an entry already on screen never
+             picked up a cart that became verifiable later, so its cart QR
+             never appeared without closing/reopening the menu. Now an
+             already-shown entry adopts a newly verified cart from the same
+             cheap re-check, and the menu re-renders in place. The verified
+             assigned cart (parsed.cart) always wins, including over an
+             earlier consensus cart; a consensus cart is adopted only when
+             the entry has no cart yet. A location that is not a plain cart
+             id still yields no cart QR — nothing is invented. */
+          if (parsed.cart && existing.cart !== parsed.cart) { existing.cart = parsed.cart; changed = true; }
+          else if (!existing.cart && entry.cart) { existing.cart = entry.cart; changed = true; }
+          if (entry.location && entry.location !== existing.location) { existing.location = entry.location; changed = true; }
         });
         // Keep the selected entry and only redraw when a new ID was added.
         if (changed) renderCurrent();
@@ -14201,7 +14170,13 @@
      during the following AM). A meridiem mismatch by itself is not enough:
      11:59 AM at 12:01 PM is valid current work. Require at least six hours of
      verified age, then ask COMO's native completeJob endpoint. Only the literal
-     server response `true` is accepted as a completion. */
+     server response `true` is accepted as a completion.
+     v23.9.257: this runner ALSO completes currently-ready tasks (same
+     queue as the manual Auto Complete button — scan + fresh-backend
+     verification), because the stale-cycle queue alone meant nothing ever
+     completed by itself on a normal shift. The AM/PM rule above is
+     unchanged; the automatic run never completes anything the manual
+     button would not complete, and never falls back to Force Assign. */
   var AFA_STALE_CYCLE_MIN_AGE_MS = 6 * 60 * 60 * 1000;
   var AFA_STALE_CYCLE_MAX_AGE_MS = 36 * 60 * 60 * 1000;
   var AFA_STALE_CYCLE_RETRY_MS = 15 * 60 * 1000;
@@ -14285,11 +14260,25 @@
       var prior = _afaStaleCycleAttempts.get(item.id);
       return !prior || (!prior.ok && now - prior.at >= AFA_STALE_CYCLE_RETRY_MS);
     });
-    if (!queue.length) return;
+
+    /* v23.9.257: automatic ready-tasks pass (see header note). The ready
+       queue is built EXACTLY like the manual Auto Complete queue, so the
+       automatic run never completes anything the manual button would not
+       complete. The run is claimed (_afaStaleCycleRunning) BEFORE the
+       async verification, so no second run can overlap it; if the
+       verification read fails, the stale queue alone still runs — a
+       failed refresh must not block previous-cycle completions. */
+    var readyCandidates = [];
+    try { readyCandidates = afaScanCompletionCandidates(); } catch(eReady) {}
 
     _afaStaleCycleRunning = true;
     var index = 0, store = STORE_ID;
     function finish() { _afaStaleCycleRunning = false; }
+    function runQueue(q) {
+      queue = q; index = 0;
+      if (!queue.length) { finish(); return; }
+      next();
+    }
     function next() {
       if (index >= queue.length || store !== STORE_ID || _afaRunning || !cbtNativeSessionRecent(60000)) { finish(); return; }
       var item = queue[index++];
@@ -14305,7 +14294,16 @@
         setTimeout(next, 450);
       }).catch(function(){ setTimeout(next, 450); });
     }
-    next();
+    if (!readyCandidates.length) { runQueue(queue); return; }
+    afaRefreshCompletionData().then(function(payload){
+      var ready = [];
+      try { ready = afaFilterCurrentCompletionTasks(readyCandidates, payload); } catch(eReadyFilter) { ready = []; }
+      var merged = afaMergeQueue(queue, ready).filter(function(item){
+        var prior = _afaStaleCycleAttempts.get(item.id);
+        return !prior || (!prior.ok && now - prior.at >= AFA_STALE_CYCLE_RETRY_MS);
+      });
+      runQueue(merged);
+    }).catch(function(){ runQueue(queue); });
   }
 
   function afaScheduleStaleCycleAutoComplete(delay) {
@@ -14835,6 +14833,24 @@
         : 'Runs only Partially Batched carts. Each one is verified before Force Assign.'
     );
 
+    /* v23.9.257: Auto Complete button restored to the Run menu (removed in
+       earlier versions). One DOM scan at menu-open time, same as the Force
+       Assign / Partially Batched counts above; the queue itself is rebuilt
+       from fresh backend data when the button is clicked (runFresh). */
+    var completeReady = afaScanCompletionCandidates()
+      .filter(function(x){ return x.id && !isSuppressed('complete', x); });
+    var completeDisabled = completeReady.length === 0;
+
+    var completeBlock = actionBlock(
+      'complete',
+      '▶ Auto Complete',
+      completeReady.length,
+      completeDisabled,
+      completeDisabled
+        ? 'No tasks with Complete Task available right now.'
+        : 'Runs only tasks with Complete Task enabled by the site. Never falls back to Force Assign.'
+    );
+
     var missingCandidates = afaScanMissingCandidates().filter(function(item){
       var hit = _afaMissingProbeCache.get(String(STORE_ID) + '|' + String(item.id));
       /* A verified empty result survives closing/reopening Run. Unknown and
@@ -14879,6 +14895,7 @@
       '<div id="cbt-afa-lead">Choose an action. Each button performs <b>only the action shown</b>.</div>' +
       forceBlock +
       partialBlock +
+      completeBlock +
       missingBlock +
       warnings +
       listHtml +
@@ -14957,6 +14974,34 @@
       _afaRunState={mode:action,done:0,total:0,ref:'',results:[],finished:false};
       afaProgressView(action);
 
+      /* v23.9.257: Auto Complete (manual button, restored). The queue is
+         built from the previously orphaned completion helpers: scan all
+         current task sections, then verify against fresh backend data, so
+         only tasks still active in the current payload run. The server
+         stays the final authority — afaRun mode 'complete' calls
+         afaCompleteTask per item and never falls back to Force Assign.
+         The same queue also drives the automatic run (see
+         afaRunStaleCycleAutoComplete), so manual and automatic complete
+         exactly the same things. */
+      if (action === 'complete') {
+        afaRefreshCompletionData().then(function(payload){
+          if (_afaStop) {_afaRunning=false;_cbtManualExpandDuringRun=false;afaSetBtn('▶ Run',false);afaSummary([],true,0,action);return;}
+          var queue = afaFilterCurrentCompletionTasks(
+            afaScanCompletionCandidates().filter(function(x){ return x.id && !isSuppressed('complete', x); }),
+            payload);
+          if (!queue.length) {
+            _afaRunning=false;_cbtManualExpandDuringRun=false;afaSetBtn('▶ Run',false);
+            afaSummary([],false,0,action);
+            return;
+          }
+          afaRun(queue, { mode: 'complete', autoComplete: true, completeOnly: true });
+        }).catch(function(error){
+          _afaRunning=false;_cbtManualExpandDuringRun=false;afaSetBtn('▶ Run',false);
+          afaSummary([{ref:'Refresh',ok:false,msg:String(error && error.message || error || 'Task refresh failed')}],_afaStop,0,action);
+        });
+        return;
+      }
+
       /* Refresh silently. The old visible "Checking..." state looked like a
          second loader after the user had already chosen an action. */
       afaRefreshJobData().then(function(){
@@ -15022,7 +15067,7 @@
         return;
       }
 
-      if (action === 'force' || action === 'partial') {
+      if (action === 'force' || action === 'partial' || action === 'complete') {
         runFresh(action, b);
       }
     });
@@ -16532,7 +16577,10 @@
              stale-cycle auto-complete scheduling keeps the collapsed
              guard — that one IS panel/run work. */
           try { injectAllTimers(); } catch(e11) {}
-          if (cbtIsPanelCollapsed()) return; /* v23.9.227: stale-cycle work stays off while collapsed */
+          /* v23.9.257: the v23.9.227 collapsed gate for stale-cycle
+             scheduling is removed — the mutation-flush path already
+             schedules the same work while collapsed (the user's normal
+             state), and the 30 s scan throttle bounds the cost. */
           try { afaScheduleStaleCycleAutoComplete(700); } catch(e11b) {}
         }, 10000);  /* v23.9.223: was 5000 — timerWatcher + 1s tick cover changes in between */
       } catch (eScanReg) {}
@@ -16565,17 +16613,18 @@
     next();
   }
 
-  /* Associate profiles: read existing ledgers only; no new polling or storage. */
-  var _cbtProfile = null, _cbtProfilePending = false, _cbtProfileRevision = 0;
-  function cbtProfileChanged() {
-    _cbtProfileRevision++;
-    cbtScheduleProfileRefresh();
-  }
-  function cbtScheduleProfileRefresh() {
-    if (!_cbtProfile || _cbtProfilePending || document.hidden) return;
-    _cbtProfilePending = true;
-    cbtIdle(function(){ _cbtProfilePending=false; if (_cbtProfile) cbtRenderProfile(); },300);
-  }
+  /* v23.9.257: the associate PROFILE VIEW is removed (user request) — no
+     profile overlay opens on any name click, anywhere. What stays, and why:
+     cbtProfileSummary / cbtProfileLiveRate below are pure data functions
+     (per-associate totals from recorded slices / live rows); they render
+     nothing and open no UI, and they are the only probe the tests have for
+     archived-aggregate folding into display totals (v243 D1, v253 C17).
+     cbtArchivePastProfileDays / cbtAggregateProfileRow are data recording
+     (weekly archive), not the profile view, and are untouched.
+     cbtProfileChanged is kept as a no-op so the saveHistory / saveWeekly /
+     saveRemoteHistory / saveRemoteWeekly, cbtScheduleReportRefresh and
+     storage-handler call sites keep working unchanged. */
+  function cbtProfileChanged() {}
   function cbtProfileSummary(slices, assoc, timezone, weekly, expandedHour) {
     if(weekly==null)weekly=Object.keys(slices).some(function(day){return day!==todayStr();});
     var report=cbtVerifiedReports(slices,weekly);
@@ -16676,231 +16725,10 @@
     });
     return sec>0?pkgs/(sec/60):null;
   }
-  function cbtCloseProfile() {
-    if (!_cbtProfile) return;
-    try { cbtStopBrandProfileObserver(); } catch(eBrandClose) {}
-    var old=_cbtProfile;_cbtProfile=null;old.overlay.remove();
-    if (old.trigger && old.trigger.isConnected) {try {old.trigger.focus({preventScroll:true});}catch(e){}}
-  }
-  function cbtScaleProfile() {
-    if (!_cbtProfile) return;
-    var card=_cbtProfile.card;
-    var zoom=Math.max(.01,Math.min(cbtResponsivePopupScale()*1.3,
-      Math.max(1,window.innerWidth-24)/680,Math.max(1,window.innerHeight-24)/Math.max(1,card.scrollHeight || 580)));
-    if(Number(card.style.zoom)!==zoom)card.style.zoom=zoom;
-  }
-  function cbtCartTimeTaken(start, end) {
-    start = Number(start); end = Number(end);
-    if (!isFinite(start) || !isFinite(end) || start <= 0 || end <= 0 ||
-        end < start || isNaN(new Date(start).getTime()) || isNaN(new Date(end).getTime()))
-      return 'Unavailable';
-    var seconds = Math.floor((end - start) / 1000);
-    var hours = Math.floor(seconds / 3600), minutes = Math.floor(seconds % 3600 / 60);
-    var remainder = seconds % 60;
-    return (hours ? hours + ' hr ' : '') + minutes + ' min ' + remainder + ' sec';
-  }
-
-  /* v23.9.232: after an hour's "Cart details" are opened, CENTRE
-     them in the profile card's own scroll container
-     (.cbt-profile-table-wrap) — never the page behind the popup,
-     which must not move. v23.9.231 scrolled the smallest possible
-     amount ('nearest'); the user said that moves too little — he
-     wants the whole detail row put in the middle of the visible
-     area, with the hour row above it where it fits. So the scroll
-     target puts the detail row's centre on the wrap's centre on
-     every expand, even when the row is already fully visible.
-     Smooth scrolling, unless the user prefers reduced motion (or
-     scrollTo is unavailable), in which case it is instant. A
-     detail row taller than the wrap is aligned to the top instead
-     (it cannot be centred). */
-  function cbtScrollProfileDetailIntoView() {
-    if (!_cbtProfile || !_cbtProfile.card) return;
-    var wrap=_cbtProfile.card.querySelector('.cbt-profile-table-wrap');
-    var row=_cbtProfile.card.querySelector('.cbt-profile-detail-row');
-    if (!wrap || !row || typeof row.getBoundingClientRect!=='function' || typeof wrap.getBoundingClientRect!=='function') return;
-    var wrapRect=wrap.getBoundingClientRect(), rowRect=row.getBoundingClientRect();
-    var rowHeight=rowRect.bottom-rowRect.top, target;
-    if (rowHeight>=wrap.clientHeight) target=wrap.scrollTop-(wrapRect.top-rowRect.top); /* taller than the view: show its top */
-    else target=wrap.scrollTop+((rowRect.top+rowRect.bottom)/2-(wrapRect.top+wrapRect.bottom)/2); /* centre the row in the view */
-    var max=wrap.scrollHeight-wrap.clientHeight; if (!(max>0)) max=0;
-    target=Math.max(0, Math.min(target, max));
-    if (Math.abs(target-wrap.scrollTop)<1) return; /* already centred */
-    var reduced=false;
-    try { reduced=!!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch(e) {}
-    if (!reduced && typeof wrap.scrollTo==='function') {
-      try { wrap.scrollTo({top:target, behavior:'smooth'}); return; } catch(e) {}
-    }
-    wrap.scrollTop=target;
-  }
-
-  /* v23.9.231: the hour button is destroyed and recreated by the
-     setHTML rebuild in cbtRenderProfile, so after a click the focus
-     must be put back on the same hour's new button — on expand and on
-     collapse — without triggering another render. */
-  /* v23.9.232: focus WITHOUT scrolling. v23.9.231 called plain
-     btn.focus() here, right after cbtRenderProfile() had started
-     the smooth scroll to the newly opened details — and focusing
-     an element makes the browser scroll it into view. When the
-     detail row is tall, the scroll to the details pushes the hour
-     button itself out of the visible area, so the focus scrolled
-     the wrap straight back up to the button and undid the detail
-     scroll: clicking an hour appeared to do nothing at all.
-     preventScroll keeps the view where the scroll put it. */
-  function cbtFocusProfileHour(value) {
-    if (!_cbtProfile || !_cbtProfile.card || value==null) return;
-    var btn=_cbtProfile.card.querySelector('button[data-profile-hour="'+value+'"]');
-    if (btn && typeof btn.focus==='function') {
-      try { btn.focus({preventScroll:true}); }
-      catch(e) { try { btn.focus(); } catch(e2) {} }
-    }
-  }
-
-  /* v23.9.232: re-run the detail scroll AFTER the focus, on the
-     next animation frame (setTimeout 0 fallback), so it is the
-     last scroll that happens on the expand path — even if the
-     focus fallback above scrolled, or the smooth scroll was
-     still animating when focus ran. */
-  function cbtScheduleProfileDetailScroll() {
-    var run=function(){ cbtScrollProfileDetailIntoView(); };
-    if (typeof requestAnimationFrame==='function') { try { requestAnimationFrame(run); return; } catch(e) {} }
-    setTimeout(run, 0);
-  }
-
-  function cbtRenderProfile(scrollDetail) {
-    if (!_cbtProfile || !_cbtProfile.card.isConnected) return;
-    var p=_cbtProfile, today=todayStr(), timezone=getStoreTimezone();
-    /* v23.9.224: key the summary on the history data version, not on
-       _cbtProfileRevision — a Live snapshot must not force a full
-       re-verification of this associate's history when the history
-       itself has not changed. */
-    /* v23.9.225 (audit E1, v224 regression): the v224 cacheKey lost
-       STORE_ID, so opening the same associate in another store on the same
-       day reused the first store's summary and the renderKey matched, so
-       the DOM was never updated at all. */
-    var cacheKey=p.assoc+'|'+String(STORE_ID)+'|'+p.period+'|'+today+'|'+timezone+'|'+_cbtHistoryDataVersion+'|'+String(p.expandedHour==null?'':p.expandedHour);
-    if (p.cacheKey!==cacheKey) {
-      var slices=p.period==='week'?getDisplayWeekly():Object.fromEntries([[today,getDisplayHistory()]]);
-      p.summary=cbtProfileSummary(slices,p.assoc,timezone,p.period==='week',p.expandedHour);p.cacheKey=cacheKey;
-    }
-    var m=p.summary;
-    function rate(n){return isFinite(n)&&n>0?Number(n).toFixed(1):'—';}
-    var current=cbtProfileLiveRate(p.assoc);
-    /* v23.9.224: skip rebuilding the profile DOM when nothing the user
-       can see changed — Live snapshots used to re-render the whole
-       profile every few seconds. The fingerprint covers every metric,
-       the live rate, the hour rows, the latest event and the expanded
-       hour; details stay collapsed until an hour is clicked, as now.
-       v23.9.225 (audit E2, v224): the old fingerprint only counted hours
-       (hours.length) and the latest event, so swapping pkgs between two
-       hours left every field unchanged and the DOM kept stale hour rates.
-       Hash the full hour array plus the sorted detail rows, plus period,
-       timezone, store and the short-cart count. */
-    var _fp = m.hours.map(function(h){
-      return [h.at,h.label,h.carts,h.pkgs,h.sec,
-        h.details.map(function(d){return [d.ref,d.start,d.end,d.pkgs,d.rate].join(',');}).sort().join(';')].join('|');
-    }).join('~');
-    var renderKey=[STORE_ID,p.period,timezone,m.carts,m.pkgs,m.average,m.fastest,m.latest,current,m.hours.length,m.lastAt,m.lastId,m.shortCarts,p.expandedHour,m.untrackedCarts,m.untrackedPkgs,m.archivedCarts,m.archivedPkgs,_fp].join('|');
-    if (p._lastProfileRenderKey===renderKey) return;
-    p._lastProfileRenderKey=renderKey;
-    var metrics=[['Total carts',m.carts],['Total packages',m.pkgs],['Average rate',rate(m.average)],['Fastest rate',rate(m.fastest)],['Current live rate',rate(current)],['Latest cart rate',rate(m.latest)]];
-    var metricHtml=metrics.map(function(v){return '<div><span>'+v[0]+'</span><b>'+afaEsc(String(v[1]))+'</b></div>';}).join('');
-    var metricsEl=p.card.querySelector('[data-profile-metrics]');
-    var changed=metricsEl._cbtLastHTML!==metricHtml;
-    setHTML(metricsEl,metricHtml);
-    /* v23.9.224: reuse cached formatters instead of constructing a new
-       Intl.DateTimeFormat per render / per hour row. */
-    var endFmt=cbtFormatter('profile-end',timezone,{hour:'numeric',minute:'2-digit',timeZoneName:'short'});
-    var clock=cbtFormatter('profile-clock',timezone,{hour:'numeric',minute:'2-digit',second:'2-digit',timeZoneName:'short'});
-    var html=m.hours.map(function(h){
-      var end=endFmt.format(new Date(h.at+3600000));
-      var detail=h.details.slice().sort(function(a,b){return a.end-b.end;}).map(function(d){
-        function timestamp(value) {
-          return isFinite(value) && value > 0 && !isNaN(new Date(value).getTime())
-            ? clock.format(new Date(value)) : 'Unavailable';
-        }
-        return '<tr><td>'+afaEsc(d.ref)+'</td><td>'+afaEsc(timestamp(d.start))+'</td><td>'+afaEsc(timestamp(d.end))+'</td><td>'+afaEsc(cbtCartTimeTaken(d.start,d.end))+'</td><td>'+d.pkgs+'</td><td>'+rate(d.rate)+'</td></tr>';
-      }).join('');
-      var expanded=p.expandedHour===String(h.at);
-      return '<tr><td><button type="button" data-profile-hour="'+h.at+'" aria-expanded="'+expanded+'"><span class="cbt-profile-chevron" aria-hidden="true" style="margin-right:4px">'+(expanded?'▾':'▸')+'</span>'+afaEsc(h.label+' – '+end)+'</button></td><td>'+h.carts+'</td><td>'+h.pkgs+'</td><td>'+rate(h.pkgs/(h.sec/60))+'</td></tr>'+
-        (expanded?'<tr class="cbt-profile-detail-row"><td colspan="4"><div class="cbt-profile-details"><strong class="cbt-profile-details-title">Cart details</strong><div class="cbt-profile-details-scroll"><table><thead><tr><th>Cart</th><th>Started</th><th>Finished</th><th>Time Taken</th><th>Packages</th><th>Rate</th></tr></thead><tbody>'+detail+'</tbody></table></div></div></td></tr>':'');
-    }).join('');
-    html=html || '<tr><td colspan="4">No timestamped completed carts in this period.</td></tr>';
-    var tbody=p.card.querySelector('tbody');changed=changed || tbody._cbtLastHTML!==html;
-    setHTML(tbody,html);
-    var note='Store time: '+timezone+'. Carts and packages are grouped by completion hour. Rates are packages per minute of recorded batching time.';
-    if (m.untrackedCarts || m.untrackedPkgs) note+=' Older unverified totals: '+m.untrackedCarts+' carts, '+m.untrackedPkgs+' packages. Preserved separately; excluded from these verified totals and rates because cart identities or timestamps are unavailable.';
-    if (m.archivedCarts || m.archivedPkgs) note+=' Totals include '+m.archivedCarts+' carts ('+m.archivedPkgs+' packages) from earlier days whose per-cart detail is archived, so the hour rows below add up to less than the totals.';
-    if (m.shortCarts) note+=' Includes '+m.shortCarts+' cart(s) under 30 seconds, recorded with their actual time.';
-    var noteEl=p.card.querySelector('[data-profile-note]');if(noteEl.textContent!==note){noteEl.textContent=note;changed=true;}
-    if(changed)cbtScaleProfile();
-    /* v23.9.231: scroll only on a user-initiated hour expand (the click
-       handler passes true). Initial open, period change and the
-       background idle refresh pass nothing, so they never yank the
-       scroll. */
-    if (scrollDetail) cbtScrollProfileDetailIntoView();
-    try { cbtEnsureBranding(); } catch(eBrandProfile) {}
-  }
-  function cbtOpenProfile(assoc, trigger) {
-    assoc=cbtAssociateKey(assoc);if(!assoc)return;
-    cbtCloseProfile();
-    var overlay=document.createElement('div');overlay.id='cbt-profile-overlay';
-    var dark=document.getElementById('cbt-panel');if(dark && dark.classList.contains('dark'))overlay.classList.add('dark');
-    overlay.innerHTML='<section id="cbt-profile-card" role="dialog" aria-modal="true" aria-labelledby="cbt-profile-title">'+
-      '<header><strong id="cbt-profile-title">'+afaEsc(assoc)+' · Profile</strong><span class="cbt-brand cbt-brand-profile" data-cbt-brand>DASHBOARD MADE BY <a class="cbt-brand-link" href="https://ibrahimasy11.github.io" target="_blank" rel="noopener noreferrer">IBRAHSYW</a></span><button type="button" data-profile-close aria-label="Close associate profile">×</button></header>'+
-      '<div class="cbt-profile-controls"><span>Period <span class="cbt-profile-period"><button type="button" data-profile-period-toggle aria-label="Profile period" aria-haspopup="menu" aria-expanded="false">Today ▾</button><span class="cbt-profile-period-menu" role="menu" aria-label="Profile period" hidden><button type="button" role="menuitemradio" data-profile-period="today" aria-checked="true">Today</button><button type="button" role="menuitemradio" data-profile-period="week" aria-checked="false">This week</button></span></span></span><span title="All rate values below use packages per minute of batching time">Rate Unit: Packages/Minute</span></div>'+
-      '<div class="cbt-profile-metrics" data-profile-metrics></div><div class="cbt-profile-table-wrap"><table><thead><tr><th>Completion hour</th><th>Carts</th><th>Packages</th><th>Rate</th></tr></thead><tbody></tbody></table></div>'+
-      '<p data-profile-note></p></section>';
-    document.body.appendChild(overlay);
-    try { cbtEnsureBranding(); cbtStartBrandProfileObserver(); } catch(eBrandOpen) {}
-    var card=overlay.querySelector('section');_cbtProfile={assoc:assoc,period:activeTab==='weekly'?'week':'today',overlay:overlay,card:card,trigger:trigger};
-    var periodToggle=card.querySelector('[data-profile-period-toggle]'),
-      periodMenu=card.querySelector('.cbt-profile-period-menu');
-    function closePeriod(focus) {
-      periodMenu.hidden=true;periodToggle.setAttribute('aria-expanded','false');
-      if(focus)periodToggle.focus();
-    }
-    function updatePeriod() {
-      periodToggle.textContent=(_cbtProfile.period==='week'?'This week':'Today')+' ▾';
-      periodMenu.querySelectorAll('[data-profile-period]').forEach(function(b){
-        b.setAttribute('aria-checked',String(b.getAttribute('data-profile-period')===_cbtProfile.period));
-      });
-    }
-    function openPeriod(focus) {
-      periodMenu.hidden=false;periodToggle.setAttribute('aria-expanded','true');
-      if(focus)periodMenu.querySelector('[aria-checked="true"]').focus();
-    }
-    updatePeriod();
-    overlay.addEventListener('click',function(e){
-      if(e.target.closest('[data-profile-period-toggle]')){
-        if(periodMenu.hidden)openPeriod(false);else closePeriod(false);return;
-      }
-      var option=e.target.closest('[data-profile-period]');
-      if(option && _cbtProfile){
-        _cbtProfile.period=option.getAttribute('data-profile-period');
-        _cbtProfile.expandedHour=null;updatePeriod();closePeriod(true);cbtRenderProfile();return;
-      }
-      closePeriod(false);
-      var hour=e.target.closest('[data-profile-hour]');if(hour && _cbtProfile){var value=hour.getAttribute('data-profile-hour');var expanding=_cbtProfile.expandedHour!==value;_cbtProfile.expandedHour=expanding?value:null;cbtRenderProfile(expanding);cbtFocusProfileHour(value);if(expanding)cbtScheduleProfileDetailScroll();return;}if(e.target===overlay || e.target.closest('[data-profile-close]'))cbtCloseProfile();
-    });
-    overlay.addEventListener('keydown',function(e){
-      if(e.key==='Escape'){e.preventDefault();e.stopPropagation();if(!periodMenu.hidden)closePeriod(true);else cbtCloseProfile();}
-      else if((e.key==='ArrowDown' || e.key==='ArrowUp' || e.key==='Home' || e.key==='End') && e.target.closest('.cbt-profile-period')){
-        e.preventDefault();if(periodMenu.hidden){openPeriod(true);return;}
-        var options=Array.from(periodMenu.querySelectorAll('button')),index=options.indexOf(document.activeElement);
-        index=e.key==='Home'?0:e.key==='End'?options.length-1:(index+(e.key==='ArrowDown'?1:-1)+options.length)%options.length;
-        options[index].focus();
-      }
-      else if(e.key==='Tab') {closePeriod(false);var controls=Array.from(card.querySelectorAll('button,select')).filter(function(b){return !b.closest('[hidden]');}),first=controls[0],last=controls[controls.length-1];if(e.shiftKey && document.activeElement===first){e.preventDefault();last.focus();}else if(!e.shiftKey && document.activeElement===last){e.preventDefault();first.focus();}}
-    });
-    cbtRenderProfile();card.querySelector('button').focus();
-  }
-  function cbtProfileFromEvent(e) {
-    var el=e.target.closest('.cbt-assoc, .cbt-name-cell, .cbt-search-row-name, .cbt-tp-row-name');
-    if(!el || !el.closest('#cbt-panel, #cbt-tp'))return;
-    var name=el.cloneNode(true);name.querySelectorAll('.cbt-rank,.cbt-slow-alert,.cbt-copied-tag').forEach(function(n){n.remove();});
-    cbtOpenProfile(name.textContent.trim(),el);
-  }
-
+  /* v23.9.257: profile view removed — cbtCloseProfile,
+     cbtScrollProfileDetailIntoView, cbtFocusProfileHour,
+     cbtScheduleProfileDetailScroll, cbtRenderProfile, cbtOpenProfile and
+     cbtProfileFromEvent are deleted. No name click opens a profile. */
   var _cbtReportRefreshPending=false;
   function cbtScheduleReportRefresh() {
     cbtProfileChanged();
