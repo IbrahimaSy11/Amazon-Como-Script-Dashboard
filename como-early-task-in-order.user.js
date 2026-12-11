@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.261
+// @version      23.9.262
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -45,11 +45,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399Y'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399Z'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399Y', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.261');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399Z', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.262');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -89,7 +89,6 @@
     '#qa-qr-overlay[data-qa-pos="bottom-left"] { align-items: flex-end; justify-content: flex-start; }' +
     '#qa-qr-overlay[data-qa-pos="bottom-center"] { align-items: flex-end; justify-content: center; }' +
     '#qa-qr-overlay[data-qa-pos="bottom-right"] { align-items: flex-end; justify-content: flex-end; }' +
-    '#qa-qr-overlay[data-qa-pos="center"] { align-items: center; justify-content: center; }' +
     '#qa-qr-card {' +
       'pointer-events: auto; background: #ffffff !important;' +
       'border: 1px solid #d8e0e8; border-radius: 10px; width: 340px;' +
@@ -154,7 +153,7 @@
   var _qaOpenedAt = 0; /* Date.now() of the last open (echo guard) */
   var _qaRenderRAF = 0, _qaLastRenderedText = null; /* v23.9.256 (L11): rAF throttle + last rendered text */
   var _qaOpenedPointerType = 'mouse'; /* pointerType that opened it */
-  var _qaPos = 'center'; /* in-memory only; nothing is persisted */
+  var _qaPos = 'bottom-center'; /* in-memory only; nothing is persisted */
   var QA_POSITIONS = ['bottom-left', 'bottom-center', 'bottom-right'];
 
   function qaCleanText(value) {
@@ -335,14 +334,6 @@
     var leftBtn = _qaOverlay.querySelector('#qa-qr-left');
     var rightBtn = _qaOverlay.querySelector('#qa-qr-right');
     if (!leftBtn || !rightBtn) return;
-    /* v23.9.261: the centered default is not on the bottom row — both
-       arrows stay enabled there (left goes to bottom-left, right goes
-       to bottom-right, see qaMoveHorizontal). */
-    if (_qaPos === 'center') {
-      leftBtn.disabled = false;
-      rightBtn.disabled = false;
-      return;
-    }
     var idx = QA_POSITIONS.indexOf(_qaPos);
     if (idx < 0) idx = 2;
     leftBtn.disabled = idx === 0;
@@ -356,14 +347,6 @@
   }
 
   function qaMoveHorizontal(direction) {
-    /* v23.9.261: from the centered default the arrows move to the
-       bottom row on the pressed side (left -> bottom-left, right ->
-       bottom-right); the bottom row itself still moves one column. */
-    if (_qaPos === 'center') {
-      _qaPos = direction < 0 ? 'bottom-left' : 'bottom-right';
-      qaApplyPosition();
-      return;
-    }
     var idx = QA_POSITIONS.indexOf(_qaPos);
     if (idx < 0) idx = 2;
     var next = Math.max(0, Math.min(QA_POSITIONS.length - 1, idx + (direction < 0 ? -1 : 1)));
@@ -2258,13 +2241,13 @@
       pointer-events: none;
     }
 
-    /* QR popup snaps to the bottom row (left / center / right) or to the
-       middle of the screen ('center'). No free-floating coordinates are
-       kept, which makes placement stable. */
+    /* QR popup snaps only along the bottom row (left / center / right).
+       A drag dropped in the middle third of the screen lands on
+       bottom-center. No free-floating coordinates are kept, which makes
+       placement stable. */
     #cbt-qr-overlay[data-qr-pos="bottom-left"]   { align-items:flex-end; justify-content:flex-start; }
     #cbt-qr-overlay[data-qr-pos="bottom-center"] { align-items:flex-end; justify-content:center; }
     #cbt-qr-overlay[data-qr-pos="bottom-right"]  { align-items:flex-end; justify-content:flex-end; }
-    #cbt-qr-overlay[data-qr-pos="center"]        { align-items:center; justify-content:center; }
     #cbt-qr-card {
       pointer-events: auto;
       background: #ffffff !important;
@@ -11781,12 +11764,11 @@
   var _qrSelectionTimer = 0;
   var _qrDragCleanup = null;
   var QR_POSITION_KEY = 'cbt_qr_snap_position_v23953';
-  var QR_DEFAULT_POSITION = 'center';
+  var QR_DEFAULT_POSITION = 'bottom-center';
   var QR_ALLOWED_POSITIONS = {
     'bottom-left': 1,
     'bottom-center': 1,
-    'bottom-right': 1,
-    'center': 1
+    'bottom-right': 1
   };
 
   /* Every surface this script draws. Text inside these is not selectable and
@@ -11796,7 +11778,8 @@
   function qrNormalizePosition(pos) {
     pos = String(pos || '');
     if (pos === 'middle-left') return 'bottom-left';
-    if (pos === 'middle-center') return 'center'; /* v23.9.261: the old vertical-middle position is the new true center */
+    if (pos === 'middle-center') return 'bottom-center'; /* v23.9.262: the old vertical-middle position is the bottom middle now */
+    if (pos === 'center') return 'bottom-center'; /* v23.9.262: v261 could have saved the true-center value; it lands on bottom-center now */
     if (pos === 'middle-right') return 'bottom-right';
     return QR_ALLOWED_POSITIONS[pos] ? pos : QR_DEFAULT_POSITION;
   }
@@ -11845,14 +11828,6 @@
     direction = direction < 0 ? -1 : 1;
 
     var current = _qrOverlay.getAttribute('data-qr-pos') || qrLoadPosition();
-    /* v23.9.261: from the centered default the arrows move to the
-       bottom row on the pressed side (left -> bottom-left, right ->
-       bottom-right); the bottom row itself still moves one column. */
-    if (current === 'center') {
-      var centerNext = qrSavePosition(direction < 0 ? 'bottom-left' : 'bottom-right');
-      qrApplyPosition(centerNext);
-      return;
-    }
     var parts = String(current).split('-');
     var row = 'bottom';
     var cols = ['left', 'center', 'right'];
@@ -11870,20 +11845,20 @@
 
   }
 
-  /* Snap a dragged QR card: dropping it in the middle third of the
-     screen, both ways, lands it in the true center ('center'); anywhere
-     else it snaps along the bottom row (bottom-left / bottom-center /
-     bottom-right). v23.9.261: the old code only knew the bottom row, so
-     a drag to the middle of the screen was forced to bottom-center and
-     the menu could never stay in the middle. */
+  /* Snap a dragged QR card along the bottom row: dropping it in the
+     middle third of the screen, both ways, lands it on bottom-center;
+     anywhere else it snaps to bottom-left / bottom-center /
+     bottom-right by column. v23.9.262: the user corrected v261 — the
+     menu belongs at the bottom middle, always, never in the true
+     center of the screen. */
   function qrSnapPositionFromPoint(clientX, clientY) {
     var vw = Math.max(1, window.innerWidth || document.documentElement.clientWidth || 1);
     var vh = Math.max(1, window.innerHeight || document.documentElement.clientHeight || 1);
 
-    /* Middle third of the viewport, both ways: the true center. */
+    /* Middle third of the viewport, both ways: bottom-center. */
     if (clientX >= vw / 3 && clientX <= (vw * 2 / 3) &&
         clientY >= vh / 3 && clientY <= (vh * 2 / 3)) {
-      return 'center';
+      return 'bottom-center';
     }
 
     var col = clientX < vw / 3
