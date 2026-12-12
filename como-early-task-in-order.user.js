@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.262
+// @version      23.9.263
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -45,11 +45,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399Z'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399AA'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399Z', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.262');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399AA', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.263');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -3267,7 +3267,13 @@
       }
       if (targetIndex >= 0 && columns[targetIndex]) {
         var targetMatch = (columns[targetIndex].textContent || '').match(/\b(\d{1,2}:\d{2}\s*(?:AM|PM))\b/i);
-        return targetMatch ? parseTime(targetMatch[1]) : null;
+        if (targetMatch) return parseTime(targetMatch[1]);
+        /* v23.9.263: the mapped column held no time (heading/row
+           columns out of line, or a heading from another
+           section). Returning null here made EVERY card's
+           target null, so the sort silently kept native
+           order — the jumbled list the user reported. Fall
+           through to the whole-card scan below instead. */
       }
     }
     /* textContent does not force a layout flush; innerText can. */
@@ -3298,8 +3304,12 @@
       if (!_cbtSortOrder.has(card)) _cbtSortOrder.set(card, _cbtSortNext++);
       return { card: card, btMs: getBatchTarget(card, heading, targetIndex), order: _cbtSortOrder.get(card) };
     });
+    /* v23.9.263: earliest Batch Target first (most overdue at the
+       top); missing/unparseable/non-finite targets go last and
+       can never poison the comparison with NaN; equal times
+       keep the stable first-seen order. */
     data.sort(function (a, b) {
-      var hasA = a.btMs != null, hasB = b.btMs != null;
+      var hasA = a.btMs != null && isFinite(a.btMs), hasB = b.btMs != null && isFinite(b.btMs);
       if (hasA && hasB && a.btMs !== b.btMs) return a.btMs - b.btMs;
       if (hasA && !hasB) return -1; if (hasB && !hasA) return 1;
       return a.order - b.order;
@@ -11710,6 +11720,14 @@
       return;
     }
     try { cbtQuickDashboardMount(); } catch(e) {}
+    /* v23.9.263: the task sorter lives in COMO's own task rows,
+       not in the panel, so a dead sorter attachment heals even
+       while collapsed (the user's normal state). Two property
+       reads per mutation batch; ensureSortAttachment only
+       attaches/sorts when the container actually changed. */
+    if (isDashboardView() && (!_attached || !_attached.isConnected)) {
+      try { ensureSortAttachment(); } catch(eSortHeal) {}
+    }
     /* v23.9.227: collapsed = off — the quick mount above may still
        re-mount the collapsed header on return to /dash, but no mutation
        may trigger renders, package fits or panel work while off. */
@@ -16300,6 +16318,11 @@
        (v235), and the synchronous unpark covers the return from a
        task/Packages, so there is nothing left to cover. */
     if (document.hidden) return;
+    /* v23.9.263: heal a sorter attachment lost while hidden
+       (container replaced) so the list is earliest-first the
+       moment the user looks at it. No-op if already attached
+       to the current container. */
+    try { ensureSortAttachment(); } catch(e9s) {}
     try { panelHealthCheck(); taskPanelHealthCheck(); requestLiveRender(); pollActiveTasks(); } catch(e9p) {}
     /* v23.9.250: heal Time Left synchronously on return to the tab.
        Mutations that arrived while hidden used to be discarded by
@@ -16552,6 +16575,12 @@
              stale-cycle auto-complete scheduling keeps the collapsed
              guard — that one IS panel/run work. */
           try { injectAllTimers(); } catch(e11) {}
+          /* v23.9.263: same heal for the task sorter — if Angular
+             replaced the job-cards container, re-attach (and
+             re-sort earliest-first) here. Existing 10s tick,
+             no new interval; a no-op while the container is
+             unchanged, so steady-state re-sorts do not grow. */
+          try { ensureSortAttachment(); } catch(e11s) {}
           /* v23.9.257: the v23.9.227 collapsed gate for stale-cycle
              scheduling is removed — the mutation-flush path already
              schedules the same work while collapsed (the user's normal
