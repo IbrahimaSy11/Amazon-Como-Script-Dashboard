@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.263
+// @version      23.9.264
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -45,11 +45,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399AA'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399AB'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399AA', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.263');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399AB', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.264');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -3367,6 +3367,20 @@
        the sorter (ensureSortAttachment believed it was attached). Set it
        only after the observer exists and is observing, and guard the
        sort so a bad row cannot abort the attach. */
+    /* v23.9.264: the sort layout CSS must exist whenever the
+       sorter attaches — including the document-start
+       bootstrap at the end of the IIFE, long before
+       startCoreFeatures appends the style after first
+       paint. Without it the inline order values have no
+       flex container to act on and the list would paint
+       in native order. All rules in the sheet are scoped
+       to this script's own ids/classes, so appending it
+       early cannot restyle COMO's native page;
+       startCoreFeatures already guards on
+       style.isConnected. */
+    try {
+      if (!style.isConnected) (document.head || document.documentElement).appendChild(style);
+    } catch(eSortStyle) {}
     try { sortNow(container); } catch(eSortNow) {}
     // v23.9.223: sort once per animation frame, not once per mutation
     // batch. rAF still runs before paint, so no unsorted frame is shown,
@@ -16323,6 +16337,16 @@
        moment the user looks at it. No-op if already attached
        to the current container. */
     try { ensureSortAttachment(); } catch(e9s) {}
+    /* v23.9.264: force one synchronous sort on return.
+       Mutations that landed while the tab was hidden
+       only queued the rAF-coalesced sort, and rAF does
+       not run in a hidden tab — without this the first
+       visible frame could still show the pre-change
+       order. One sort of the already-attached list,
+       before first paint; a no-op cost when nothing
+       changed. Covers tab-switch return and BFCache
+       pageshow. */
+    try { if (_attached && _attached.isConnected) sortNow(_attached); } catch(e9s2) {}
     try { panelHealthCheck(); taskPanelHealthCheck(); requestLiveRender(); pollActiveTasks(); } catch(e9p) {}
     /* v23.9.250: heal Time Left synchronously on return to the tab.
        Mutations that arrived while hidden used to be discarded by
@@ -16818,6 +16842,24 @@
       ]);
     }, 0);
   }
+
+  /* v23.9.264: start the task sorter IMMEDIATELY, at
+     document-start script execution — do not wait for
+     DOMContentLoaded, the cbtApplicationReady retry, or
+     startCoreFeatures after first paint (the v263 path,
+     which let Angular paint the native jumbled order
+     first and then visibly jump). If the cards are
+     already in the DOM (late injection, reload),
+     attach() sorts them synchronously right here. If
+     they are not (the usual Angular async render),
+     ensureSortAttachment() arms bodyWatcher now, so the
+     container's first appearance attaches and sorts in
+     the MutationObserver microtask, before that frame
+     paints. Off-dashboard / non-COMO this is a no-op
+     disconnect, and startCoreFeatures' later
+     ensureSortAttachment() call is an idempotent no-op
+     once attached. No new interval, no polling. */
+  try { ensureSortAttachment(); } catch(eSortEarly) {}
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', start);
