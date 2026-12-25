@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.298
+// @version      23.9.304
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399BJ'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399BP'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399BJ', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.298');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399BP', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.304');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -6180,6 +6180,20 @@
           Math.max(1,window.innerHeight - 24) / logicalHeight));
       }
       card.style.zoom = popupScale;
+      /* v23.9.303: remember the Cart Actions top
+         (rendered, after zoom) so Search Package
+         can open in the same position as the Run
+         action menu. Missing Package QR card is a
+         different size, so it never sets this. */
+      if (id === 'cbt-afa-card' && !missingQr) {
+        try {
+          var _runTop = card.getBoundingClientRect().top;
+          if (isFinite(_runTop) && _runTop >= 0) {
+            document.documentElement.style.setProperty(
+              '--cbt-run-top', Math.round(_runTop) + 'px');
+          }
+        } catch (eRunTop) {}
+      }
 
     });
     /* v23.9.275: Search Package footer carries the same
@@ -17238,6 +17252,85 @@
      detail keeps its 296px cap and expandable
      rest list. Card popup and Back flows
      unchanged. Everything else unchanged. */
+  /* v23.9.304: Show item items menu positioned
+     in the MIDDLE of the screen at the user's
+     request (Dec 24, 2026). The wide items view
+     backdrop now centers vertically as well as
+     horizontally (align-items:center, equal 3vh
+     top/bottom padding), auto height up to
+     max-height:94vh, even grid, never scrolls,
+     no search bar. List/detail keep the v303
+     Run-menu top anchor and short 62vh cap.
+     Everything else unchanged. */
+  /* v23.9.303: Search Package in the same
+     position as the Run action menu at the
+     user's request (Dec 24, 2026). Cart Actions
+     is centered (flex align/justify center, no
+     padding; 560px logical card zoomed by
+     applyUiScale). Search Package keeps the
+     short 62vh cap and horizontal centering,
+     but its top anchor is the actual Cart
+     Actions top, remembered by applyUiScale in
+     --cbt-run-top (12vh fallback before Run has
+     opened), so the search bar lands where the
+     Run menu top was. Wide Show item menu caps
+     the anchor at 3vh so the grid fits 94vh.
+     Everything else unchanged. */
+  /* v23.9.302: Search Package menu SHORT again
+     at the user's request (Dec 24, 2026): keep it
+     short how it was; when a lot of scannable IDs
+     are available it must not expand a lot or go
+     up - scroll instead of showing everything.
+     List/detail modal: auto height capped at
+     max-height:62vh, top anchored (12vh) so the
+     search bar stays in the same spot; the list
+     scrolls inside past the cap. Detail QR is
+     vh-capped so detail fits the cap, no scroll.
+     Show item items menu: auto height up to
+     max-height:94vh (3vh top padding wide), even
+     grid, never scrolls; tier sizes and wide
+     chrome restored to the bigger v299 values.
+     Everything else unchanged. */
+  /* v23.9.301: Search Package modal fixed MEDIUM
+     height at the user's request (Dec 24, 2026):
+     "Increase the length a little bit but don't
+     make it that short ... don't make it that long
+     or that short. If it doesn't fit you could
+     just make me scroll it." Fixed height:80vh
+     (not 94vh long, not short auto), top anchored
+     with 10vh top padding, same spot/height in
+     list/detail/items; the list scrolls inside
+     when packages don't fit. Show item never
+     scrolls: wide chrome compacted a little and
+     item tiers t3-t6 QR/text trimmed slightly so
+     the even grid fits 80vh. Detail fits 80vh.
+     Everything else unchanged. */
+  /* v23.9.300: Search Package modal anchored at
+     a fixed top spot at the user's request (Dec
+     24, 2026, 2WJ/2WJJ screenshots): "make it sure
+     it always stat on that spot and ... there a
+     look of the package you make it me scrool it
+     fine". The backdrop aligns flex-start with
+     3vh top padding and the modal is a fixed
+     height:94vh in every view, so the title and
+     search bar never move as results change; the
+     list scrolls inside when there are lots of
+     packages. Detail/items keep the same top
+     anchor and never scroll. Everything else
+     unchanged. */
+  /* v23.9.299: no search bar in the Show item
+     items menu at the user's request (Dec 24,
+     2026, items screenshot): "remove the search
+     bar from that tab". The wide items view hides
+     the whole search row (input, Find, meta/
+     Refresh line); the input and its query stay
+     untouched, so Back/Package to detail/list
+     restores the bar with the query intact.
+     Opening items blurs the input so typing
+     cannot auto-search away. Freed height goes
+     to the items grid; still never scrolls.
+     List/detail keep the search bar. Everything
+     else unchanged. */
   /* v23.9.298: Search Package list rows are
      always big at the user's request (Dec 24,
      2026, v297 FMN screenshot): "for thayt tab i
@@ -17738,17 +17831,34 @@
     }
     /* ---------------- styles (dashboard dark theme) ---------------- */
     var CBT_TRK_CSS =
-    /* Centered modal (v23.9.267): backdrop overlay covering the
-       viewport, card centered horizontally AND vertically. No
-       slide-from-side transform/transition. */
+    /* Modal (v23.9.267, anchored v23.9.300,
+       short capped v23.9.302, Run position
+       v23.9.303): backdrop overlay covering the
+       viewport, card centered horizontally
+       (justify-content:center, same as the Run
+       action menu) and top anchored at the
+       actual Cart Actions top (--cbt-run-top,
+       remembered by applyUiScale; 12vh fallback
+       before Run has opened) with SHORT auto
+       height capped at max-height:62vh in
+       list/detail, so few results = short menu,
+       many IDs scroll inside instead of
+       expanding it, and the search bar sits
+       where the Run menu top was. The wide Show
+       item menu is instead positioned in the
+       MIDDLE of the screen (v23.9.304:
+       align-items:center, equal 3vh top/bottom
+       padding), max-height:94vh so the even grid
+       fits, never scrolls. */
     '#' + PANEL_ID + '{--cbt-trk-find-w:104px;--trk-bg:#ffffff;--trk-surface:#f7fafd;--trk-head:linear-gradient(135deg,#f0f4f8,#f8fafc);--trk-border:var(--cb-border,#e2e8f0);--trk-border2:#c3cedb;--trk-text:var(--cb-text,#1a2332);--trk-text2:var(--cb-text2,#4a5568);--trk-muted:var(--cb-text3,#8896a8);--trk-accent:var(--cb-blue,#2979ff);--trk-sec-hover:var(--cb-border,#e2e8f0);--trk-mark:rgba(41,121,255,.22);--trk-warn-bg:rgba(255,171,0,.12);--trk-warn-border:rgba(255,171,0,.5);--trk-warn-text:#7a4f00;--trk-err-bg:rgba(255,61,61,.08);--trk-err-border:rgba(255,61,61,.4);--trk-err-text:#8b0000;--trk-ok-bg:#e6f4ea;--trk-ok-text:#0a6e2e;--trk-mis-bg:#fde8e8;--trk-mis-text:#8b0000;--trk-st-bg:#e8eef5;--trk-st-text:#1a56cc;--trk-bad:#8b0000;--trk-warnt:#7a4f00;--trk-backdrop:rgba(13,27,42,.45);--trk-foot:#f8fafc;--trk-back-bg:#ffffff;--trk-back-border:var(--cb-border,#e2e8f0);--trk-back-text:var(--cb-text2,#4a5568);--trk-back-hover:var(--cb-border,#e2e8f0);--trk-bincol:#0b1220;position:fixed;inset:0;' +
       'z-index:99999;display:none;' +
-      'align-items:center;justify-content:center;padding:16px;' +
+      'align-items:flex-start;justify-content:center;' +
+      'padding:var(--cbt-run-top,12vh) 16px 3vh;' +
       'background:var(--trk-backdrop);color:var(--trk-text);' +
       'font-family:var(--cb-sans,-apple-system,"Segoe UI","Helvetica Neue",Arial,sans-serif)}' +
     '#' + PANEL_ID + '.open{display:flex}' +
     '#' + PANEL_ID + '.cbt-dark{--trk-bg:#0d1117;--trk-surface:#161b22;--trk-head:linear-gradient(135deg,#0d1117,#161b22);--trk-border:#21262d;--trk-border2:#30363d;--trk-text:#e6edf3;--trk-text2:#c9d1d9;--trk-muted:#8b99aa;--trk-accent:#58a6ff;--trk-sec-hover:#30363d;--trk-mark:rgba(88,166,255,.35);--trk-warn-bg:#2a2110;--trk-warn-border:#6e5a1e;--trk-warn-text:#ffd58a;--trk-err-bg:#2a1215;--trk-err-border:#6e1e26;--trk-err-text:#ffb3b3;--trk-ok-bg:#123d24;--trk-ok-text:#7ee2a8;--trk-mis-bg:#4a1515;--trk-mis-text:#ff9b9b;--trk-st-bg:#1d3550;--trk-st-text:#9cc9ff;--trk-bad:#ff9b9b;--trk-warnt:#ffd58a;--trk-backdrop:rgba(0,0,0,.55);--trk-foot:#161b22;--trk-back-bg:#161b22;--trk-back-border:#30363d;--trk-back-text:#c9d1d9;--trk-back-hover:#21262d;--trk-back-hover-border:#3d444d;--trk-bincol:#ffffff;}' +
-    '#' + PANEL_ID + ' .cbt-trk-modal{width:min(640px,96vw);max-height:94vh;' +
+    '#' + PANEL_ID + ' .cbt-trk-modal{width:min(640px,96vw);height:auto;max-height:62vh;' +
       'display:flex;flex-direction:column;background:var(--trk-bg);' +
       'border:1px solid var(--trk-border);border-radius:12px;overflow:hidden;' +
       'box-shadow:0 18px 50px rgba(0,0,0,.55)}' +
@@ -17756,13 +17866,16 @@
        the chrome compacts so every item box fits
        on one screen for a full photo, no scroll.
        Other views keep the normal modal size. */
+    '#' + PANEL_ID + '.cbt-trk-wide{align-items:center;' +
+      'padding:3vh 16px}' +
     '#' + PANEL_ID + '.cbt-trk-wide .cbt-trk-modal{' +
-      'width:min(1100px,96vw);max-height:94vh}' +
+      'width:min(1100px,96vw);height:auto;max-height:94vh}' +
     '#' + PANEL_ID + '.cbt-trk-wide .cbt-trk-hd{padding:10px 16px}' +
-    '#' + PANEL_ID + '.cbt-trk-wide .cbt-trk-in{padding:10px 16px}' +
-    '#' + PANEL_ID + '.cbt-trk-wide input.cbt-trk-q{' +
-      'font-size:22px;padding:6px 12px}' +
-    '#' + PANEL_ID + '.cbt-trk-wide .cbt-trk-meta{display:none}' +
+    /* v23.9.299: no search bar in the items menu -
+       the whole search row (input, Find, meta/
+       Refresh line) is hidden in the wide view;
+       it returns, query intact, in detail/list. */
+    '#' + PANEL_ID + '.cbt-trk-wide .cbt-trk-in{display:none}' +
     '#' + PANEL_ID + '.cbt-trk-wide .cbt-trk-body{padding:8px 16px;' +
       'display:flex;flex-direction:column;overflow:hidden}' +
     '#' + PANEL_ID + '.cbt-trk-wide .cbt-trk-items-hd{display:flex;' +
@@ -17926,8 +18039,10 @@
     '#' + PANEL_ID + ' .cbt-trk-detail-id mark{' +
       'background:var(--trk-mark);color:var(--trk-text);' +
       'border-radius:3px;padding:0 2px}' +
-    '#' + PANEL_ID + ' .cbt-trk-qr.big{width:200px;min-width:200px;' +
-      'height:200px}' +
+    /* v23.9.302: detail QR vh-capped so the detail
+       menu fits the short 62vh cap, no scroll. */
+    '#' + PANEL_ID + ' .cbt-trk-qr.big{width:min(200px,20vh);' +
+      'min-width:min(200px,20vh);height:min(200px,20vh)}' +
     '#' + PANEL_ID + ' .cbt-trk-card.detail .cbt-trk-id{font-size:20px}' +
     '#' + PANEL_ID + ' .cbt-trk-card.detail .cbt-trk-kv{font-size:14px}' +
     '#' + PANEL_ID + ' .cbt-trk-card.detail .cbt-trk-acts button{' +
@@ -18786,6 +18901,12 @@
     function cbtTrkOpenItems(id) {
       if (!body || !id) return;
       cbtTrkCloseItemPop();
+      /* v23.9.299: search bar hidden here - blur it
+         so typing cannot auto-search away; the
+         query itself is left intact for Back. */
+      if (input && typeof input.blur === 'function') {
+        input.blur();
+      }
       cbtTrkSetWide(true);
       cbtTrkView = 'items';
       body.innerHTML =
