@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.295
+// @version      23.9.298
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399BG'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399BJ'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399BG', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.295');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399BJ', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.298');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -14942,11 +14942,20 @@
         : 'Runs only tasks with Complete Task enabled by the site. Never falls back to Force Assign.'
     );
 
-    /* v23.9.276: Search Package removed from the Run menu
-       at the user's request (Dec 24, 2026) - it opens from
-       the blue search-emoji button in the dashboard header,
-       next to the dark/light button. Force Assign is first
-       again. */
+    /* v23.9.296: Search Package added back to the Run
+       menu at the user's request (Dec 24, 2026), between
+       the Auto Complete row and the Missing Package row.
+       Same action-block row style; the blue header
+       search button stays too. Clicking closes Cart
+       Actions and opens Search Package clear/focused
+       through _cbtTrkOpenHook. Read-only. */
+    var searchBlock = actionBlock(
+      'search',
+      '▶ Search Package',
+      null,
+      false,
+      'Find a package by its last characters and see its QR code and items. Read-only.'
+    );
 
     var missingCandidates = afaScanMissingCandidates().filter(function(item){
       var hit = _afaMissingProbeCache.get(String(STORE_ID) + '|' + String(item.id));
@@ -14993,6 +15002,7 @@
       forceBlock +
       partialBlock +
       completeBlock +
+      searchBlock +
       missingBlock +
       warnings +
       '<div class="cbt-afa-note">Each action only affects its own cart group. Problem Solve is never touched. Missing Package QR is read-only.</div>',
@@ -15136,6 +15146,19 @@
 
       if (action === 'close') {
         afaClose();
+        return;
+      }
+
+      /* v23.9.296: Search Package row - close Cart
+         Actions first, then open Search Package
+         clear/focused through the same hook the header
+         search button uses. Guarded so a missing hook
+         cannot throw. */
+      if (action === 'search') {
+        afaClose();
+        if (typeof _cbtTrkOpenHook === 'function') {
+          try { _cbtTrkOpenHook(); } catch (eTrkOpenRun) {}
+        }
         return;
       }
 
@@ -17215,6 +17238,41 @@
      detail keeps its 296px cap and expandable
      rest list. Card popup and Back flows
      unchanged. Everything else unchanged. */
+  /* v23.9.298: Search Package list rows are
+     always big at the user's request (Dec 24,
+     2026, v297 FMN screenshot): "for thayt tab i
+     dont care if i have to scroll just make sure
+     i donw scrool on show item". The v297 count
+     tiers that shrank rows are gone - every row
+     is the FMNB-image size (20px font, 16px
+     vertical padding, 10px gap) in the narrow
+     single-column modal, and the list container
+     scrolls (themed scrollbar) when there are
+     many matches. Search box and Back footer are
+     outside the scrolling area; section headings
+     stick to the top of the list. Show item
+     items menu, detail and popup still never
+     scroll. Everything else unchanged. */
+  /* v23.9.297: Search Package list always looks
+     like the user's second screenshot (Dec 24,
+     2026, FMN/FMNB): one column of big ID rows in
+     the narrow modal, exact-ending section then
+     ALSO CONTAINS, highlight kept. No widening
+     and no multi-column grid for many matches;
+     row size scales down by total shown and rows
+     flex-shrink so all fit one screen, never
+     scrolling. Detail/items widths unchanged.
+     Everything else unchanged. */
+  /* v23.9.296: Search Package button added back to
+     the Run menu at the user's request (Dec 24,
+     2026, Cart Actions screenshot), BETWEEN the
+     Auto Complete row and the Missing Package row.
+     Clicking it closes Cart Actions and opens
+     Search Package clear/focused via
+     _cbtTrkOpenHook, same as the header search
+     button, which stays. Back from the search list
+     still returns to the Run menu. Everything else
+     unchanged. */
   /* v23.9.295: Package button moved between the
      item count and the package ID in the items
      heading at the user's request (Dec 24, 2026):
@@ -17508,17 +17566,11 @@
       if (n <= 20) return { name: 't5', cols: 5 };
       return { name: 't6', cols: 6 };
     }
-    /* v23.9.290: list size tier by match count -
-       columns grow and rows shrink so every match
-       fits on one screen, never scrolling. Row
-       font/padding per tier live in the
-       .cbt-trk-ltier-* CSS. */
-    function cbtTrkListTier(n) {
-      if (n <= 6) return { name: 'lt1', cols: 1 };
-      if (n <= 12) return { name: 'lt2', cols: 2 };
-      if (n <= 24) return { name: 'lt3', cols: 3 };
-      return { name: 'lt4', cols: 4 };
-    }
+    /* v23.9.298: no list size tiers - rows are
+       always the big FMNB-image size and the list
+       scrolls instead of shrinking (see the
+       .cbt-trk-listwrap CSS). Show item still
+       never scrolls. */
     /* v23.9.291: the even, no-scroll item grid is
        the Show item items menu only (detail renders
        no items), sized by cbtTrkItemTier. */
@@ -17796,7 +17848,11 @@
     '#' + PANEL_ID + ' .cbt-trk-meta a{color:var(--trk-accent)}' +
     /* v23.9.290: body never scrolls - every view
        is sized to fit the modal (flex column,
-       min-height:0 so grids fill what is left). */
+       min-height:0 so grids fill what is left).
+       v23.9.298: the search list inside the body
+       is the one exception - it scrolls so its
+       rows can stay big; Show item/detail/popup
+       still fit without scrolling. */
     '#' + PANEL_ID + ' .cbt-trk-body{flex:1;min-height:0;' +
       'display:flex;flex-direction:column;overflow:hidden;' +
       'padding:12px 16px;background:var(--trk-bg)}' +
@@ -17806,21 +17862,36 @@
     '#' + PANEL_ID + ' .cbt-trk-msg.err{background:var(--trk-err-bg);border-color:var(--trk-err-border);color:var(--trk-err-text)}' +
     '#' + PANEL_ID + ' .cbt-trk-sec{margin:10px 0 6px;font-size:12px;' +
       'text-transform:uppercase;letter-spacing:1px;color:var(--trk-muted)}' +
-    /* v23.9.290: list fits one screen - even grid
-       tiered by match count, rows shrink as the
-       count grows, never scrolling. */
+    /* v23.9.298: list rows always big (20px font,
+       16px vertical padding, 10px gap) in one
+       column in the narrow modal, however many
+       matches; the list container scrolls instead
+       of rows shrinking. Section headings stick
+       to the top of the scrolling list; the search
+       box and Back footer are outside it. Themed
+       scrollbar via --trk-* variables. Show item
+       items menu/detail/popup never scroll. */
     '#' + PANEL_ID + ' .cbt-trk-listwrap{flex:1;min-height:0;' +
-      'display:flex;flex-direction:column}' +
-    '#' + PANEL_ID + ' .cbt-trk-listgrid{display:grid;gap:8px;' +
-      'grid-auto-rows:1fr;align-items:stretch;min-height:0}' +
-    '#' + PANEL_ID + ' .cbt-trk-ltier-lt1{--trk-rowfs:20px;--trk-rowpad:16px}' +
-    '#' + PANEL_ID + ' .cbt-trk-ltier-lt2{--trk-rowfs:19px;--trk-rowpad:12px}' +
-    '#' + PANEL_ID + ' .cbt-trk-ltier-lt3{--trk-rowfs:17px;--trk-rowpad:9px}' +
-    '#' + PANEL_ID + ' .cbt-trk-ltier-lt4{--trk-rowfs:15px;--trk-rowpad:6px}' +
+      'overflow-y:auto;overflow-x:hidden;' +
+      'scrollbar-width:thin;' +
+      'scrollbar-color:var(--trk-border2) transparent;' +
+      'padding-right:4px}' +
+    '#' + PANEL_ID + ' .cbt-trk-listwrap::-webkit-scrollbar{' +
+      'width:10px}' +
+    '#' + PANEL_ID + ' .cbt-trk-listwrap::-webkit-scrollbar-track{' +
+      'background:transparent}' +
+    '#' + PANEL_ID + ' .cbt-trk-listwrap::-webkit-scrollbar-thumb{' +
+      'background:var(--trk-border2);border-radius:5px}' +
+    '#' + PANEL_ID + ' .cbt-trk-listwrap .cbt-trk-sec{' +
+      'position:sticky;top:0;z-index:1;' +
+      'background:var(--trk-bg);margin:0;' +
+      'padding:10px 0 6px}' +
+    '#' + PANEL_ID + ' .cbt-trk-listgrid{display:grid;' +
+      'grid-template-columns:1fr;gap:10px}' +
     '#' + PANEL_ID + ' .cbt-trk-listgrid .cbt-trk-idrow{' +
-      'height:100%;box-sizing:border-box;margin-bottom:0;' +
+      'box-sizing:border-box;margin-bottom:0;' +
       'display:flex;align-items:center;' +
-      'font-size:var(--trk-rowfs);padding:var(--trk-rowpad)}' +
+      'font-size:20px;padding:16px}' +
     '#' + PANEL_ID + ' .cbt-trk-card{background:var(--trk-surface);border:1px solid var(--trk-border);' +
       'border-radius:10px;padding:12px;margin-bottom:10px;display:flex;gap:12px;flex-wrap:wrap}' +
     '#' + PANEL_ID + ' .cbt-trk-card.multi{border-color:var(--trk-accent)}' +
@@ -18628,15 +18699,11 @@
     }
     function cbtTrkListHtml(res) {
       var q = res.q, exact = res.exact, partial = res.partial;
-      /* v23.9.290: every match on one screen - even
-         grid tiered by total shown, never scrolling. */
-      var shown = Math.min(exact.length, MAX_SHOW) +
-        Math.min(partial.length, MAX_SHOW);
-      var lt = cbtTrkListTier(shown);
-      var grid = function (arr, group, flex) {
-        return '<div class="cbt-trk-listgrid cbt-trk-ltier-' + lt.name +
-          '" style="grid-template-columns:repeat(' + lt.cols +
-          ',1fr);flex:' + flex + '">' +
+      /* v23.9.298: one column of always-big rows;
+         the list scrolls when there are many
+         matches instead of rows shrinking. */
+      var grid = function (arr, group) {
+        return '<div class="cbt-trk-listgrid">' +
           arr.slice(0, MAX_SHOW).map(function (p, i) {
             return cbtTrkRow(p, group, i, q);
           }).join('') + '</div>';
@@ -18644,13 +18711,12 @@
       var html = '<div class="cbt-trk-listwrap">';
       if (exact.length === 1) {
         html += '<div class="cbt-trk-sec">1 match ending in ' +
-          cbtTrkEsc(q) + '</div>' + grid(exact, 'exact', 1);
+          cbtTrkEsc(q) + '</div>' + grid(exact, 'exact');
       } else if (exact.length > 1) {
         html += '<div class="cbt-trk-sec"><b>' + exact.length +
           ' packages</b> end in <b>' + cbtTrkEsc(q) +
           '</b> — tap an ID, newest first</div>';
-        html += grid(exact, 'exact',
-          Math.ceil(Math.min(exact.length, MAX_SHOW) / lt.cols));
+        html += grid(exact, 'exact');
       }
       if (partial.length) {
         html += '<div class="cbt-trk-sec">' +
@@ -18658,8 +18724,7 @@
           cbtTrkEsc(q) +
           (exact.length ? '' : ' — these contain it somewhere') +
           ' (' + partial.length + ')</div>';
-        html += grid(partial, 'partial',
-          Math.ceil(Math.min(partial.length, MAX_SHOW) / lt.cols));
+        html += grid(partial, 'partial');
       }
       html += '</div>';
       if (!exact.length && !partial.length) {
@@ -18677,11 +18742,10 @@
     function cbtTrkShowList() {
       cbtTrkCloseItemPop();
       cbtTrkBagSeq++;
-      /* v23.9.290: many matches widen like the Item
-         menu so the grid fits without scrolling. */
-      cbtTrkSetWide(!!(cbtTrkResults &&
-        Math.min(cbtTrkResults.exact.length, MAX_SHOW) +
-        Math.min(cbtTrkResults.partial.length, MAX_SHOW) > 6));
+      /* v23.9.298: the list stays in the narrow modal
+         however many matches - one column of always-
+         big rows, scrolling inside the list. */
+      cbtTrkSetWide(false);
       cbtTrkView = 'list';
       cbtTrkDetail = null;
       if (body && cbtTrkResults) {
@@ -18830,9 +18894,9 @@
         cbtTrkResults = { q: q, exact: found.exact,
           partial: found.partial, listLength: list.length };
         cbtTrkView = 'list';
-        cbtTrkSetWide(
-          Math.min(found.exact.length, MAX_SHOW) +
-          Math.min(found.partial.length, MAX_SHOW) > 6);
+        /* v23.9.298: narrow modal, one column, always;
+           big rows, list scrolls. */
+        cbtTrkSetWide(false);
         body.innerHTML = cbtTrkListHtml(cbtTrkResults);
         return null;
       }).catch(function (e) {
@@ -18954,7 +19018,6 @@
         onPanelClick: cbtTrkOnPanelClick,
         bagHtml: cbtTrkBagHtml,
         itemTier: cbtTrkItemTier,
-        listTier: cbtTrkListTier,
         setWide: cbtTrkSetWide,
         removeStaleTab: cbtTrkRemoveStaleTab,
         css: CBT_TRK_CSS,
