@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.264
+// @version      23.9.295
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -14,6 +14,7 @@
 // @grant        GM_deleteValue
 // @grant        unsafeWindow
 // @connect      drive.corp.amazon.com
+// @connect      na.store-management.f3.amazon.dev
 // ==/UserScript==
 
 (function () {
@@ -45,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399AB'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399BG'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399AB', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.264');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399BG', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.295');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -2747,6 +2748,34 @@
     }
     #cbt-panel #cbt-controls > #cbt-collapse-btn:active { background: #1c58bd !important; }
     #cbt-panel #cbt-controls > span:focus-visible { outline: 2px solid #2979ff; outline-offset: 3px; }
+    /* v23.9.276: dark/light and Search Package header
+       buttons blue exactly like Run (same gradient,
+       border, hover, active, shadow as #cbt-afa-btn),
+       at the user's request (Dec 24, 2026). Same 32px
+       header height from the shared controls rule;
+       width fits the emoji. Both brightness modes. */
+    #cbt-panel #cbt-controls > #cbt-theme-btn,
+    #cbt-panel.dark #cbt-controls > #cbt-theme-btn,
+    #cbt-panel #cbt-controls > #cbt-search-btn,
+    #cbt-panel.dark #cbt-controls > #cbt-search-btn {
+      background: linear-gradient(180deg, #3d87ff 0%, #2979ff 100%) !important;
+      border: 1px solid #1f63d6 !important;
+      color: #FFFFFF !important; -webkit-text-fill-color: #FFFFFF;
+      font-size: 14px !important;
+      box-shadow: 0 1px 2px rgba(13,27,42,.16);
+    }
+    #cbt-panel #cbt-controls > #cbt-theme-btn:hover,
+    #cbt-panel.dark #cbt-controls > #cbt-theme-btn:hover,
+    #cbt-panel #cbt-controls > #cbt-search-btn:hover,
+    #cbt-panel.dark #cbt-controls > #cbt-search-btn:hover {
+      background: linear-gradient(180deg, #2f7cf5 0%, #1f63d6 100%) !important;
+      border-color: #1a54b8 !important; color: #FFFFFF !important;
+      box-shadow: 0 3px 10px rgba(41,121,255,.38);
+    }
+    #cbt-panel #cbt-controls > #cbt-theme-btn:active,
+    #cbt-panel #cbt-controls > #cbt-search-btn:active {
+      background: linear-gradient(180deg, #2569d8 0%, #1c58bd 100%) !important;
+    }
 
     /* Sort visually so Angular can retain ownership of its repeated DOM nodes. */
     .cbt-task-sort-layout { display: flex !important; flex-direction: column !important; }
@@ -6153,6 +6182,18 @@
       card.style.zoom = popupScale;
 
     });
+    /* v23.9.275: Search Package footer carries the same
+       zoom as the Run / Auto Complete card. The Back
+       button declarations already mirror .cbt-afa-act,
+       but that card is zoomed (popupZ x
+       RUN_POPUP_BASE_SCALE) while the Search Package
+       panel never was, so its Back rendered smaller.
+       Zooming only the footer makes Back the same
+       rendered size and follows A- / A+ and browser
+       zoom through this same mechanism; the rest of
+       the modal keeps its size. */
+    var trkFoot = document.querySelector('#cbt-trk-panel .cbt-trk-foot');
+    if (trkFoot) trkFoot.style.zoom = popupZ * RUN_POPUP_BASE_SCALE;
     /* v23.9.258: cbtScaleProfile() call deleted — v23.9.257 removed the
        profile view (and the function) but left this one call behind.
        It threw ReferenceError on every panel build, injectPanel()
@@ -6182,7 +6223,7 @@
      .dark class — they get their own marker instead. */
   function applyPopupTheme() {
     var dark = isDarkMode();
-    ['cbt-afa-overlay', 'cbt-ac-drop'].forEach(function(id){
+    ['cbt-afa-overlay', 'cbt-ac-drop', 'cbt-trk-panel'].forEach(function(id){
       var el = document.getElementById(id);
       if (el) el.classList.toggle('cbt-dark', dark);
     });
@@ -9430,6 +9471,7 @@
         '<span class="cbt-brand" data-cbt-brand>DASHBOARD MADE BY <a class="cbt-brand-link" href="https://ibrahimasy11.github.io" target="_blank" rel="noopener noreferrer">IBRAHSYW</a></span>' +
         '<div id="cbt-controls">' +
           '<span id="cbt-theme-btn" title="Toggle Dark/Light">🌙</span>' +
+          '<span id="cbt-search-btn" title="Search Package" role="button" aria-label="Search Package" tabindex="0">🔍</span>' +
           '<button type="button" id="cbt-afa-btn" title="Open cart actions" aria-haspopup="dialog" aria-expanded="false" aria-controls="cbt-afa-overlay">' +
             '<span class="cbt-afa-lbl">▶ Run</span>' +
           '</button>' +
@@ -10176,6 +10218,29 @@
 
     var afaBtn = panel2.querySelector('#cbt-afa-btn');
     if (afaBtn) afaBtn.addEventListener('click',cbtHandleRunClick);
+
+    /* v23.9.276: header search button opens Search
+       Package (moved out of the Run menu at the user's
+       request, Dec 24, 2026). The header shows in both
+       collapsed and expanded states. _cbtTrkOpenHook is
+       assigned by the cbtTrk module at end of file;
+       the click reads it at click time and checks
+       before calling, so it cannot throw. */
+    var searchBtn = panel2.querySelector('#cbt-search-btn');
+    if (searchBtn) {
+      var openSearchPackage = function() {
+        if (typeof _cbtTrkOpenHook === 'function') {
+          try { _cbtTrkOpenHook(); } catch (eTrkOpen) {}
+        }
+      };
+      searchBtn.addEventListener('click', openSearchPackage);
+      searchBtn.addEventListener('keydown', function(e) {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          openSearchPackage();
+        }
+      });
+    }
 
     /* v23.9.84: restore the original VERTICAL dashboard length.
        Width stays exactly as before. The compact 240px default from older
@@ -11591,6 +11656,7 @@
       var isDark = tp.classList.toggle('dark');
       localStorage.setItem('cbt_dark', isDark ? '1' : '0');
       themeBtn.textContent = isDark ? '☀️' : '🌙';
+      try { applyPopupTheme(); } catch(e) {}
     });
 
     // ── font size +/- ──
@@ -12496,6 +12562,24 @@
   var _afaDone     = Object.create(null);  /* job id -> claimed during THIS run */
   var _afaRunning  = false, _afaStop = false, _afaOverlay = null;
   var _afaRunState = null;
+  /* v23.9.267: Tracking Lookup open hook. The header search
+     button (v23.9.276; the Run menu before that) is defined
+     before the cbtTrk module (end of file), so it calls
+     through this hook; the module assigns it. Null until
+     then, and the click checks before calling, so clicking
+     before module init cannot throw. */
+  var _cbtTrkOpenHook = null;
+  /* v23.9.284: Search Package Back button hook restored
+     (removed in v276) at the user's request
+     (Dec 24, 2026): Back from the search list view
+     closes Search Package and brings him to the Run
+     menu (Cart Actions) — the same path as clicking
+     Run, no cart action triggered. Guarded so a
+     failure to open Run cannot throw or stick state.
+     X/Esc/backdrop still close to the dashboard only. */
+  var _cbtTrkBackHook = function () {
+    try { cbtHandleRunClick(); } catch (eTrkBack) {}
+  };
 
   /* Missing QR is checked only after the user explicitly clicks its button.
      Opening Run never creates authenticated hidden job-detail pages. */
@@ -14858,6 +14942,12 @@
         : 'Runs only tasks with Complete Task enabled by the site. Never falls back to Force Assign.'
     );
 
+    /* v23.9.276: Search Package removed from the Run menu
+       at the user's request (Dec 24, 2026) - it opens from
+       the blue search-emoji button in the dashboard header,
+       next to the dark/light button. Force Assign is first
+       again. */
+
     var missingCandidates = afaScanMissingCandidates().filter(function(item){
       var hit = _afaMissingProbeCache.get(String(STORE_ID) + '|' + String(item.id));
       /* A verified empty result survives closing/reopening Run. Unknown and
@@ -14890,13 +14980,13 @@
         ' Partially Batched cart(s) have no readable task ID yet and are not included.</div>';
     }
 
-    var listHtml = '';
-    if (list.length) {
-      listHtml =
-        '<div style="margin-top:12px;color:var(--cb-text2);font-size:12px;font-weight:700;">UNASSIGNABLE CARTS</div>' +
-        afaRowsHtml(list);
-    }
-
+    /* v23.9.274: the "UNASSIGNABLE CARTS" ready-rows list
+       was removed from the Run menu at the user's request
+       (Dec 24, 2026) - the Force Assign button already
+       shows the count. Display only: counts, eligibility
+       and the no-readable-task-ID warnings above are
+       unchanged, and afaRowsHtml stays for the
+       progress/summary views. */
     afaShell(
       'Cart Actions',
       '<div id="cbt-afa-lead">Choose an action. Each button performs <b>only the action shown</b>.</div>' +
@@ -14905,7 +14995,6 @@
       completeBlock +
       missingBlock +
       warnings +
-      listHtml +
       '<div class="cbt-afa-note">Each action only affects its own cart group. Problem Solve is never touched. Missing Package QR is read-only.</div>',
       '<button class="cbt-afa-act" data-afa="close">Close</button>'
     );
@@ -16841,6 +16930,2050 @@
         }
       ]);
     }, 0);
+  }
+
+  /* v23.9.265: TRACKING LOOKUP (last 4 -> full ID + QR), integrated
+     from the standalone "COMO - Tracking Lookup" v1.4.0 by andijime
+     at the user's request (Dec 24, 2026), restyled to match this
+     dashboard: the nav entry clones the Packages nav link's own
+     classes (same size, same color, no emoji), and the panel uses
+     this script's dark palette (#0d1117 / #161b22 / #21262d /
+     #e6edf3 / #8b99aa / #58a6ff, Run-button blue #1f6feb) and font
+     stack instead of the original orange theme. Read-only: every
+     request below is a GET; nothing stages, assigns, completes or
+     submits. COMO store pages only — this block sits after the
+     COMO gate and the frame guard, and cbtTrkInit() re-checks the
+     store path, so non-COMO sites keep ONLY the highlight-text QR
+     (no tab, no Alt+T, no observer, no fetch, no storage) and
+     framed COMO registers nothing. QR codes use this script's own
+     built-in qrcode encoder (no external @require). Lag: no
+     polling interval is added — fetches happen only on open /
+     search / Show item actions behind 60s caches, and the
+     Packages filter fill is a bounded, self-disconnecting
+     observer. */
+  /* v23.9.266: nav-click fix. Live on Dec 24, 2026 the
+     Tracking Lookup nav entry showed correctly but
+     clicking it did nothing, while Alt+T opened the
+     panel fine — COMO/Angular nav handling swallowed
+     the v265 bubble-phase click on an href='#' anchor
+     (and an element listener dies if Angular clones
+     the tab). The click is now handled in the capture
+     phase by a document delegate keyed on
+     closest('#cbt-trk-tab') plus a capture listener
+     on the li, deduped per event so one click toggles
+     exactly once; the anchor has no href (no hash
+     routing), keeps the cloned Packages classes, and
+     open re-appends panel/style if Angular removed
+     them. No other behavior changes. */
+  /* v23.9.267: at the user's request the nav entry is
+     removed entirely; Tracking Lookup is opened from
+     the Run menu (action block in Cart Actions, via
+     the _cbtTrkOpenHook declared with the _afa vars)
+     or Alt+T, and the search menu is a centered
+     modal in the middle of the screen — backdrop
+     overlay, flex-centered card, no slide-from-side.
+     A stale #cbt-trk-tab from v265/v266 is removed on
+     init/open. Features and read-only behavior are
+     unchanged. */
+  /* v23.9.269: verification checklist removed at the
+     user's request (Dec 24, 2026). Result cards no
+     longer show step 1 check the DP batch cart / step 2
+     check the last staged location / locked step 3, and
+     the "Before remaking a bag" guide is gone. One
+     "Show item" button per card immediately runs the
+     HWMS bag lookup and shows all items (toggle
+     "Hide item"). Dead checklist code removed with it:
+     step persistence, staged-location memory, the
+     activeJobsWithSiteSummary fetch that ran on every
+     search, and the jobSummary/job staged-location
+     fetches. Search fetches only the packages list;
+     Show item fetches HWMS. Read-only as before. */
+  /* v23.9.270: modal cleanup at the user's request
+     (Dec 24, 2026). Alt+T hint and shortcut removed —
+     Search Package opens from the Run menu only (Esc
+     still closes). Recent searches removed: no chips
+     row and search history is no longer recorded.
+     Paste button removed. Find button restyled to
+     match the dashboard Run button (blue gradient,
+     hover/active/focus states) at full input-row
+     height. Everything else unchanged. */
+  /* v23.9.271: "Refresh data" aligned with the Find
+     button at the user's request (Dec 24, 2026). The
+     link sits directly under Find in a column of
+     exactly the button's width (shared
+     --cbt-trk-find-w), centered, same right edge;
+     the packages-loaded status stays on the left.
+     Empty search box shows nothing: clearing the
+     input (or opening empty / under 3 chars) empties
+     the results area at once, no stale cards, and an
+     in-flight search cannot repaint after clearing.
+     A Back button in the header closes the modal and
+     reopens the Run menu; X/Esc/backdrop close to the
+     dashboard only. Brightness/theme follows the
+     dashboard: this panel is in applyPopupTheme()'s
+     popup list (.cbt-dark class, like the Run menu
+     overlay), colors are --trk-* variables (light
+     values mirror the Run menu light theme, dark
+     values under .cbt-dark), the theme toggle updates
+     it live, and opening re-applies the current
+     theme. QR stays black-on-white in both modes. */
+  /* v23.9.272: Back button moved to the bottom at the
+     user's request (Dec 24, 2026, screenshots of the
+     Auto Complete finished modal and Search Package).
+     No arrow, label exactly "Back", in a footer row at
+     the modal bottom, right-aligned, same position and
+     style as the Auto Complete modal's Back button
+     (#cbt-afa-foot / .cbt-afa-act declarations mirrored
+     with --trk-* theme variables, both brightness
+     modes). Header is title left, X right again.
+     Footer stays visible below the results scroll
+     area. Click still closes and reopens the Run menu;
+     X/Esc/backdrop close to the dashboard only. */
+  /* v23.9.273: automatic search at the user's request
+     (Dec 24, 2026): typing in the LAST 4 box searches
+     by itself, no Enter or Find press needed. A single
+     250ms debounce timeout (reset per keystroke, no
+     polling interval) fires once at least 3 characters
+     are present - 3 chars, 4 chars, or a longer pasted
+     ID. Enter/Find still search immediately and cancel
+     any pending auto-search. Empty / 1-2 chars still
+     shows nothing and cancels the pending timer; the
+     60s packages cache and runSeq guard mean only the
+     latest query paints. */
+  /* v23.9.275: Back button same size as the Auto
+     Complete modal's Back at the user's request
+     (Dec 24, 2026). The declarations already mirrored
+     .cbt-afa-act; the size differed because
+     applyUiScale() zooms the Run / Auto Complete card
+     (popupZ x RUN_POPUP_BASE_SCALE) and never scaled
+     this panel. The footer now carries that same zoom
+     in applyUiScale(), re-applied on open, so Back
+     renders the same size at every dashboard scale.
+     Label, position, click and brightness unchanged. */
+  /* v23.9.276: Search Package moved to the header at
+     the user's request (Dec 24, 2026, header
+     screenshot). The Run menu action block is gone
+     (Force Assign first again); a blue search-emoji
+     button sits in the header right next to the
+     dark/light button, and the dark/light button is
+     blue exactly like Run (same gradient/border/
+     hover/active, both modes). Header shows collapsed
+     and expanded, so search works in both. Back now
+     just closes to the dashboard like X/Esc/backdrop
+     (_cbtTrkBackHook removed); Back size/position/
+     style, modal, auto-search, Show item and
+     brightness following unchanged. */
+  /* v23.9.277: cart-ID-only results + detail menu at
+     the user's request (Dec 24, 2026). Search results
+     show ONLY the cart ID per match (one clickable
+     row per package, no QR/buttons/details); clicking
+     the cart ID opens its own bigger detail menu in
+     the modal body (large cart ID heading, full
+     tracking ID, ~200px QR, badges, location/temp/
+     type/order/batch/updated/delivery, Copy ID / Big
+     QR / Open in Packages, Show item). Footer Back
+     returns detail -> list, list -> close; typing a
+     new search returns to the list. Auto-search,
+     empty-box clearing, brightness and read-only
+     behavior unchanged. */
+  /* v23.9.278: ID-only results list at the user's
+     correction (Dec 24, 2026). He does not want to see
+     the cart in the list - rows show ONLY the full
+     tracking/package ID (no cart number, QR, buttons
+     or details), sized to fit on one line. Clicking
+     an ID opens the same bigger detail menu as v277,
+     now headed by the big tracking ID; the cart is
+     still in the Location detail line. Back detail ->
+     list, list -> close; auto-search, empty-box
+     clearing, brightness and read-only behavior
+     unchanged. */
+  /* v23.9.279: Show item QR/text bigger at the
+     user's request (Dec 24, 2026). Item ASIN QR
+     72px -> 116px (click zoom kept), product photo
+     44px -> 88px (SX160 source), item name 17px
+     semibold, ASIN/bin line 14px, quantity 24px,
+     bag header 16px, bag meta 14px. List/detail/
+     Back/auto-search/brightness/read-only behavior
+     unchanged. */
+  /* v23.9.280: Show item list scrolls inside a
+     capped container at the user's request
+     (Dec 24, 2026) so more items do not expand
+     the menu taller. Item rows (and rest-of-list
+     rows) sit in .cbt-trk-items, max-height 296px
+     (about 2 rows at v279 sizes) + overflow-y
+     auto; bag header/meta fixed above; scrollbar
+     uses --trk-* theme variables. Everything else
+     unchanged. */
+  /* v23.9.281: items load automatically at the
+     user's request (Dec 24, 2026). The Big QR button
+     and the Show item / Hide item button are removed
+     from the detail menu (Copy ID and Open in
+     Packages remain; clicking the QR itself still
+     zooms). Clicking a package ID opens the detail
+     menu and immediately runs the HWMS bag lookup -
+     loading message, then the items appear with no
+     press (v280 capped scroll kept; errors show in
+     the items area). A bag sequence guard stops
+     stale items painting after Back, a new search,
+     closing, or opening another package; the same
+     package reuses bagCache. Everything else
+     unchanged. */
+  /* v23.9.282: the search bar is clear on every
+     open at the user's request (Dec 24, 2026).
+     Searching, exiting the menu (X / Esc / backdrop
+     / Back), then clicking search again used to
+     bring back the old text and results; now every
+     open starts with an empty input (LAST 4
+     placeholder), empty results, list view, input
+     focused. Closing cancels the pending
+     auto-search and bumps both sequence guards so
+     an in-flight search/lookup cannot repaint into
+     the fresh open. Everything else unchanged. */
+  /* v23.9.283: blue Show item button + its own items
+     menu at the user's request (Dec 24, 2026). The
+     detail menu buttons are Copy ID, Show item
+     (blue, Find gradient), Open in Packages; items
+     no longer render inside the detail menu (the
+     HWMS lookup prefetches in the background on
+     detail open, in-flight deduped). Clicking Show
+     item opens another menu in the modal body:
+     Items heading + count, package ID, bag
+     header/meta, then every item in its own
+     full-width rectangle section (width:100%,
+     bordered card, v279 big QR/photo/text), items
+     scrolling inside max-height:52vh. Loading/error
+     show in the items menu. Back: items -> detail
+     -> ID list -> close. Everything else unchanged. */
+  /* v23.9.284: Back from the search list brings him
+     to the Run menu at the user's request
+     (Dec 24, 2026). Footer Back in the list view
+     (empty or with results) closes Search Package
+     and opens the Run menu (Cart Actions) through
+     the restored _cbtTrkBackHook ->
+     cbtHandleRunClick(), guarded, no cart action.
+     Back items -> detail and detail -> ID list are
+     unchanged; X/Esc/backdrop close to the
+     dashboard only; reopening starts clear (v282).
+     Everything else unchanged. */
+  /* v23.9.285: highlight the matching characters in
+     the search results at the user's request
+     (Dec 24, 2026). Each results-list ID row wraps
+     every non-overlapping occurrence of the searched
+     text in <mark> (ending matches highlight the
+     ending occurrence, contains matches the contained
+     occurrence), case-insensitive, same --trk-mark
+     style as the detail heading, readable in dark
+     and light brightness. cbtTrkHighlight marks all
+     occurrences now (was last occurrence only), so
+     the detail heading stays consistent. Segments
+     are escaped individually. Row click/keyboard
+     unchanged. Everything else unchanged. */
+  /* v23.9.286: items grid + big item popup at the
+     user's request (Dec 24, 2026, detail screenshot
+     + hand drawing of item boxes in a grid). Show
+     item still opens the entire different items
+     menu automatically (prefetch, loading/error in
+     menu), but items are a 2-column grid of
+     rectangle cards (ASIN QR, photo, name, qty,
+     ASIN/bin small) scrolling inside the 52vh cap,
+     bag header/meta above. Clicking a card pops
+     the item up big in the middle of the screen:
+     centered overlay above the modal, 260px ASIN
+     QR, big photo, name 20px, ASIN + copy, Bin,
+     quantity big, bag/location info; X, outside
+     click, or Esc closes the popup only. Popup
+     follows brightness (inside the panel). Back
+     flows unchanged; closing the modal or typing
+     a new search closes the popup too. Everything
+     else unchanged. */
+  /* v23.9.287: items auto-show in detail + "Item"
+     button at the user's clarification (Dec 24,
+     2026). Clicking a package shows its items
+     below the details again without any press
+     (HWMS lookup on detail open, loading message,
+     bag header/meta + item rows big QR/text,
+     capped 296px scroll). The blue button next to
+     Copy ID is renamed exactly "Item"; clicking it
+     replaces the detail menu with a brand new menu
+     only showing the items (v286 2-column grid,
+     card click = big centered popup). Back from
+     items re-renders detail with items from cache,
+     no refetch flash. Everything else unchanged. */
+  /* v23.9.288: Item menu fits evenly, no scrolling,
+     at the user's request (Dec 24, 2026). The
+     whole purpose of the Item menu is one full
+     photo of all the items instead of scrolling:
+     the modal widens (min(1100px,96vw), 94vh) and
+     compacts only in the items view, grid columns
+     and card QR/photo/text scale by item count
+     (1/2/3-6/7-12/13-20/21+ items -> 1/2/3/4/5/6
+     columns), the 52vh scroll cap is gone, and
+     every box is the same width and height
+     (1fr columns and rows, foot pinned bottom).
+     Rest-of-list items are a one-line summary in
+     the Item menu so they cannot break the fit;
+     detail keeps its 296px cap and expandable
+     rest list. Card popup and Back flows
+     unchanged. Everything else unchanged. */
+  /* v23.9.295: Package button moved between the
+     item count and the package ID in the items
+     heading at the user's request (Dec 24, 2026):
+     "Items - 5 items  [Package]  <scannable ID>".
+     margin-left:auto far-right placement removed;
+     the ID ellipsizes instead of pushing the button
+     off. Click behavior and no-scroll fit unchanged.
+     Everything else unchanged. */
+  /* v23.9.294: Bin location evenly positioned on
+     every item card at the user's request (Dec 24,
+     2026): the card text column is a flex column and
+     the footer is pinned to the card bottom with a
+     fixed two-line structure (ASIN line, then Bin
+     line, each fixed height), so Bin is in the exact
+     same place no matter the item-name length. Bin
+     text is white (#ffffff in dark mode, near-black
+     in light brightness), bold 800, bigger than the
+     ASIN (--trk-binfs = sub + 2px per tier); qty stays
+     right-aligned on the Bin line. Name clamp t3
+     3 -> 2 lines and QR trimmed t4-t6 pay for the
+     extra footer line; no-scroll even fit kept. The
+     big item popup Bin line matches. Everything
+     else unchanged. */
+  /* v23.9.293: blue "Package" button in the items
+     menu heading at the user's request (Dec 24,
+     2026): on the right side of the "Items - N
+     items  <package ID>" heading row, clicking it
+     brings him back to the detail menu (QR code +
+     details, normal modal size), in addition to
+     the Back footer button, which stays (items ->
+     detail -> ID list -> Run menu). Compact button
+     (13px, 4px 12px padding) and the wide heading
+     margin trimmed 6 -> 4px so the heading row
+     does not break the no-scroll fit. Only shown
+     in the items menu. Everything else unchanged. */
+  /* v23.9.292: left/right arrows on the big item
+     popup at the user's request (Dec 24, 2026):
+     clicking an item card pops it up big with a
+     left (previous) and right (next) arrow button
+     on the sides, moving through the bag items in
+     grid order (rest-of-list is a summary line
+     only, so it is not navigated). NO wrap: at the
+     last item the right arrow is disabled/greyed
+     and it stays there until he moves back; the
+     left arrow is disabled at the first item.
+     Keyboard Left/Right arrows navigate the same
+     way, a "n / total" indicator shows position,
+     and the popup content updates in place.
+     Esc/X/outside click still close the popup
+     only. Everything else unchanged. */
+  /* v23.9.291: detail menu shows ONLY the QR code
+     and its details at the user's request (Dec 24,
+     2026): the auto-shown items section below the
+     package details is removed (no item rows, no bag
+     header/meta, no loading message in detail), the
+     blue button next to Copy ID is renamed back to
+     exactly "Show item", and the detail modal returns
+     to normal (not widened) size. The HWMS lookup
+     still prefetches in the background on detail open
+     so Show item opens fast; clicking it shows the
+     items-only even no-scroll grid menu (full photo,
+     click a box = big centered popup) exactly as
+     v288-v290. Never scroll anywhere (v290) kept.
+     Everything else unchanged. */
+  /* v23.9.290: NEVER scroll in Search Package, at
+     the user's request (Dec 24, 2026): every view
+     fits one screen. List rows go into an even grid
+     tiered by match count (columns grow, rows
+     shrink); the detail menu widens like the Item
+     menu and its auto-shown items use the same even
+     no-scroll grid beside the package details (the
+     296px scroll cap and the expandable rest list
+     are gone - rest is one summary line); the item
+     popup is vh-capped; the modal body is
+     overflow:hidden, so no Search Package view can
+     scroll at all. Item menu grid/text unchanged. */
+  /* v23.9.289: Item menu text bigger, at the
+     user's request (Dec 24, 2026). Card name/
+     ASIN-Bin/qty fonts grow in every tier
+     (3-6 items: name 15 -> 19px, 3 lines;
+     ASIN/Bin 12 -> 15px; qty 22 -> 28px),
+     heading/bag text +2px, using the whitespace
+     in the even boxes; QR trimmed only where
+     the bigger text needs the height
+     (t3 92 -> 86, t4 56 -> 50, t5 44 -> 42,
+     t6 30 -> 26px)
+     and wide chrome padding trimmed to pay for
+     the bigger heading. No-scroll even fit,
+     tier columns and everything else unchanged. */
+  var cbtTrk = (function () {
+    var CACHE_MS = 60 * 1000;   /* re-use the package list for 60s between lookups */
+    var MAX_SHOW = 25;          /* safety cap on cards rendered */
+    var PANEL_ID = 'cbt-trk-panel';
+    var HWMS = 'https://na.store-management.f3.amazon.dev';
+
+    function cbtTrkStoreId(pathname) {
+      var m = String(pathname || '').match(/\/store\/([0-9a-f-]{36})(?:\/|$)/i) ||
+              String(pathname || '').match(/\/store\/([^/]+)(?:\/|$)/i);
+      return m ? m[1] : '';
+    }
+    function cbtTrkIsStorePage(pathname, hostname) {
+      var host = hostname != null ? hostname : location.hostname;
+      var path = pathname != null ? pathname : location.pathname;
+      return String(host).indexOf('como-operations-dashboard') !== -1 &&
+        !!cbtTrkStoreId(path);
+    }
+    var storeId = cbtTrkStoreId(location.pathname);
+    var API = '/api/store/' + storeId + '/packages';
+
+    /* ---------------- data ---------------- */
+    var cache = { at: 0, list: [], loading: null };
+    function cbtTrkGetPackages(force) {
+      if (!force && cache.list.length && Date.now() - cache.at < CACHE_MS) {
+        return Promise.resolve(cache.list);
+      }
+      if (cache.loading) return cache.loading;
+      cache.loading = fetch(API, { credentials: 'include' })
+        .then(function (r) {
+          if (!r.ok) throw new Error('COMO API ' + r.status +
+            (r.status === 401 || r.status === 403 ? ' — sign in again (Midway)' : ''));
+          return r.json();
+        })
+        .then(function (d) {
+          var arr = Array.isArray(d) ? d : (d.packages || d.items || d.data || []);
+          cache = { at: Date.now(), list: arr, loading: null };
+          return arr;
+        })
+        .catch(function (e) { cache.loading = null; throw e; });
+      return cache.loading;
+    }
+
+    function cbtTrkSearch(list, raw) {
+      var q = String(raw || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (!q) return { q: q, exact: [], partial: [] };
+      var exact = [], partial = [];
+      (list || []).forEach(function (p) {
+        var id = String((p && p.scannableId) || '').toUpperCase();
+        if (!id) return;
+        if (id === q || id.slice(-q.length) === q) exact.push(p);
+        else if (id.indexOf(q) !== -1) partial.push(p);
+      });
+      var byRecent = function (a, b) { return (b.lastModified || 0) - (a.lastModified || 0); };
+      exact.sort(byRecent); partial.sort(byRecent);
+      return { q: q, exact: exact, partial: partial };
+    }
+
+    /* ---------------- HWMS: tracking code -> procurement list -> items ---------------- */
+    function cbtTrkHwmsGet(path) {
+      var url = HWMS + path;
+      return new Promise(function (resolve, reject) {
+        if (typeof GM_xmlhttpRequest !== 'function') {
+          fetch(url, { credentials: 'include' })
+            .then(function (r) {
+              return r.ok ? r.json() : Promise.reject(new Error('HWMS ' + r.status));
+            })
+            .then(resolve, reject);
+          return;
+        }
+        GM_xmlhttpRequest({
+          method: 'GET', url: url, anonymous: false, timeout: 20000,
+          headers: { Accept: 'application/json' },
+          onload: function (r) {
+            if (r.status === 401 || r.status === 403 ||
+                /midway|<html/i.test(String(r.responseText || '').slice(0, 200))) {
+              reject(new Error('HWMS sign-in needed — open HWMS in a tab once (Midway), then retry'));
+              return;
+            }
+            if (r.status < 200 || r.status >= 300) {
+              var m = '';
+              try { m = JSON.parse(r.responseText).message || ''; } catch (e) {}
+              reject(new Error('HWMS ' + r.status + (m ? ' — ' + m : '')));
+              return;
+            }
+            try { resolve(JSON.parse(r.responseText)); }
+            catch (e) { reject(new Error('HWMS returned non-JSON')); }
+          },
+          onerror: function () { reject(new Error('Could not reach HWMS')); },
+          ontimeout: function () { reject(new Error('HWMS timed out')); }
+        });
+      });
+    }
+
+    var bagCache = {};
+    var bagLoading = {};
+    function cbtTrkGetBag(trackingId) {
+      if (bagCache[trackingId]) return Promise.resolve(bagCache[trackingId]);
+      if (bagLoading[trackingId]) return bagLoading[trackingId];
+      var f = encodeURIComponent('trackingId:' + trackingId);
+      var src = 'active';
+      var req = cbtTrkHwmsGet('/api/v1/searchactiveprocurementlistsummaries/' + storeId +
+          '/search?searchFilters=' + f + '&itemIdFilterCondition=ANY_MATCH')
+        .then(function (act) {
+          var sums = act.procurementListSummaries || [];
+          if (sums.length) return sums;
+          src = 'historical';
+          return cbtTrkHwmsGet('/api/v1/searchhistoricalprocurementlistsummaries/' +
+              storeId + '/search?searchFilters=' + f)
+            .then(function (hist) { return hist.historicalProcurementListSummaries || []; });
+        })
+        .then(function (sums) {
+          var lists = [];
+          var chain = Promise.resolve();
+          sums.slice(0, 5).forEach(function (s) {
+            chain = chain.then(function () {
+              var plId = s.procurementListId;
+              return cbtTrkHwmsGet('/api/v1/searchprocurementlistdetails/' + storeId +
+                  '/search?procurementListId=' + encodeURIComponent(plId))
+                .catch(function () {
+                  /* details API only allows a 7-day window — retry centred
+                     on when the list was active */
+                  var t = s.modifiedOn || s.lastActivityTime ||
+                    s.procurementListCreatedTime || Math.floor(Date.now() / 1000);
+                  return cbtTrkHwmsGet('/api/v1/searchprocurementlistdetails/' + storeId +
+                    '/search?procurementListId=' + encodeURIComponent(plId) +
+                    '&startTime=' + (t - 3 * 86400) +
+                    '&endTime=' + Math.min(t + 3 * 86400, Math.floor(Date.now() / 1000)));
+                })
+                .then(function (det) {
+                  var d = det.procurementListDetails || {};
+                  var meta = (d.procurementLists || {})[plId] || {};
+                  var titles = d.asins || {};
+                  var all = (d.items || []).map(function (it) {
+                    return {
+                      asin: it.asin,
+                      title: (titles[it.asin] || {}).title || '(no title)',
+                      picked: it.itemsPicked, requested: it.requestedQuantity,
+                      total: it.totalItems, shorted: it.itemsShorted,
+                      toPick: it.itemsToPick, uom: it.unitOfMeasure,
+                      bins: (it.locations || []).map(function (l) { return l.locationId; }),
+                      containers: it.containers || [],
+                      inBag: (it.trackingCodes || []).indexOf(trackingId) !== -1 ||
+                        (it.containers || []).some(function (c) {
+                          return c.trackingId === trackingId;
+                        })
+                    };
+                  });
+                  var bag = (s.containers || []).filter(function (c) {
+                        return c.trackingId === trackingId;
+                      })[0] ||
+                    all.reduce(function (acc, i) { return acc.concat(i.containers); }, [])
+                      .filter(function (c) { return c.trackingId === trackingId; })[0] || {};
+                  var otherBags = [];
+                  all.forEach(function (i) {
+                    i.containers.forEach(function (c) {
+                      if (c.trackingId && c.trackingId !== trackingId &&
+                          otherBags.indexOf(c.trackingId) === -1) {
+                        otherBags.push(c.trackingId);
+                      }
+                    });
+                  });
+                  lists.push({
+                    plId: plId, src: src, bag: bag,
+                    status: meta.status || s.status,
+                    zone: String(meta.pickZone || s.pickZone || '').toUpperCase(),
+                    picker: (meta.associateInfo || s.associateInfo || {}).associateId ||
+                      bag.slamAssociateId,
+                    orderIds: meta.orderIds || s.orderIds || [s.orderId],
+                    deliveryType: meta.deliveryType || s.deliveryType,
+                    window: meta.deliveryWindow || s.deliveryWindow,
+                    items: all.filter(function (i) { return i.inBag; }),
+                    otherItems: all.filter(function (i) { return !i.inBag; }),
+                    otherBags: otherBags
+                  });
+                });
+            });
+          });
+          return chain.then(function () {
+            var res = { trackingId: trackingId, lists: lists };
+            bagCache[trackingId] = res;
+            return res;
+          });
+        });
+      bagLoading[trackingId] = req;
+      var clearLoading = function () {
+        if (bagLoading[trackingId] === req) delete bagLoading[trackingId];
+      };
+      req.then(clearLoading, clearLoading);
+      return req;
+    }
+
+    /* v23.9.288: Item menu size tier by item
+       count - columns grow and cards shrink so
+       every item fits on one screen for a full
+       photo, no scrolling. QR/photo/text sizes
+       per tier live in the .cbt-trk-tier-* CSS. */
+    function cbtTrkItemTier(n) {
+      if (n <= 1) return { name: 't1', cols: 1 };
+      if (n === 2) return { name: 't2', cols: 2 };
+      if (n <= 6) return { name: 't3', cols: 3 };
+      if (n <= 12) return { name: 't4', cols: 4 };
+      if (n <= 20) return { name: 't5', cols: 5 };
+      return { name: 't6', cols: 6 };
+    }
+    /* v23.9.290: list size tier by match count -
+       columns grow and rows shrink so every match
+       fits on one screen, never scrolling. Row
+       font/padding per tier live in the
+       .cbt-trk-ltier-* CSS. */
+    function cbtTrkListTier(n) {
+      if (n <= 6) return { name: 'lt1', cols: 1 };
+      if (n <= 12) return { name: 'lt2', cols: 2 };
+      if (n <= 24) return { name: 'lt3', cols: 3 };
+      return { name: 'lt4', cols: 4 };
+    }
+    /* v23.9.291: the even, no-scroll item grid is
+       the Show item items menu only (detail renders
+       no items), sized by cbtTrkItemTier. */
+    function cbtTrkBagHtml(res, layout) {
+      var totalItems = res.lists.reduce(function (a, l) {
+        return a + l.items.length;
+      }, 0);
+      var tier = cbtTrkItemTier(totalItems);
+      var itemsCls = 'cbt-trk-items cbt-trk-items-grid ' +
+        'cbt-trk-tier-' + tier.name +
+        '';
+      var gridStyle = ' style="grid-template-columns:repeat(' +
+        tier.cols + ',1fr)"';
+      if (!res.lists.length) {
+        return '<div class="cbt-trk-msg warn">HWMS has no procurement list for this ' +
+          'tracking code (it may be older than HWMS history, or not a picked bag).</div>';
+      }
+      return res.lists.map(function (l, li) {
+        var units = l.items.reduce(function (a, i) { return a + (Number(i.picked) || 0); }, 0);
+        var win = l.window
+          ? cbtTrkFmtTime(l.window.windowStartUtc) + '–' +
+            cbtTrkFmtTime(l.window.windowEndUtc).split(', ').pop()
+          : '—';
+        /* v23.9.286: each item is a rectangle card
+           in the 2-column grid; clicking the card
+           pops the item up big in the middle. */
+        var row = function (i, ii, other) {
+          return '<div class="cbt-trk-item" role="button" tabindex="0" ' +
+            'data-a="itempop" data-list="' + li + '" data-other="' +
+            (other ? '1' : '0') + '" data-idx="' + ii + '" ' +
+            'title="Click to see this item big">' +
+            '<div class="cbt-trk-item-top">' +
+            '<div class="cbt-trk-aqr">' + cbtTrkQrSvg(i.asin) + '</div>' +
+            '<img src="https://m.media-amazon.com/images/P/' + cbtTrkEsc(i.asin) +
+              '.01._SCLZZZZZZZ_SX160_.jpg" onerror="this.style.visibility=\'hidden\'">' +
+            '</div>' +
+            '<div class="cbt-trk-item-t"><div class="nm">' + cbtTrkEsc(i.title) + '</div>' +
+            '<div class="cbt-trk-item-foot"><div class="sub">' +
+            '<div class="cbt-trk-asinrow"><b class="asin">' +
+              cbtTrkEsc(i.asin) + '</b>' +
+              (i.shorted ? ' · <b class="bad">' + cbtTrkEsc(i.shorted) + ' shorted</b>' : '') +
+              (i.toPick ? ' · <b class="warn-t">' + cbtTrkEsc(i.toPick) +
+                ' still to pick</b>' : '') +
+            '</div>' +
+            '<div class="cbt-trk-bin">Bin ' +
+              cbtTrkEsc(i.bins.join(', ') || '—') + '</div>' +
+            '</div>' +
+            '<div class="cbt-trk-qty">' + cbtTrkEsc(i.picked == null ? '—' : i.picked) +
+              '<small>/' + cbtTrkEsc(i.requested != null ? i.requested :
+                (i.total != null ? i.total : '—')) + '</small></div>' +
+            '</div></div></div>';
+        };
+        return '<div class="cbt-trk-bag">' +
+          '<div class="cbt-trk-bag-hd"><b>' + l.items.length + ' item' +
+            (l.items.length === 1 ? '' : 's') + ' · ' + units + ' unit' +
+            (units === 1 ? '' : 's') + '</b> in this bag ' +
+            '<span class="cbt-trk-badge b-st">' + cbtTrkEsc(l.status || '—') + '</span>' +
+            (l.zone ? '<span class="cbt-trk-badge b-ok">' + cbtTrkEsc(l.zone) + '</span>' : '') +
+          '</div>' +
+          '<div class="cbt-trk-kv">' +
+            '<span>Procurement list:</span> <a href="' + HWMS +
+              '/search?PROCUREMENT_LIST_ID=' + encodeURIComponent(l.plId) +
+              '" target="_blank">' + cbtTrkEsc(l.plId) + '</a><br>' +
+            '<span>Bag (scannable):</span> ' + cbtTrkEsc(l.bag.scannableId || '—') +
+              ' &nbsp; <span>Slammed by:</span> ' +
+              cbtTrkEsc(l.bag.slamAssociateId || l.picker || '—') + '<br>' +
+            '<span>Last bag location:</span> ' + cbtTrkEsc(l.bag.location || '—') +
+              ' &nbsp; <span>' + cbtTrkEsc(l.deliveryType || '') + '</span> ' + win +
+          '</div>' +
+          (l.items.length
+            ? '<div class="' + itemsCls + '"' + gridStyle + '>' +
+              l.items.map(function (i, ii) { return row(i, ii, false); }).join('') +
+              '</div>'
+            : '<div class="cbt-trk-msg">No items are linked to this bag in HWMS.</div>') +
+          (l.otherItems.length
+            /* v23.9.290: rest of the list is one
+               summary line in EVERY view, so it can
+               never push a view into scrolling. */
+            ? '<div class="cbt-trk-restline">Rest of this procurement list — ' +
+              l.otherItems.length + ' item(s) in ' +
+              (l.otherBags.length || 'other') +
+              ' other bag(s), not in this bag</div>'
+            : '') +
+        '</div>';
+      }).join('');
+    }
+
+    /* ---------------- helpers ---------------- */
+    function cbtTrkEsc(s) {
+      return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+      });
+    }
+    function cbtTrkFmtTime(t) {
+      if (!t) return '—';
+      var ms = t > 1e12 ? t : t * 1000;
+      return new Date(ms).toLocaleString('en-US', {
+        timeZone: 'America/New_York', month: 'numeric', day: 'numeric',
+        hour: 'numeric', minute: '2-digit'
+      });
+    }
+    function cbtTrkAgo(t) {
+      if (!t) return '';
+      var ms = t > 1e12 ? t : t * 1000;
+      var m = Math.round((Date.now() - ms) / 60000);
+      return m < 60 ? m + 'm ago' : m < 1440 ? Math.round(m / 60) + 'h ago'
+        : Math.round(m / 1440) + 'd ago';
+    }
+    function cbtTrkPrettyLoc(loc) {
+      if (!loc) return '—';
+      var cart = String(loc).match(/^PICK_CART_[0-9a-f-]+_SLOT_(\d+)$/i);
+      if (cart) return 'Pick cart · Slot ' + cart[1];
+      return loc;
+    }
+    /* v23.9.285: highlight every non-overlapping
+       occurrence of the searched text (case-
+       insensitive) in an ID; each segment escaped
+       individually so splitting cannot inject HTML. */
+    function cbtTrkHighlight(id, q) {
+      var s = String(id == null ? '' : id);
+      var needle = String(q == null ? '' : q);
+      if (!needle) return cbtTrkEsc(s);
+      var hay = s.toUpperCase();
+      var ndl = needle.toUpperCase();
+      var out = '', pos = 0, i;
+      while ((i = hay.indexOf(ndl, pos)) !== -1) {
+        out += cbtTrkEsc(s.slice(pos, i)) + '<mark>' +
+          cbtTrkEsc(s.slice(i, i + ndl.length)) + '</mark>';
+        pos = i + ndl.length;
+      }
+      return out + cbtTrkEsc(s.slice(pos));
+    }
+    function cbtTrkQrSvg(text) {
+      try {
+        if (typeof qrcode !== 'function') {
+          return '<div class="cbt-trk-noqr">QR unavailable</div>';
+        }
+        var qr = qrcode(0, 'M'); qr.addData(String(text)); qr.make();
+        return qr.createSvgTag({ cellSize: 5, margin: 2, scalable: true });
+      } catch (e) { return '<div class="cbt-trk-noqr">QR error</div>'; }
+    }
+    function cbtTrkCopy(text, btn) {
+      function done() {
+        if (!btn) return;
+        var o = btn.textContent;
+        btn.textContent = 'Copied';
+        setTimeout(function () { btn.textContent = o; }, 1200);
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, function () {
+          cbtTrkCopyFallback(text); done();
+        });
+      } else { cbtTrkCopyFallback(text); done(); }
+    }
+    function cbtTrkCopyFallback(text) {
+      try {
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+      } catch (e) {}
+    }
+    /* ---------------- styles (dashboard dark theme) ---------------- */
+    var CBT_TRK_CSS =
+    /* Centered modal (v23.9.267): backdrop overlay covering the
+       viewport, card centered horizontally AND vertically. No
+       slide-from-side transform/transition. */
+    '#' + PANEL_ID + '{--cbt-trk-find-w:104px;--trk-bg:#ffffff;--trk-surface:#f7fafd;--trk-head:linear-gradient(135deg,#f0f4f8,#f8fafc);--trk-border:var(--cb-border,#e2e8f0);--trk-border2:#c3cedb;--trk-text:var(--cb-text,#1a2332);--trk-text2:var(--cb-text2,#4a5568);--trk-muted:var(--cb-text3,#8896a8);--trk-accent:var(--cb-blue,#2979ff);--trk-sec-hover:var(--cb-border,#e2e8f0);--trk-mark:rgba(41,121,255,.22);--trk-warn-bg:rgba(255,171,0,.12);--trk-warn-border:rgba(255,171,0,.5);--trk-warn-text:#7a4f00;--trk-err-bg:rgba(255,61,61,.08);--trk-err-border:rgba(255,61,61,.4);--trk-err-text:#8b0000;--trk-ok-bg:#e6f4ea;--trk-ok-text:#0a6e2e;--trk-mis-bg:#fde8e8;--trk-mis-text:#8b0000;--trk-st-bg:#e8eef5;--trk-st-text:#1a56cc;--trk-bad:#8b0000;--trk-warnt:#7a4f00;--trk-backdrop:rgba(13,27,42,.45);--trk-foot:#f8fafc;--trk-back-bg:#ffffff;--trk-back-border:var(--cb-border,#e2e8f0);--trk-back-text:var(--cb-text2,#4a5568);--trk-back-hover:var(--cb-border,#e2e8f0);--trk-bincol:#0b1220;position:fixed;inset:0;' +
+      'z-index:99999;display:none;' +
+      'align-items:center;justify-content:center;padding:16px;' +
+      'background:var(--trk-backdrop);color:var(--trk-text);' +
+      'font-family:var(--cb-sans,-apple-system,"Segoe UI","Helvetica Neue",Arial,sans-serif)}' +
+    '#' + PANEL_ID + '.open{display:flex}' +
+    '#' + PANEL_ID + '.cbt-dark{--trk-bg:#0d1117;--trk-surface:#161b22;--trk-head:linear-gradient(135deg,#0d1117,#161b22);--trk-border:#21262d;--trk-border2:#30363d;--trk-text:#e6edf3;--trk-text2:#c9d1d9;--trk-muted:#8b99aa;--trk-accent:#58a6ff;--trk-sec-hover:#30363d;--trk-mark:rgba(88,166,255,.35);--trk-warn-bg:#2a2110;--trk-warn-border:#6e5a1e;--trk-warn-text:#ffd58a;--trk-err-bg:#2a1215;--trk-err-border:#6e1e26;--trk-err-text:#ffb3b3;--trk-ok-bg:#123d24;--trk-ok-text:#7ee2a8;--trk-mis-bg:#4a1515;--trk-mis-text:#ff9b9b;--trk-st-bg:#1d3550;--trk-st-text:#9cc9ff;--trk-bad:#ff9b9b;--trk-warnt:#ffd58a;--trk-backdrop:rgba(0,0,0,.55);--trk-foot:#161b22;--trk-back-bg:#161b22;--trk-back-border:#30363d;--trk-back-text:#c9d1d9;--trk-back-hover:#21262d;--trk-back-hover-border:#3d444d;--trk-bincol:#ffffff;}' +
+    '#' + PANEL_ID + ' .cbt-trk-modal{width:min(640px,96vw);max-height:94vh;' +
+      'display:flex;flex-direction:column;background:var(--trk-bg);' +
+      'border:1px solid var(--trk-border);border-radius:12px;overflow:hidden;' +
+      'box-shadow:0 18px 50px rgba(0,0,0,.55)}' +
+    /* v23.9.288: Item menu only - modal widens and
+       the chrome compacts so every item box fits
+       on one screen for a full photo, no scroll.
+       Other views keep the normal modal size. */
+    '#' + PANEL_ID + '.cbt-trk-wide .cbt-trk-modal{' +
+      'width:min(1100px,96vw);max-height:94vh}' +
+    '#' + PANEL_ID + '.cbt-trk-wide .cbt-trk-hd{padding:10px 16px}' +
+    '#' + PANEL_ID + '.cbt-trk-wide .cbt-trk-in{padding:10px 16px}' +
+    '#' + PANEL_ID + '.cbt-trk-wide input.cbt-trk-q{' +
+      'font-size:22px;padding:6px 12px}' +
+    '#' + PANEL_ID + '.cbt-trk-wide .cbt-trk-meta{display:none}' +
+    '#' + PANEL_ID + '.cbt-trk-wide .cbt-trk-body{padding:8px 16px;' +
+      'display:flex;flex-direction:column;overflow:hidden}' +
+    '#' + PANEL_ID + '.cbt-trk-wide .cbt-trk-items-hd{display:flex;' +
+      'align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:6px}' +
+    '#' + PANEL_ID + '.cbt-trk-wide .cbt-trk-items-title{font-size:20px}' +
+    '#' + PANEL_ID + '.cbt-trk-wide .cbt-trk-bagwrap{flex:1;min-height:0;' +
+      'display:flex;flex-direction:column}' +
+    '#' + PANEL_ID + '.cbt-trk-wide .cbt-trk-bag{flex:1;min-height:0;' +
+      'display:flex;flex-direction:column;margin-top:0;padding:8px}' +
+    '#' + PANEL_ID + '.cbt-trk-wide .cbt-trk-bag-hd{' +
+      'font-size:16px;margin-bottom:2px}' +
+    '#' + PANEL_ID + '.cbt-trk-wide .cbt-trk-bag .cbt-trk-kv{' +
+      'font-size:13px;line-height:1.35}' +
+    '#' + PANEL_ID + '.cbt-trk-wide .cbt-trk-foot{padding:10px 18px}' +
+    '#' + PANEL_ID + ' .cbt-trk-restline{font-size:13px;' +
+      'color:var(--trk-muted);margin-top:6px}' +
+    '#' + PANEL_ID + ' .cbt-trk-hd{padding:14px 16px;' +
+      'background:var(--trk-head);' +
+      'border-bottom:1px solid var(--trk-border);display:flex;align-items:center;gap:8px}' +
+    '#' + PANEL_ID + ' .cbt-trk-hd b{font-size:16px;flex:1}' +
+    /* Footer + Back mirror the Auto Complete modal
+       (#cbt-afa-foot / .cbt-afa-act): flex-end row,
+       13px 18px padding, top border; Back is the dark
+       secondary button, 13px/700, 8px 16px, radius 8.
+       Theme variables carry both brightness modes
+       (light #f8fafc/#fff, dark #161b22/#30363d). */
+    '#' + PANEL_ID + ' .cbt-trk-foot{display:flex;justify-content:flex-end;' +
+      'gap:9px;padding:13px 18px;background:var(--trk-foot);' +
+      'border-top:1px solid var(--trk-border);white-space:nowrap;' +
+      'flex-wrap:nowrap;flex-shrink:0}' +
+    '#' + PANEL_ID + ' .cbt-trk-back{cursor:pointer;font-size:13px;' +
+      'font-weight:700;padding:8px 16px;border-radius:8px;' +
+      'border:1.5px solid var(--trk-back-border);' +
+      'background:var(--trk-back-bg);color:var(--trk-back-text);' +
+      'transition:all .15s;white-space:nowrap}' +
+    '#' + PANEL_ID + ' .cbt-trk-back:hover{background:var(--trk-back-hover);' +
+      'border-color:var(--trk-back-hover-border,var(--trk-back-border))}' +
+    '#' + PANEL_ID + ' .cbt-trk-x{background:none;border:0;color:var(--trk-muted);' +
+      'font-size:22px;cursor:pointer;line-height:1}' +
+    '#' + PANEL_ID + ' .cbt-trk-in{padding:14px 16px;border-bottom:1px solid var(--trk-border);' +
+      'background:var(--trk-surface)}' +
+    '#' + PANEL_ID + ' .cbt-trk-row{display:flex;gap:8px;align-items:stretch}' +
+    '#' + PANEL_ID + ' input.cbt-trk-q{flex:1;min-width:0;font-size:26px;letter-spacing:6px;' +
+      'text-transform:uppercase;font-family:var(--cb-mono,Consolas,monospace);' +
+      'padding:8px 12px;border-radius:8px;border:2px solid var(--trk-border2);background:var(--trk-bg);' +
+      'color:var(--trk-text);outline:none}' +
+    '#' + PANEL_ID + ' input.cbt-trk-q:focus{border-color:var(--trk-accent);' +
+      'box-shadow:0 0 0 3px rgba(88,166,255,.14)}' +
+    '#' + PANEL_ID + ' .cbt-trk-btn{background:#1f6feb;color:#fff;border:1px solid #1f6feb;' +
+      'border-radius:8px;padding:0 14px;font-weight:700;cursor:pointer;font-size:13px}' +
+    /* Find mirrors the dashboard Run button (#cbt-afa-btn:
+       blue gradient, border, weight, hover/active/focus)
+       at Run-menu action-button radius/padding scale,
+       full height of the LAST 4 input row. */
+    '#' + PANEL_ID + ' .cbt-trk-find{display:inline-flex;align-items:center;' +
+      'justify-content:center;align-self:stretch;box-sizing:border-box;' +
+      'width:var(--cbt-trk-find-w);min-width:var(--cbt-trk-find-w);' +
+      'padding:8px 22px;background:linear-gradient(180deg,#3d87ff 0%,#2979ff 100%);' +
+      'border:1.5px solid #1f63d6;border-radius:8px;color:#fff;font-size:15px;' +
+      'font-weight:700;letter-spacing:.02em;white-space:nowrap;cursor:pointer;' +
+      'box-shadow:0 1px 2px rgba(13,27,42,.16);' +
+      'transition:background .15s,box-shadow .15s,transform .1s}' +
+    '#' + PANEL_ID + ' .cbt-trk-find:hover{' +
+      'background:linear-gradient(180deg,#2f7cf5 0%,#1f63d6 100%);' +
+      'border-color:#1a54b8;box-shadow:0 3px 10px rgba(41,121,255,.38);' +
+      'transform:translateY(-1px)}' +
+    '#' + PANEL_ID + ' .cbt-trk-find:active{transform:translateY(0);' +
+      'background:linear-gradient(180deg,#2569d8 0%,#1c58bd 100%);' +
+      'box-shadow:0 1px 2px rgba(13,27,42,.2)}' +
+    '#' + PANEL_ID + ' .cbt-trk-find:focus-visible{' +
+      'outline:2px solid #fff;outline-offset:2px}' +
+    '#' + PANEL_ID + ' .cbt-trk-btn.sec{background:var(--trk-border);color:var(--trk-text);border-color:var(--trk-border2)}' +
+    '#' + PANEL_ID + ' .cbt-trk-btn[disabled]{opacity:.45;cursor:not-allowed}' +
+    /* Refresh data aligned under the Find button: same
+       column width (shared --cbt-trk-find-w), same gap as
+       the input row, so its right edge lines up with
+       Find's right edge; link centered in the column. */
+    '#' + PANEL_ID + ' .cbt-trk-meta{margin-top:8px;font-size:12px;color:var(--trk-muted);' +
+      'display:flex;gap:8px;align-items:baseline}' +
+    '#' + PANEL_ID + ' .cbt-trk-status{flex:1;min-width:0}' +
+    '#' + PANEL_ID + ' .cbt-trk-refresh{flex:0 0 var(--cbt-trk-find-w);' +
+      'box-sizing:border-box;text-align:center}' +
+    '#' + PANEL_ID + ' .cbt-trk-meta a{color:var(--trk-accent)}' +
+    /* v23.9.290: body never scrolls - every view
+       is sized to fit the modal (flex column,
+       min-height:0 so grids fill what is left). */
+    '#' + PANEL_ID + ' .cbt-trk-body{flex:1;min-height:0;' +
+      'display:flex;flex-direction:column;overflow:hidden;' +
+      'padding:12px 16px;background:var(--trk-bg)}' +
+    '#' + PANEL_ID + ' .cbt-trk-msg{padding:14px;border-radius:8px;background:var(--trk-surface);' +
+      'border:1px solid var(--trk-border);color:var(--trk-text2);font-size:14px}' +
+    '#' + PANEL_ID + ' .cbt-trk-msg.warn{background:var(--trk-warn-bg);border-color:var(--trk-warn-border);color:var(--trk-warn-text)}' +
+    '#' + PANEL_ID + ' .cbt-trk-msg.err{background:var(--trk-err-bg);border-color:var(--trk-err-border);color:var(--trk-err-text)}' +
+    '#' + PANEL_ID + ' .cbt-trk-sec{margin:10px 0 6px;font-size:12px;' +
+      'text-transform:uppercase;letter-spacing:1px;color:var(--trk-muted)}' +
+    /* v23.9.290: list fits one screen - even grid
+       tiered by match count, rows shrink as the
+       count grows, never scrolling. */
+    '#' + PANEL_ID + ' .cbt-trk-listwrap{flex:1;min-height:0;' +
+      'display:flex;flex-direction:column}' +
+    '#' + PANEL_ID + ' .cbt-trk-listgrid{display:grid;gap:8px;' +
+      'grid-auto-rows:1fr;align-items:stretch;min-height:0}' +
+    '#' + PANEL_ID + ' .cbt-trk-ltier-lt1{--trk-rowfs:20px;--trk-rowpad:16px}' +
+    '#' + PANEL_ID + ' .cbt-trk-ltier-lt2{--trk-rowfs:19px;--trk-rowpad:12px}' +
+    '#' + PANEL_ID + ' .cbt-trk-ltier-lt3{--trk-rowfs:17px;--trk-rowpad:9px}' +
+    '#' + PANEL_ID + ' .cbt-trk-ltier-lt4{--trk-rowfs:15px;--trk-rowpad:6px}' +
+    '#' + PANEL_ID + ' .cbt-trk-listgrid .cbt-trk-idrow{' +
+      'height:100%;box-sizing:border-box;margin-bottom:0;' +
+      'display:flex;align-items:center;' +
+      'font-size:var(--trk-rowfs);padding:var(--trk-rowpad)}' +
+    '#' + PANEL_ID + ' .cbt-trk-card{background:var(--trk-surface);border:1px solid var(--trk-border);' +
+      'border-radius:10px;padding:12px;margin-bottom:10px;display:flex;gap:12px;flex-wrap:wrap}' +
+    '#' + PANEL_ID + ' .cbt-trk-card.multi{border-color:var(--trk-accent)}' +
+    /* v23.9.277: results list rows show ONLY the ID;
+       detail menu is bigger (heading, QR, text).
+       v23.9.278: the row ID is the tracking/package
+       ID, not the cart number; sized to fit a full
+       20-char ID on one line, never truncated. */
+    '#' + PANEL_ID + ' .cbt-trk-idrow{background:var(--trk-surface);' +
+      'border:1px solid var(--trk-border);border-radius:10px;' +
+      'padding:16px;margin-bottom:10px;cursor:pointer;' +
+      'font-family:var(--cb-mono,Consolas,monospace);' +
+      'font-size:clamp(15px,4.5vw,20px);' +
+      'font-weight:700;letter-spacing:1px;color:var(--trk-text);' +
+      'white-space:nowrap;overflow:hidden}' +
+    '#' + PANEL_ID + ' .cbt-trk-idrow:hover{border-color:var(--trk-accent);' +
+      'background:var(--trk-sec-hover)}' +
+    '#' + PANEL_ID + ' .cbt-trk-idrow:focus-visible{' +
+      'outline:2px solid var(--trk-accent);outline-offset:2px}' +
+    /* v23.9.285: matching characters highlighted in
+       list rows, same style as the detail heading. */
+    '#' + PANEL_ID + ' .cbt-trk-idrow mark{' +
+      'background:var(--trk-mark);color:var(--trk-text);' +
+      'border-radius:3px;padding:0 2px}' +
+    '#' + PANEL_ID + ' .cbt-trk-card.detail{padding:14px;gap:14px;' +
+      'flex:1;min-height:0;margin-bottom:0;align-content:flex-start}' +
+    '#' + PANEL_ID + ' .cbt-trk-detail-id{flex-basis:100%;' +
+      'font-family:var(--cb-mono,Consolas,monospace);' +
+      'font-size:clamp(20px,6vw,32px);' +
+      'font-weight:800;letter-spacing:1px;color:var(--trk-text);' +
+      'white-space:nowrap;overflow:hidden}' +
+    '#' + PANEL_ID + ' .cbt-trk-detail-id mark{' +
+      'background:var(--trk-mark);color:var(--trk-text);' +
+      'border-radius:3px;padding:0 2px}' +
+    '#' + PANEL_ID + ' .cbt-trk-qr.big{width:200px;min-width:200px;' +
+      'height:200px}' +
+    '#' + PANEL_ID + ' .cbt-trk-card.detail .cbt-trk-id{font-size:20px}' +
+    '#' + PANEL_ID + ' .cbt-trk-card.detail .cbt-trk-kv{font-size:14px}' +
+    '#' + PANEL_ID + ' .cbt-trk-card.detail .cbt-trk-acts button{' +
+      'font-size:13px;padding:7px 12px}' +
+    '#' + PANEL_ID + ' .cbt-trk-qr{width:150px;min-width:150px;height:150px;background:#fff;' +
+      'border-radius:6px;padding:4px;cursor:zoom-in}' +
+    '#' + PANEL_ID + ' .cbt-trk-qr svg{width:100%;height:100%}' +
+    '#' + PANEL_ID + ' .cbt-trk-noqr{color:#333;font-size:12px;padding:8px}' +
+    '#' + PANEL_ID + ' .cbt-trk-info{flex:1;min-width:0}' +
+    '#' + PANEL_ID + ' .cbt-trk-id{font-family:var(--cb-mono,Consolas,monospace);' +
+      'font-size:17px;font-weight:700;word-break:break-all;color:var(--trk-text)}' +
+    '#' + PANEL_ID + ' .cbt-trk-id mark{background:var(--trk-mark);color:var(--trk-text);' +
+      'border-radius:3px;padding:0 2px}' +
+    '#' + PANEL_ID + ' .cbt-trk-kv{font-size:12px;color:var(--trk-text2);margin-top:6px;line-height:1.55}' +
+    '#' + PANEL_ID + ' .cbt-trk-kv span{color:var(--trk-muted)}' +
+    '#' + PANEL_ID + ' .cbt-trk-kv a{color:var(--trk-accent)}' +
+    '#' + PANEL_ID + ' .cbt-trk-badge{display:inline-block;font-size:11px;font-weight:700;' +
+      'border-radius:4px;padding:1px 6px;margin-right:4px}' +
+    '#' + PANEL_ID + ' .b-ok{background:var(--trk-ok-bg);color:var(--trk-ok-text)}' +
+    '#' + PANEL_ID + ' .b-mis{background:var(--trk-mis-bg);color:var(--trk-mis-text)}' +
+    '#' + PANEL_ID + ' .b-st{background:var(--trk-st-bg);color:var(--trk-st-text)}' +
+    '#' + PANEL_ID + ' .cbt-trk-acts{margin-top:8px;display:flex;gap:6px;flex-wrap:wrap}' +
+    '#' + PANEL_ID + ' .cbt-trk-acts button{font-size:12px;padding:5px 9px;border-radius:6px}' +
+    /* v23.9.283: Show item is blue like Find/Copy ID
+       (same blue gradient + border as .cbt-trk-find). */
+    '#' + PANEL_ID + ' .cbt-trk-showitem{' +
+      'background:linear-gradient(180deg,#3d87ff 0%,#2979ff 100%);' +
+      'border:1.5px solid #1f63d6;color:#fff;font-weight:700}' +
+    '#' + PANEL_ID + ' .cbt-trk-showitem:hover{' +
+      'background:linear-gradient(180deg,#2f7cf5 0%,#1f63d6 100%);' +
+      'border-color:#1a54b8}' +
+    /* v23.9.293: "Package" button in the items
+       heading - blue like Show item/Find, compact so
+       the heading row keeps the no-scroll fit;
+       heading margin trimmed to pay.
+       v23.9.295: sits between the item count and the
+       package ID (no margin-left:auto). */
+    '#' + PANEL_ID + '.cbt-trk-wide .cbt-trk-items-hd{' +
+      'margin-bottom:4px}' +
+    '#' + PANEL_ID + ' .cbt-trk-packagebtn{' +
+      'align-self:center;flex:0 0 auto;' +
+      'background:linear-gradient(180deg,#3d87ff 0%,#2979ff 100%);' +
+      'border:1.5px solid #1f63d6;border-radius:8px;color:#fff;' +
+      'font-size:13px;font-weight:700;line-height:1.2;' +
+      'padding:4px 12px;cursor:pointer;white-space:nowrap}' +
+    '#' + PANEL_ID + ' .cbt-trk-packagebtn:hover{' +
+      'background:linear-gradient(180deg,#2f7cf5 0%,#1f63d6 100%);' +
+      'border-color:#1a54b8}' +
+    /* v23.9.283: items menu heading (own menu). */
+    '#' + PANEL_ID + ' .cbt-trk-items-hd{margin-bottom:10px}' +
+    '#' + PANEL_ID + ' .cbt-trk-items-title{font-size:20px;' +
+      'font-weight:800;color:var(--trk-text)}' +
+    '#' + PANEL_ID + ' .cbt-trk-items-count{color:var(--trk-accent)}' +
+    '#' + PANEL_ID + ' .cbt-trk-items-id{' +
+      'font-family:var(--cb-mono,Consolas,monospace);font-size:15px;' +
+      'font-weight:700;color:var(--trk-muted);min-width:0;' +
+      'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;' +
+      'margin-top:2px}' +
+    '#' + PANEL_ID + ' .cbt-trk-bagwrap{flex-basis:100%;margin-top:4px}' +
+    '#' + PANEL_ID + ' .cbt-trk-bag{background:var(--trk-bg);border:1px solid var(--trk-border2);' +
+      'border-radius:8px;padding:12px;margin-top:6px}' +
+    '#' + PANEL_ID + ' .cbt-trk-bag-hd{font-size:16px;margin-bottom:6px}' +
+    '#' + PANEL_ID + ' .cbt-trk-bag .cbt-trk-kv{font-size:14px}' +
+    /* v23.9.280: detail item rows scroll inside a
+       capped box instead of expanding the menu.
+       v23.9.288: the Item menu grid does NOT
+       scroll - it fills the remaining modal height
+       and every box is even (1fr columns set
+       inline by tier, 1fr rows), sized so all
+       items fit one full photo. */
+    '#' + PANEL_ID + ' .cbt-trk-items{display:grid;gap:10px;' +
+      'overflow:hidden}' +
+    '#' + PANEL_ID + ' .cbt-trk-items-grid{flex:1;min-height:0;' +
+      'grid-auto-rows:1fr;align-items:stretch;margin-top:8px}' +
+    /* Tier sizes: QR (vh-capped so short screens
+       still fit), name/sub/qty fonts, card padding,
+       name line clamp. Photo scales off the QR. */
+    '#' + PANEL_ID + ' .cbt-trk-tier-t1{--trk-qr:min(150px,26vh);' +
+      '--trk-nm:24px;--trk-sub:16px;--trk-binfs:18px;--trk-qty:32px;' +
+      '--trk-qtysub:18px;--trk-pad:16px;--trk-lines:3}' +
+    '#' + PANEL_ID + ' .cbt-trk-tier-t2{--trk-qr:min(140px,24vh);' +
+      '--trk-nm:22px;--trk-sub:16px;--trk-binfs:18px;--trk-qty:30px;' +
+      '--trk-qtysub:17px;--trk-pad:14px;--trk-lines:3}' +
+    '#' + PANEL_ID + ' .cbt-trk-tier-t3{--trk-qr:min(86px,10.75vh);' +
+      '--trk-nm:19px;--trk-sub:15px;--trk-binfs:17px;--trk-qty:28px;' +
+      '--trk-qtysub:15px;--trk-pad:9px;--trk-lines:2}' +
+    '#' + PANEL_ID + ' .cbt-trk-tier-t4{--trk-qr:min(42px,5.5vh);' +
+      '--trk-nm:16px;--trk-sub:14px;--trk-binfs:16px;--trk-qty:24px;' +
+      '--trk-qtysub:13px;--trk-pad:7px;--trk-lines:2}' +
+    '#' + PANEL_ID + ' .cbt-trk-tier-t5{--trk-qr:min(34px,4.25vh);' +
+      '--trk-nm:14px;--trk-sub:13px;--trk-binfs:15px;--trk-qty:20px;' +
+      '--trk-qtysub:11px;--trk-pad:6px;--trk-lines:1}' +
+    '#' + PANEL_ID + ' .cbt-trk-tier-t6{--trk-qr:min(22px,2.75vh);' +
+      '--trk-nm:13px;--trk-sub:12px;--trk-binfs:14px;--trk-qty:17px;' +
+      '--trk-qtysub:10px;--trk-pad:4px;--trk-lines:1}' +
+    '#' + PANEL_ID + ' .cbt-trk-items-grid .cbt-trk-item{' +
+      'height:100%;overflow:hidden;gap:6px;padding:var(--trk-pad)}' +
+    '#' + PANEL_ID + ' .cbt-trk-items-grid .cbt-trk-aqr{' +
+      'width:var(--trk-qr);min-width:var(--trk-qr);height:var(--trk-qr)}' +
+    '#' + PANEL_ID + ' .cbt-trk-items-grid .cbt-trk-item img{' +
+      'width:calc(var(--trk-qr)*.76);min-width:calc(var(--trk-qr)*.76);' +
+      'height:calc(var(--trk-qr)*.76)}' +
+    '#' + PANEL_ID + ' .cbt-trk-items-grid .cbt-trk-item-t .nm{' +
+      'font-size:var(--trk-nm);display:-webkit-box;' +
+      '-webkit-box-orient:vertical;-webkit-line-clamp:var(--trk-lines);' +
+      'line-clamp:var(--trk-lines);overflow:hidden}' +
+    '#' + PANEL_ID + ' .cbt-trk-items-grid .cbt-trk-item-t .sub{' +
+      'font-size:var(--trk-sub)}' +
+    '#' + PANEL_ID + ' .cbt-trk-items-grid .cbt-trk-qty{' +
+      'font-size:var(--trk-qty)}' +
+    '#' + PANEL_ID + ' .cbt-trk-items-grid .cbt-trk-qty small{' +
+      'font-size:var(--trk-qtysub)}' +
+    '#' + PANEL_ID + ' .cbt-trk-items-grid .cbt-trk-item-foot{' +
+      'margin-top:auto}' +
+    /* v23.9.294: Bin in the exact same place on every
+       card - fixed-height ASIN line, then fixed-height
+       Bin line (white, bold 800, bigger than ASIN);
+       qty right-aligned on the Bin line. */
+    '#' + PANEL_ID + ' .cbt-trk-items-grid .cbt-trk-item-t .sub{' +
+      'margin-top:0}' +
+    '#' + PANEL_ID + ' .cbt-trk-asinrow{' +
+      'height:calc(var(--trk-sub,15px)*1.45);' +
+      'line-height:1.45;white-space:nowrap;overflow:hidden;' +
+      'text-overflow:ellipsis}' +
+    '#' + PANEL_ID + ' .cbt-trk-bin{' +
+      'height:calc(var(--trk-binfs,17px)*1.35);line-height:1.35;' +
+      'font-size:var(--trk-binfs,17px);font-weight:800;' +
+      'letter-spacing:.2px;color:var(--trk-bincol,#ffffff);' +
+      'white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+    /* v23.9.290: no scroll caps or scrollbars
+       anywhere in Search Package - detail items
+       use the even grid above. */
+    /* v23.9.286: each item is a rectangle card in
+       the grid (full column width); click pops it
+       up big in the middle of the screen. */
+    '#' + PANEL_ID + ' .cbt-trk-item{display:flex;flex-direction:column;' +
+      'gap:8px;width:100%;box-sizing:border-box;cursor:pointer;' +
+      'background:var(--trk-surface);' +
+      'border:1px solid var(--trk-border2);border-radius:10px;' +
+      'padding:12px;margin:0}' +
+    '#' + PANEL_ID + ' .cbt-trk-item:hover{border-color:var(--trk-accent)}' +
+    '#' + PANEL_ID + ' .cbt-trk-item:focus-visible{' +
+      'outline:2px solid var(--trk-accent);outline-offset:2px}' +
+    '#' + PANEL_ID + ' .cbt-trk-item-top{display:flex;gap:10px;' +
+      'align-items:center;flex:0 0 auto}' +
+    '#' + PANEL_ID + ' .cbt-trk-item-foot{display:flex;gap:8px;' +
+      'align-items:flex-end;justify-content:space-between;' +
+      'margin-top:auto;padding-top:4px;flex:0 0 auto}' +
+    '#' + PANEL_ID + ' .cbt-trk-item img{width:88px;min-width:88px;height:88px;object-fit:contain;' +
+      'background:#fff;border-radius:6px}' +
+    '#' + PANEL_ID + ' .cbt-trk-aqr{width:116px;min-width:116px;height:116px;background:#fff;' +
+      'border-radius:6px;padding:3px;cursor:zoom-in}' +
+    '#' + PANEL_ID + ' .cbt-trk-aqr svg{width:100%;height:100%;pointer-events:none}' +
+    '#' + PANEL_ID + ' .cbt-trk-item-t{flex:1;min-width:0;' +
+      'min-height:0;display:flex;flex-direction:column}' +
+    '#' + PANEL_ID + ' .cbt-trk-item-t .nm{font-size:16px;font-weight:600;' +
+      'line-height:1.35;color:var(--trk-text)}' +
+    '#' + PANEL_ID + ' .cbt-trk-item-t .sub{font-size:13px;line-height:1.45;' +
+      'margin-top:4px;color:var(--trk-muted);min-width:0}' +
+    '#' + PANEL_ID + ' .cbt-trk-item-t .sub a{color:var(--trk-accent)}' +
+    '#' + PANEL_ID + ' .cbt-trk-item-t .asin{color:var(--trk-text);' +
+      'font-family:var(--cb-mono,Consolas,monospace)}' +
+    '#' + PANEL_ID + ' .bad{color:var(--trk-bad)} #' + PANEL_ID + ' .warn-t{color:var(--trk-warnt)}' +
+    '#' + PANEL_ID + ' .cbt-trk-qty{font:700 24px var(--cb-mono,Consolas,monospace);' +
+      'color:var(--trk-accent);white-space:nowrap}' +
+    '#' + PANEL_ID + ' .cbt-trk-qty small{font-size:14px;color:var(--trk-muted)}' +
+    '#cbt-trk-zoom{position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:100000;' +
+      'display:flex;align-items:center;justify-content:center;flex-direction:column;' +
+      'gap:12px;cursor:zoom-out}' +
+    '#cbt-trk-zoom .z{background:#fff;padding:14px;border-radius:10px;' +
+      'width:min(70vh,90vw);height:min(70vh,90vw)}' +
+    '#cbt-trk-zoom .z svg{width:100%;height:100%}' +
+    '#cbt-trk-zoom .t{color:#e6edf3;font:700 28px var(--cb-mono,Consolas,monospace);' +
+      'letter-spacing:2px}' +
+    /* v23.9.286: clicked item pops up BIG in the
+       middle of the screen - centered overlay
+       above the modal, inside the panel so the
+       --trk-* brightness variables apply. */
+    '#' + PANEL_ID + ' .cbt-trk-itempop{position:fixed;inset:0;' +
+      'z-index:100001;display:flex;align-items:center;' +
+      'justify-content:center;gap:12px;padding:16px;' +
+      'background:var(--trk-backdrop)}' +
+    /* v23.9.292: card leaves room for the left/right
+       arrow buttons beside it (52px each + gaps). */
+    '#' + PANEL_ID + ' .cbt-trk-itempop-card{position:relative;' +
+      'width:min(520px,calc(94vw - 120px));max-height:94vh;' +
+      'overflow:hidden;' +
+      'box-sizing:border-box;background:var(--trk-bg);' +
+      'color:var(--trk-text);border:1px solid var(--trk-border2);' +
+      'border-radius:12px;padding:20px;' +
+      'box-shadow:0 18px 50px rgba(0,0,0,.55)}' +
+    '#' + PANEL_ID + ' .cbt-trk-itempop-x{position:absolute;top:8px;' +
+      'right:12px;background:none;border:0;color:var(--trk-muted);' +
+      'font-size:26px;cursor:pointer;line-height:1}' +
+    '#' + PANEL_ID + ' .cbt-trk-itempop-top{display:flex;gap:16px;' +
+      'align-items:center;flex-wrap:wrap}' +
+    '#' + PANEL_ID + ' .cbt-trk-itempop-qr{width:min(260px,36vh);' +
+      'min-width:min(260px,36vh);height:min(260px,36vh);' +
+      'background:#fff;border-radius:8px;padding:6px}' +
+    '#' + PANEL_ID + ' .cbt-trk-itempop-qr svg{width:100%;height:100%}' +
+    '#' + PANEL_ID + ' .cbt-trk-itempop-card img{width:min(160px,22vh);' +
+      'min-width:min(160px,22vh);height:min(160px,22vh);object-fit:contain;' +
+      'background:#fff;border-radius:8px}' +
+    '#' + PANEL_ID + ' .cbt-trk-itempop-nm{font-size:20px;' +
+      'font-weight:700;line-height:1.35;margin-top:14px;' +
+      'display:-webkit-box;-webkit-box-orient:vertical;' +
+      '-webkit-line-clamp:3;line-clamp:3;overflow:hidden}' +
+    '#' + PANEL_ID + ' .cbt-trk-itempop-sub{font-size:15px;' +
+      'line-height:1.5;margin-top:6px;color:var(--trk-muted)}' +
+    '#' + PANEL_ID + ' .cbt-trk-itempop-sub a{color:var(--trk-accent)}' +
+    '#' + PANEL_ID + ' .cbt-trk-itempop-sub .asin{color:var(--trk-text);' +
+      'font-family:var(--cb-mono,Consolas,monospace)}' +
+    '#' + PANEL_ID + ' .cbt-trk-itempop-bin{font-size:18px;' +
+      'font-weight:800;letter-spacing:.2px;' +
+      'color:var(--trk-bincol,#ffffff);margin-top:2px}' +
+    '#' + PANEL_ID + ' .cbt-trk-itempop-qty{font:700 34px ' +
+      'var(--cb-mono,Consolas,monospace);color:var(--trk-accent);' +
+      'margin-top:8px}' +
+    '#' + PANEL_ID + ' .cbt-trk-itempop-qty small{font-size:18px;' +
+      'color:var(--trk-muted)}' +
+    '#' + PANEL_ID + ' .cbt-trk-itempop-kv{font-size:14px;' +
+      'color:var(--trk-text2);margin-top:10px;line-height:1.55}' +
+    '#' + PANEL_ID + ' .cbt-trk-itempop-kv span{color:var(--trk-muted)}' +
+    /* v23.9.292: left/right arrows beside the popup
+       card, vertically centered, dashboard style,
+       brightness following; disabled (greyed) at the
+       first/last item - no wrap. Position "n / total"
+       bottom-right of the card. */
+    '#' + PANEL_ID + ' .cbt-trk-itempop-nav{flex:0 0 auto;' +
+      'width:52px;height:52px;border-radius:50%;cursor:pointer;' +
+      'background:var(--trk-surface);color:var(--trk-text);' +
+      'border:1.5px solid var(--trk-border2);font-size:32px;' +
+      'font-weight:700;line-height:1;display:flex;' +
+      'align-items:center;justify-content:center;' +
+      'box-shadow:0 8px 24px rgba(0,0,0,.45);transition:all .15s}' +
+    '#' + PANEL_ID + ' .cbt-trk-itempop-nav:hover:not(:disabled){' +
+      'background:var(--trk-sec-hover)}' +
+    '#' + PANEL_ID + ' .cbt-trk-itempop-nav:disabled{opacity:.3;' +
+      'cursor:default;box-shadow:none}' +
+    '#' + PANEL_ID + ' .cbt-trk-itempop-pos{position:absolute;' +
+      'bottom:12px;right:16px;font-size:15px;font-weight:700;' +
+      'color:var(--trk-muted)}';
+
+    /* ---------------- panel ---------------- */
+    var panel = null, input = null, body = null, meta = null;
+    var styleEl = null;
+    var runSeq = 0;
+    /* v23.9.277: 'list' (ID rows) or 'detail'
+       (one package's own bigger menu); last search
+       results are kept so Back can re-render the list
+       without refetching. v23.9.283 adds 'items'
+       (Show item's own menu) and remembers the open
+       detail so Back from items re-renders it. */
+    var cbtTrkView = 'list';
+    var cbtTrkResults = null;
+    var cbtTrkDetail = null;
+    /* v23.9.281: bumped whenever the detail menu is
+       left/replaced so an in-flight HWMS lookup can
+       never paint stale items. */
+    var cbtTrkBagSeq = 0;
+    /* v23.9.286: last HWMS bag result (item cards
+       index into it for the big popup) and the
+       popup element while it is open. */
+    var cbtTrkBagRes = null;
+    var cbtTrkItemPop = null;
+    /* v23.9.292: flat bag items in grid order plus the
+       popup's current index into them (arrows move it,
+       clamped at both ends - never wraps). */
+    var cbtTrkItemPopFlat = [];
+    var cbtTrkItemPopIdx = -1;
+    var AUTO_SEARCH_MS = 250;  /* typing debounce, no Enter needed */
+    var cbtTrkAutoTimer = null;
+    function cbtTrkCancelAutoSearch() {
+      if (cbtTrkAutoTimer) {
+        clearTimeout(cbtTrkAutoTimer);
+        cbtTrkAutoTimer = null;
+      }
+    }
+
+    function cbtTrkBuildPanel() {
+      styleEl = document.createElement('style');
+      styleEl.id = 'cbt-trk-style';
+      styleEl.textContent = CBT_TRK_CSS;
+      (document.head || document.documentElement).appendChild(styleEl);
+      panel = document.createElement('div');
+      panel.id = PANEL_ID;
+      panel.innerHTML =
+        '<div class="cbt-trk-modal">' +
+        '<div class="cbt-trk-hd"><b>Search Package</b>' +
+          '<button class="cbt-trk-x" title="Close (Esc)">×</button></div>' +
+        '<div class="cbt-trk-in">' +
+          '<div class="cbt-trk-row">' +
+            '<input class="cbt-trk-q" maxlength="20" placeholder="LAST 4" ' +
+              'autocomplete="off" spellcheck="false">' +
+            '<button type="button" class="cbt-trk-btn cbt-trk-find" ' +
+              'data-a="go">Find</button>' +
+          '</div>' +
+          '<div class="cbt-trk-meta"><span class="cbt-trk-status">' +
+            'Enter the 4 characters the DP gives you.</span>' +
+            '<span class="cbt-trk-refresh">' +
+            '<a href="#" data-a="refresh">Refresh data</a></span></div>' +
+        '</div>' +
+        '<div class="cbt-trk-body"></div>' +
+        '<div class="cbt-trk-foot">' +
+          '<button type="button" class="cbt-trk-back" ' +
+            'data-a="back">Back</button></div></div>';
+      document.body.appendChild(panel);
+      input = panel.querySelector('.cbt-trk-q');
+      body = panel.querySelector('.cbt-trk-body');
+      meta = panel.querySelector('.cbt-trk-status');
+      panel.querySelector('.cbt-trk-x').onclick = cbtTrkClosePanel;
+      panel.addEventListener('click', cbtTrkOnPanelClick);
+      panel.addEventListener('keydown', function (e) {
+        /* v23.9.286: Esc closes the big item popup
+           only, not the whole modal. */
+        if (e.key === 'Escape' && cbtTrkItemPop) {
+          e.preventDefault();
+          e.stopPropagation();
+          cbtTrkCloseItemPop();
+          return;
+        }
+        /* v23.9.292: Left/Right arrows move through
+           the items while the popup is open (clamped,
+           no wrap); stopPropagation so the document
+           handler does not move a second step. */
+        if (cbtTrkItemPop &&
+            (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+          e.preventDefault();
+          e.stopPropagation();
+          cbtTrkNavItemPop(e.key === 'ArrowRight' ? 1 : -1);
+          return;
+        }
+        var row = e.target.closest ?
+          e.target.closest('.cbt-trk-idrow') : null;
+        if (row && (e.key === 'Enter' || e.key === ' ')) {
+          e.preventDefault();
+          cbtTrkOpenDetail(row.dataset.group,
+            parseInt(row.dataset.idx, 10));
+          return;
+        }
+        /* v23.9.286: Enter/Space on an item card
+           pops it up big (not when the key is on a
+           link/button inside the card). */
+        var card = e.target.closest ?
+          e.target.closest('.cbt-trk-item') : null;
+        if (card && (e.key === 'Enter' || e.key === ' ') &&
+            !(e.target.closest &&
+              e.target.closest('a,button'))) {
+          e.preventDefault();
+          cbtTrkOpenItemPop(parseInt(card.dataset.list, 10),
+            card.dataset.other === '1',
+            parseInt(card.dataset.idx, 10));
+        }
+      });
+      input.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') {
+          cbtTrkCancelAutoSearch();
+          cbtTrkRun();
+        }
+        if (e.key === 'Escape') {
+          if (cbtTrkItemPop) cbtTrkCloseItemPop();
+          else cbtTrkClosePanel();
+        }
+      });
+      input.addEventListener('input', function () {
+        input.value = input.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+        cbtTrkCancelAutoSearch();
+        if (input.value.length < 3) {
+          /* No letters (or under 3): nothing shows up.
+             Clear stale results at once and bump runSeq so
+             a search already in flight cannot repaint. */
+          runSeq++;
+          cbtTrkBagSeq++;
+          cbtTrkCloseItemPop();
+          cbtTrkSetWide(false);
+          cbtTrkView = 'list';
+          cbtTrkResults = null;
+          cbtTrkDetail = null;
+          if (body) body.innerHTML = '';
+          return;
+        }
+        /* Automatic search: no Enter/Find press needed.
+           One debounce timeout, reset per keystroke; the
+           run reads the input when it fires, so fast
+           typing searches only the final query. */
+        cbtTrkAutoTimer = setTimeout(function () {
+          cbtTrkAutoTimer = null;
+          cbtTrkRun();
+        }, AUTO_SEARCH_MS);
+      });
+    }
+    /* v23.9.288: wide modal only in the Item menu
+       (full-photo fit); every other view is the
+       normal modal size. */
+    function cbtTrkSetWide(on) {
+      if (panel) panel.classList.toggle('cbt-trk-wide', !!on);
+    }
+    function cbtTrkOpenPanel() {
+      if (!cbtTrkIsStorePage()) return;
+      cbtTrkRemoveStaleTab();
+      if (!panel) cbtTrkBuildPanel();
+      /* Angular may have removed the panel/style on a
+         re-render; put them back so 'open' is visible. */
+      if (styleEl && !styleEl.isConnected) {
+        (document.head || document.documentElement)
+          .appendChild(styleEl);
+      }
+      if (document.body && panel.parentNode !== document.body) {
+        document.body.appendChild(panel);
+      }
+      panel.classList.add('open');
+      cbtTrkSetWide(false);
+      /* Brightness follows the dashboard: re-apply the
+         current theme on open (theme toggle updates it
+         live via applyPopupTheme's popup list). */
+      if (typeof applyPopupTheme === 'function') {
+        try { applyPopupTheme(); } catch (eTheme) {}
+      } else {
+        var _dark = true;
+        try {
+          var _v = localStorage.getItem('cbt_dark');
+          _dark = _v !== 'false' && _v !== '0';
+        } catch (eTheme2) {}
+        panel.classList.toggle('cbt-dark', _dark);
+      }
+      /* Back button size follows the dashboard scale:
+         apply the footer zoom on open too (the panel may
+         have been built after the last applyUiScale). */
+      if (typeof applyUiScale === 'function') {
+        try { applyUiScale(); } catch (eScale) {}
+      }
+      /* v23.9.282: every open starts clear - empty
+         search bar (LAST 4 placeholder), empty
+         results, list view, never the old search,
+         leftover detail, or items. Bumping both
+         sequence guards also stops anything still
+         in flight from repainting into this open. */
+      cbtTrkCancelAutoSearch();
+      cbtTrkCloseItemPop();
+      input.value = '';
+      cbtTrkView = 'list';
+      cbtTrkResults = null;
+      cbtTrkDetail = null;
+      runSeq++;
+      cbtTrkBagSeq++;
+      if (body) body.innerHTML = '';
+      setTimeout(function () { input.focus(); input.select(); }, 60);
+      cbtTrkGetPackages(false).then(function (l) {
+        cbtTrkSetMeta(l.length.toLocaleString() + ' packages loaded · ' +
+          new Date(cache.at).toLocaleTimeString());
+      }).catch(function () {});
+    }
+    function cbtTrkClosePanel() {
+      /* v23.9.282: closing cancels the pending
+         auto-search and invalidates any in-flight
+         search/lookup, so nothing repaints after
+         exit or into the next (clear) open. */
+      cbtTrkCancelAutoSearch();
+      cbtTrkCloseItemPop();
+      runSeq++;
+      cbtTrkBagSeq++;
+      cbtTrkView = 'list';
+      cbtTrkDetail = null;
+      cbtTrkSetWide(false);
+      if (panel) panel.classList.remove('open');
+    }
+    function cbtTrkIsOpen() {
+      return !!(panel && panel.classList.contains('open'));
+    }
+    function cbtTrkSetMeta(t) { if (meta) meta.textContent = t; }
+
+    function cbtTrkOnPanelClick(e) {
+      /* Backdrop click (the overlay itself, outside the centered
+         card) closes; clicks inside the card never do. */
+      if (e.target === panel) { cbtTrkClosePanel(); return; }
+      /* v23.9.286: big item popup - outside click or
+         X closes it only; copy inside still works;
+         other clicks inside never fall through. */
+      if (cbtTrkItemPop) {
+        if (e.target === cbtTrkItemPop) {
+          cbtTrkCloseItemPop();
+          return;
+        }
+        var pa = e.target.closest ?
+          e.target.closest('[data-a]') : null;
+        if (pa && pa.dataset.a === 'itempop-close') {
+          e.preventDefault();
+          cbtTrkCloseItemPop();
+          return;
+        }
+        if (pa && (pa.dataset.a === 'itempop-prev' ||
+            pa.dataset.a === 'itempop-next')) {
+          e.preventDefault();
+          if (!pa.disabled) {
+            cbtTrkNavItemPop(
+              pa.dataset.a === 'itempop-next' ? 1 : -1);
+          }
+          return;
+        }
+        if (pa && pa.dataset.a === 'copy') {
+          e.preventDefault();
+          cbtTrkCopy(pa.dataset.id, pa);
+          return;
+        }
+        if (e.target.closest &&
+            e.target.closest('.cbt-trk-itempop')) return;
+      }
+      var a = e.target.closest ? e.target.closest('[data-a]') : null;
+      if (!a) {
+        var qr = e.target.closest ? e.target.closest('.cbt-trk-qr') : null;
+        if (qr) cbtTrkZoom(qr.dataset.id);
+        return;
+      }
+      e.preventDefault();
+      var act = a.dataset.a, id = a.dataset.id;
+      if (act === 'back') {
+        /* v23.9.284: Back goes items menu -> detail
+           menu -> ID list -> Run menu. From the list
+           view (empty or with results) Back closes
+           Search Package and opens the Run menu
+           (Cart Actions) at the user's request
+           (Dec 24, 2026); X/Esc/backdrop still close
+           to the dashboard only. */
+        if (cbtTrkView === 'items') cbtTrkShowDetail();
+        else if (cbtTrkView === 'detail') cbtTrkShowList();
+        else {
+          cbtTrkClosePanel();
+          if (typeof _cbtTrkBackHook === 'function') {
+            try { _cbtTrkBackHook(); } catch (eTrkBack) {}
+          }
+        }
+        return;
+      }
+      if (act === 'items') { cbtTrkOpenItems(id); return; }
+      if (act === 'package') {
+        /* v23.9.293: "Package" button in the items
+           heading brings him back to the detail menu
+           (QR code + details), same as Back. */
+        if (cbtTrkView === 'items') cbtTrkShowDetail();
+        return;
+      }
+      if (act === 'itempop') {
+        cbtTrkOpenItemPop(parseInt(a.dataset.list, 10),
+          a.dataset.other === '1',
+          parseInt(a.dataset.idx, 10));
+        return;
+      }
+      if (act === 'detail') {
+        cbtTrkOpenDetail(a.dataset.group, parseInt(a.dataset.idx, 10));
+        return;
+      }
+      if (act === 'go') { cbtTrkCancelAutoSearch(); cbtTrkRun(); }
+      if (act === 'refresh') {
+        cbtTrkCancelAutoSearch();
+        cbtTrkSetMeta('Refreshing…');
+        cbtTrkRun(true);
+      }
+      if (act === 'copy') cbtTrkCopy(id, a);
+      if (act === 'zoom') cbtTrkZoom(id);
+      if (act === 'grid') {
+        location.href = '/store/' + storeId + '/packages#trk=' + encodeURIComponent(id);
+      }
+    }
+
+    /* v23.9.291: the detail menu shows only the QR
+       code and its details, so opening it only
+       PREFETCHES the bag in the background (nothing
+       renders there); "Show item" opens the items
+       menu, whose loader paints the grid. The
+       sequence guard means only the lookup for the
+       view currently on screen may paint. A cached
+       result paints synchronously in the items menu
+       (no refetch flash); prefetch errors are
+       swallowed here and surface in the items menu. */
+    function cbtTrkLoadBag(id) {
+      var seq = ++cbtTrkBagSeq;
+      var wrap = body ? body.querySelector('.cbt-trk-bagwrap') : null;
+      if (!wrap) {
+        cbtTrkGetBag(id).catch(function () {});
+        return;
+      }
+      function paint(res) {
+        if (seq !== cbtTrkBagSeq) return;
+        if (cbtTrkView !== 'detail' && cbtTrkView !== 'items') return;
+        cbtTrkBagRes = res;
+        wrap.innerHTML = cbtTrkBagHtml(res, cbtTrkView);
+        var countEl = body.querySelector('.cbt-trk-items-count');
+        if (countEl) {
+          var n = res.lists.reduce(function (a, l) {
+            return a + l.items.length;
+          }, 0);
+          countEl.textContent = ' · ' + n + ' item' + (n === 1 ? '' : 's');
+        }
+      }
+      if (bagCache[id]) { paint(bagCache[id]); return; }
+      wrap.innerHTML = '<div class="cbt-trk-msg">Looking up ' + cbtTrkEsc(id) +
+        ' on HWMS…</div>';
+      cbtTrkGetBag(id).then(paint).catch(function (e) {
+        if (seq === cbtTrkBagSeq &&
+            (cbtTrkView === 'detail' || cbtTrkView === 'items')) {
+          cbtTrkBagRes = null;
+          wrap.innerHTML = '<div class="cbt-trk-msg err">' + cbtTrkEsc(e.message) +
+            '<br><a href="' + HWMS + '/search?TRACKING_ID=' + encodeURIComponent(id) +
+            '" target="_blank">Open this tracking code on HWMS</a></div>';
+        }
+      });
+    }
+
+    /* v23.9.286: clicked item pops up BIG in the
+       middle of the screen - centered overlay
+       above the modal with a 260px ASIN QR, big
+       photo, name, ASIN + copy, Bin, quantity and
+       bag/location info, all clear. X, outside
+       click, or Esc closes the popup only.
+       v23.9.292: left/right arrow buttons beside
+       the card (and keyboard Left/Right) move to
+       the previous/next bag item in grid order,
+       updating the popup in place. NO wrap: at
+       the last item the right arrow is disabled
+       and it stays there until he moves back;
+       the left arrow is disabled at the first
+       item. A "n / total" indicator shows the
+       position. Rest-of-list items are a summary
+       line only (not in the grid), so arrows
+       navigate the bag items only. */
+    function cbtTrkCloseItemPop() {
+      cbtTrkItemPopFlat = [];
+      cbtTrkItemPopIdx = -1;
+      if (!cbtTrkItemPop) return;
+      var el = cbtTrkItemPop;
+      cbtTrkItemPop = null;
+      if (el.parentNode) el.parentNode.removeChild(el);
+      else if (el.remove) el.remove();
+    }
+    function cbtTrkNavItemPop(dir) {
+      if (!cbtTrkItemPop || !cbtTrkItemPopFlat.length) return;
+      var next = cbtTrkItemPopIdx + (dir > 0 ? 1 : -1);
+      /* Clamp, never wrap: pressing right on the
+         last item (or left on the first) stays put. */
+      if (next < 0) next = 0;
+      if (next > cbtTrkItemPopFlat.length - 1) {
+        next = cbtTrkItemPopFlat.length - 1;
+      }
+      if (next === cbtTrkItemPopIdx) return;
+      cbtTrkItemPopIdx = next;
+      cbtTrkRenderItemPop();
+    }
+    function cbtTrkRenderItemPop() {
+      var entry = cbtTrkItemPopFlat[cbtTrkItemPopIdx];
+      if (!cbtTrkItemPop || !entry) return;
+      var l = entry.l, i = entry.i;
+      var total = cbtTrkItemPopFlat.length;
+      var atFirst = cbtTrkItemPopIdx <= 0;
+      var atLast = cbtTrkItemPopIdx >= total - 1;
+      cbtTrkItemPop.innerHTML =
+        '<button type="button" ' +
+          'class="cbt-trk-itempop-nav cbt-trk-itempop-prev" ' +
+          'data-a="itempop-prev" title="Previous item (Left arrow)" ' +
+          'aria-label="Previous item"' +
+          (atFirst ? ' disabled aria-disabled="true"' : '') +
+          '>\u2039</button>' +
+        '<div class="cbt-trk-itempop-card">' +
+        '<div class="cbt-trk-itempop-pos">' +
+          (cbtTrkItemPopIdx + 1) + ' / ' + total + '</div>' +
+        '<button type="button" class="cbt-trk-itempop-x" ' +
+          'data-a="itempop-close" title="Close (Esc)">×</button>' +
+        '<div class="cbt-trk-itempop-top">' +
+          '<div class="cbt-trk-itempop-qr">' + cbtTrkQrSvg(i.asin) + '</div>' +
+          '<img src="https://m.media-amazon.com/images/P/' + cbtTrkEsc(i.asin) +
+            '.01._SCLZZZZZZZ_SX320_.jpg" ' +
+            'onerror="this.style.visibility=\'hidden\'">' +
+        '</div>' +
+        '<div class="cbt-trk-itempop-nm">' + cbtTrkEsc(i.title) + '</div>' +
+        '<div class="cbt-trk-itempop-sub"><b class="asin">' +
+          cbtTrkEsc(i.asin) + '</b> ' +
+          '<a href="#" data-a="copy" data-id="' + cbtTrkEsc(i.asin) +
+            '">copy</a>' +
+          (i.shorted ? ' · <b class="bad">' + cbtTrkEsc(i.shorted) +
+            ' shorted</b>' : '') +
+          (i.toPick ? ' · <b class="warn-t">' + cbtTrkEsc(i.toPick) +
+            ' still to pick</b>' : '') +
+        '</div>' +
+        '<div class="cbt-trk-itempop-bin">Bin ' +
+          cbtTrkEsc(i.bins.join(', ') || '—') + '</div>' +
+        '<div class="cbt-trk-itempop-qty">' +
+          cbtTrkEsc(i.picked == null ? '—' : i.picked) +
+          '<small>/' + cbtTrkEsc(i.requested != null ? i.requested :
+            (i.total != null ? i.total : '—')) + '</small></div>' +
+        '<div class="cbt-trk-itempop-kv">' +
+          '<span>Bag (scannable):</span> ' +
+            cbtTrkEsc(l.bag.scannableId || '—') + '<br>' +
+          '<span>Last bag location:</span> ' +
+            cbtTrkEsc(l.bag.location || '—') +
+            (l.zone ? ' &nbsp; <span>Zone:</span> ' + cbtTrkEsc(l.zone) : '') +
+            (l.status ? ' &nbsp; <span>Status:</span> ' +
+              cbtTrkEsc(l.status) : '') + '<br>' +
+          '<span>Slammed by:</span> ' +
+            cbtTrkEsc(l.bag.slamAssociateId || l.picker || '—') +
+        '</div></div>' +
+        '<button type="button" ' +
+          'class="cbt-trk-itempop-nav cbt-trk-itempop-next" ' +
+          'data-a="itempop-next" title="Next item (Right arrow)" ' +
+          'aria-label="Next item"' +
+          (atLast ? ' disabled aria-disabled="true"' : '') +
+          '>\u203a</button>';
+    }
+    function cbtTrkOpenItemPop(li, other, ii) {
+      if (!panel || !cbtTrkBagRes) return;
+      var l = cbtTrkBagRes.lists[li];
+      if (!l) return;
+      var i = (other ? l.otherItems : l.items)[ii];
+      if (!i) return;
+      cbtTrkCloseItemPop();
+      if (other) {
+        /* Rest-of-list is a summary line only, never
+           a card; if reached anyway it stands alone
+           (both arrows disabled, 1 / 1). */
+        cbtTrkItemPopFlat = [{ l: l, i: i }];
+        cbtTrkItemPopIdx = 0;
+      } else {
+        /* Every bag item across lists, in grid order. */
+        cbtTrkItemPopFlat = [];
+        cbtTrkItemPopIdx = 0;
+        cbtTrkBagRes.lists.forEach(function (list, listIdx) {
+          list.items.forEach(function (item, itemIdx) {
+            if (listIdx === li && itemIdx === ii) {
+              cbtTrkItemPopIdx = cbtTrkItemPopFlat.length;
+            }
+            cbtTrkItemPopFlat.push({ l: list, i: item });
+          });
+        });
+      }
+      var el = document.createElement('div');
+      el.className = 'cbt-trk-itempop';
+      el.setAttribute('role', 'dialog');
+      el.setAttribute('aria-modal', 'true');
+      panel.appendChild(el);
+      cbtTrkItemPop = el;
+      cbtTrkRenderItemPop();
+    }
+
+    function cbtTrkZoom(id) {
+      var old = document.getElementById('cbt-trk-zoom');
+      if (old) old.remove();
+      var z = document.createElement('div');
+      z.id = 'cbt-trk-zoom';
+      z.innerHTML = '<div class="z">' + cbtTrkQrSvg(id) + '</div>' +
+        '<div class="t">' + cbtTrkEsc(id) + '</div>' +
+        '<div style="color:#8b99aa;font-size:13px">Click anywhere / Esc to close</div>';
+      z.onclick = function () { z.remove(); };
+      document.addEventListener('keydown', function k(ev) {
+        if (ev.key === 'Escape') {
+          z.remove();
+          document.removeEventListener('keydown', k);
+        }
+      });
+      document.body.appendChild(z);
+    }
+
+    /* v23.9.278: the list shows ONLY the tracking /
+       package ID (Scannable Id) - never the cart
+       number (the cart stays in the detail Location
+       line). */
+    function cbtTrkRow(p, group, idx, q) {
+      return '<div class="cbt-trk-idrow" role="button" tabindex="0" ' +
+        'data-a="detail" data-group="' + group + '" data-idx="' + idx +
+        '" title="Show details">' +
+        cbtTrkHighlight(p.scannableId, q) + '</div>';
+    }
+    function cbtTrkListHtml(res) {
+      var q = res.q, exact = res.exact, partial = res.partial;
+      /* v23.9.290: every match on one screen - even
+         grid tiered by total shown, never scrolling. */
+      var shown = Math.min(exact.length, MAX_SHOW) +
+        Math.min(partial.length, MAX_SHOW);
+      var lt = cbtTrkListTier(shown);
+      var grid = function (arr, group, flex) {
+        return '<div class="cbt-trk-listgrid cbt-trk-ltier-' + lt.name +
+          '" style="grid-template-columns:repeat(' + lt.cols +
+          ',1fr);flex:' + flex + '">' +
+          arr.slice(0, MAX_SHOW).map(function (p, i) {
+            return cbtTrkRow(p, group, i, q);
+          }).join('') + '</div>';
+      };
+      var html = '<div class="cbt-trk-listwrap">';
+      if (exact.length === 1) {
+        html += '<div class="cbt-trk-sec">1 match ending in ' +
+          cbtTrkEsc(q) + '</div>' + grid(exact, 'exact', 1);
+      } else if (exact.length > 1) {
+        html += '<div class="cbt-trk-sec"><b>' + exact.length +
+          ' packages</b> end in <b>' + cbtTrkEsc(q) +
+          '</b> — tap an ID, newest first</div>';
+        html += grid(exact, 'exact',
+          Math.ceil(Math.min(exact.length, MAX_SHOW) / lt.cols));
+      }
+      if (partial.length) {
+        html += '<div class="cbt-trk-sec">' +
+          (exact.length ? 'Also contains' : 'No ID ends in') + ' ' +
+          cbtTrkEsc(q) +
+          (exact.length ? '' : ' — these contain it somewhere') +
+          ' (' + partial.length + ')</div>';
+        html += grid(partial, 'partial',
+          Math.ceil(Math.min(partial.length, MAX_SHOW) / lt.cols));
+      }
+      html += '</div>';
+      if (!exact.length && !partial.length) {
+        html = '<div class="cbt-trk-msg err">No package found for <b>' +
+          cbtTrkEsc(q) + '</b>.<br><br>' +
+          '• Double-check the letters with the DP (0/O, 1/I, 5/S, 8/B ' +
+          'mix-ups are common).<br>' +
+          '• COMO only returns the newest ~' +
+          res.listLength.toLocaleString() +
+          ' packages - very old ones may not be in the list.<br>' +
+          '• Hit Refresh data if it was just slammed.</div>';
+      }
+      return html;
+    }
+    function cbtTrkShowList() {
+      cbtTrkCloseItemPop();
+      cbtTrkBagSeq++;
+      /* v23.9.290: many matches widen like the Item
+         menu so the grid fits without scrolling. */
+      cbtTrkSetWide(!!(cbtTrkResults &&
+        Math.min(cbtTrkResults.exact.length, MAX_SHOW) +
+        Math.min(cbtTrkResults.partial.length, MAX_SHOW) > 6));
+      cbtTrkView = 'list';
+      cbtTrkDetail = null;
+      if (body && cbtTrkResults) {
+        body.innerHTML = cbtTrkListHtml(cbtTrkResults);
+        body.scrollTop = 0;
+      }
+    }
+    function cbtTrkOpenDetail(group, idx) {
+      if (!cbtTrkResults || !body) return;
+      var arr = group === 'partial' ? cbtTrkResults.partial
+        : cbtTrkResults.exact;
+      var p = arr && arr[idx];
+      if (!p) return;
+      cbtTrkDetail = { p: p, q: cbtTrkResults.q };
+      cbtTrkShowDetail();
+    }
+    function cbtTrkShowDetail() {
+      if (!cbtTrkDetail || !body) return;
+      cbtTrkCloseItemPop();
+      cbtTrkBagSeq++;
+      /* v23.9.291: detail is normal modal size again
+         and shows only the QR code and its details -
+         no items section below. */
+      cbtTrkSetWide(false);
+      cbtTrkView = 'detail';
+      body.innerHTML = cbtTrkCard(cbtTrkDetail.p, cbtTrkDetail.q,
+        false, true);
+      body.scrollTop = 0;
+      /* v23.9.291: prefetch the bag in the background
+         so "Show item" opens fast; nothing renders
+         in the detail menu. */
+      cbtTrkLoadBag(cbtTrkDetail.p.scannableId);
+    }
+    /* v23.9.291: "Show item" opens a brand new menu only
+       showing the items - the detail menu behind it
+       disappears (body replaced): heading, bag
+       header/meta, v286 2-column grid of item cards. */
+    function cbtTrkOpenItems(id) {
+      if (!body || !id) return;
+      cbtTrkCloseItemPop();
+      cbtTrkSetWide(true);
+      cbtTrkView = 'items';
+      body.innerHTML =
+        '<div class="cbt-trk-items-hd">' +
+          '<div class="cbt-trk-items-title">Items' +
+            '<span class="cbt-trk-items-count"></span></div>' +
+          '<button type="button" class="cbt-trk-packagebtn" ' +
+            'data-a="package">Package</button>' +
+          '<div class="cbt-trk-items-id">' + cbtTrkEsc(id) + '</div>' +
+        '</div>' +
+        '<div class="cbt-trk-bagwrap">' +
+          '<div class="cbt-trk-msg">Looking up ' + cbtTrkEsc(id) +
+          ' on HWMS…</div></div>';
+      body.scrollTop = 0;
+      cbtTrkLoadBag(id);
+    }
+
+    function cbtTrkCard(p, q, multi, detail) {
+      var id = p.scannableId;
+      var orders = (p.orderIds && p.orderIds.length ? p.orderIds : [p.orderId])
+        .filter(Boolean);
+      var status = p.missing
+        ? '<span class="cbt-trk-badge b-mis">MISSING</span>' : '';
+      return '<div class="cbt-trk-card' + (multi ? ' multi' : '') +
+          (detail ? ' detail' : '') + '">' +
+        (detail
+          ? '<div class="cbt-trk-detail-id">' +
+            cbtTrkHighlight(id, q) + '</div>'
+          : '') +
+        '<div class="cbt-trk-qr' + (detail ? ' big' : '') +
+          '" data-id="' + cbtTrkEsc(id) +
+          '" title="Click to enlarge">' + cbtTrkQrSvg(id) + '</div>' +
+        '<div class="cbt-trk-info">' +
+          (detail ? ''
+            : '<div class="cbt-trk-id">' + cbtTrkHighlight(id, q) +
+              '</div>') +
+          '<div class="cbt-trk-kv">' +
+            '<span class="cbt-trk-badge b-st">' + cbtTrkEsc(p.status || '—') + '</span>' +
+            status +
+            (p.active ? '<span class="cbt-trk-badge b-ok">ACTIVE</span>' : '') + '<br>' +
+            '<span>Location:</span> ' +
+              cbtTrkEsc(cbtTrkPrettyLoc(p.locationId || p.lastKnownLocation)) +
+              (p.locationClass ? ' <span>(' + cbtTrkEsc(p.locationClass) + ')</span>' : '') +
+              '<br>' +
+            '<span>Temp:</span> ' + cbtTrkEsc(p.temperatureZone || '—') +
+              ' &nbsp; <span>Type:</span> ' + cbtTrkEsc(p.clientId || '—') + '<br>' +
+            '<span>Order:</span> ' + (orders.map(function (o) {
+                return '<a href="/store/' + storeId + '/purchase?orderId=' +
+                  encodeURIComponent(o) + '" target="_blank">' + cbtTrkEsc(o) + '</a>';
+              }).join(', ') || '—') + '<br>' +
+            (p.lastKnownBatchId
+              ? '<span>Batch:</span> ' + cbtTrkEsc(p.lastKnownBatchId) + '<br>' : '') +
+            '<span>Updated:</span> ' + cbtTrkFmtTime(p.lastModified) +
+              ' <span>(' + cbtTrkAgo(p.lastModified) + ')</span>' +
+              ' &nbsp; <span>Delivery:</span> ' + cbtTrkFmtTime(p.deliveryStartTime) +
+          '</div>' +
+          '<div class="cbt-trk-acts">' +
+            '<button class="cbt-trk-btn" data-a="copy" data-id="' + cbtTrkEsc(id) +
+              '">Copy ID</button>' +
+            '<button class="cbt-trk-btn cbt-trk-showitem" data-a="items" ' +
+              'data-id="' + cbtTrkEsc(id) + '">Show item</button>' +
+            '<button class="cbt-trk-btn sec" data-a="grid" data-id="' + cbtTrkEsc(id) +
+              '">Open in Packages</button>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+    }
+
+    function cbtTrkRun(force) {
+      if (!panel) cbtTrkBuildPanel();
+      var seq = ++runSeq;
+      cbtTrkCloseItemPop();
+      cbtTrkSetWide(false);
+      cbtTrkBagSeq++;
+      var q = String(input.value || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (q.length < 3) {
+        /* No letters / under 3: results area stays empty,
+           no hint, no stale cards. Refresh (force) still
+           reloads the package list and meta line only. */
+        cbtTrkView = 'list';
+        cbtTrkResults = null;
+        body.innerHTML = '';
+        if (!force) return Promise.resolve();
+        return cbtTrkGetPackages(true).then(function (list) {
+          if (seq !== runSeq) return null;
+          cbtTrkSetMeta(list.length.toLocaleString() +
+            ' packages loaded · ' +
+            new Date(cache.at).toLocaleTimeString());
+          body.innerHTML = '';
+          return null;
+        }).catch(function () {
+          if (seq === runSeq) body.innerHTML = '';
+          return null;
+        });
+      }
+      /* Typing a new search returns to the list view. */
+      cbtTrkView = 'list';
+      cbtTrkDetail = null;
+      body.innerHTML = '<div class="cbt-trk-msg">Searching COMO packages…</div>';
+      return cbtTrkGetPackages(!!force).then(function (list) {
+        if (seq !== runSeq) return null;
+        cbtTrkSetMeta(list.length.toLocaleString() + ' packages loaded · ' +
+          new Date(cache.at).toLocaleTimeString());
+        if (!q) { body.innerHTML = ''; return null; }
+        var found = cbtTrkSearch(list, q);
+        cbtTrkResults = { q: q, exact: found.exact,
+          partial: found.partial, listLength: list.length };
+        cbtTrkView = 'list';
+        cbtTrkSetWide(
+          Math.min(found.exact.length, MAX_SHOW) +
+          Math.min(found.partial.length, MAX_SHOW) > 6);
+        body.innerHTML = cbtTrkListHtml(cbtTrkResults);
+        return null;
+      }).catch(function (e) {
+        if (seq === runSeq) {
+          cbtTrkView = 'list';
+          cbtTrkResults = null;
+          body.innerHTML = '<div class="cbt-trk-msg err">Could not load packages: ' +
+            cbtTrkEsc(e.message) + '</div>';
+        }
+      });
+    }
+
+    /* v23.9.267: no COMO nav entry anymore. If a stale
+       #cbt-trk-tab from v265/v266 is still in the DOM (script
+       replaced without a page reload), remove it. */
+    function cbtTrkRemoveStaleTab() {
+      var stale = document.getElementById('cbt-trk-tab');
+      if (!stale) return;
+      if (stale.parentNode) stale.parentNode.removeChild(stale);
+      else if (stale.remove) stale.remove();
+    }
+
+    /* ---- Packages page: auto-fill the Scannable Id filter ---- */
+    function cbtTrkFillPackagesFilter() {
+      var m = String(location.hash || '').match(/trk=([A-Z0-9]+)/i);
+      if (!/\/packages/.test(location.pathname) || !m) return;
+      var val = decodeURIComponent(m[1]);
+      function tryFill() {
+        var headers = document.querySelectorAll('.ui-grid-header-cell');
+        for (var i = 0; i < headers.length; i++) {
+          if (/Scannable Id/i.test(headers[i].textContent || '')) {
+            var inp = headers[i].querySelector('input.ui-grid-filter-input');
+            if (inp) {
+              inp.value = val;
+              inp.dispatchEvent(new Event('input', { bubbles: true }));
+              inp.dispatchEvent(new Event('change', { bubbles: true }));
+              return true;
+            }
+          }
+        }
+        return false;
+      }
+      if (tryFill()) return;
+      /* Bounded observer instead of a polling interval: disconnects
+         on fill or after 10s, whichever comes first. */
+      var obs = new MutationObserver(function () {
+        if (tryFill()) { obs.disconnect(); clearTimeout(timer); }
+      });
+      var timer = setTimeout(function () { obs.disconnect(); }, 10000);
+      if (document.body) {
+        obs.observe(document.body, { childList: true, subtree: true });
+      } else { clearTimeout(timer); }
+    }
+
+    /* ---------------- init (COMO store pages only) ---------------- */
+    var inited = false;
+    function cbtTrkInit() {
+      if (inited) return;
+      if (!cbtTrkIsStorePage()) return;
+      if (typeof cbtAuthPage === 'function' && cbtAuthPage()) return;
+      inited = true;
+      cbtTrkRemoveStaleTab();
+      cbtTrkFillPackagesFilter();
+      window.addEventListener('hashchange', cbtTrkFillPackagesFilter);
+      document.addEventListener('keydown', function (e) {
+        /* v23.9.292: Left/Right navigate the big item
+           popup (clamped, no wrap) when focus is
+           outside the panel; the panel handler stops
+           propagation when focus is inside, so one
+           press moves exactly one item. */
+        if (cbtTrkItemPop &&
+            (e.key === 'ArrowLeft' || e.key === 'ArrowRight') &&
+            !document.getElementById('cbt-trk-zoom')) {
+          e.preventDefault();
+          cbtTrkNavItemPop(e.key === 'ArrowRight' ? 1 : -1);
+          return;
+        }
+        if (e.key !== 'Escape') return;
+        /* v23.9.286: Esc closes the big item popup
+           only; the modal stays open. */
+        if (cbtTrkItemPop) { cbtTrkCloseItemPop(); return; }
+        if (cbtTrkIsOpen() &&
+            !document.getElementById('cbt-trk-zoom')) {
+          cbtTrkClosePanel();
+        }
+      });
+    }
+
+    /* Wire the Run menu button (defined earlier in the file)
+       to this module. Assigned at module evaluation; the menu
+       click null-checks the hook, and openPanel itself refuses
+       off store pages. */
+    _cbtTrkOpenHook = cbtTrkOpenPanel;
+
+    return {
+      init: cbtTrkInit,
+      _test: {
+        storeId: cbtTrkStoreId,
+        isStorePage: cbtTrkIsStorePage,
+        search: cbtTrkSearch,
+        esc: cbtTrkEsc,
+        highlight: cbtTrkHighlight,
+        prettyLoc: cbtTrkPrettyLoc,
+        card: cbtTrkCard,
+        row: cbtTrkRow,
+        listHtml: cbtTrkListHtml,
+        openDetail: cbtTrkOpenDetail,
+        showDetail: cbtTrkShowDetail,
+        openItems: cbtTrkOpenItems,
+        openItemPop: cbtTrkOpenItemPop,
+        navItemPop: cbtTrkNavItemPop,
+        getItemPopIdx: function () { return cbtTrkItemPopIdx; },
+        closeItemPop: cbtTrkCloseItemPop,
+        getItemPop: function () { return cbtTrkItemPop; },
+        showList: cbtTrkShowList,
+        getView: function () { return cbtTrkView; },
+        loadBag: cbtTrkLoadBag,
+        run: cbtTrkRun,
+        onPanelClick: cbtTrkOnPanelClick,
+        bagHtml: cbtTrkBagHtml,
+        itemTier: cbtTrkItemTier,
+        listTier: cbtTrkListTier,
+        setWide: cbtTrkSetWide,
+        removeStaleTab: cbtTrkRemoveStaleTab,
+        css: CBT_TRK_CSS,
+        openPanel: cbtTrkOpenPanel,
+        closePanel: cbtTrkClosePanel,
+        autoSearchMs: AUTO_SEARCH_MS,
+        hasAutoTimer: function () { return !!cbtTrkAutoTimer; },
+        isOpen: cbtTrkIsOpen,
+        getPanel: function () { return panel; },
+        getStyleEl: function () { return styleEl; }
+      }
+    };
+  })();
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', function () {
+      try { cbtTrk.init(); } catch (eTrk) {}
+    });
+  } else {
+    try { cbtTrk.init(); } catch (eTrk) {}
   }
 
   /* v23.9.264: start the task sorter IMMEDIATELY, at
