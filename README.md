@@ -2,7 +2,7 @@
 
 A Tampermonkey userscript for the Amazon Fresh COMO Operations Dashboard that helps dispatchers manage batching tasks, associates, deadlines, cart actions, and staffing more efficiently.
 
-**Current documented release: v23.9.187**
+**Current documented release: v23.9.343**
 
 ---
 

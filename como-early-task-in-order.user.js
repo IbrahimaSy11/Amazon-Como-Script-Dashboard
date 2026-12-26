@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.304
+// @version      23.9.343
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399BP'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399DC'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399BP', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.304');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399DC', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.343');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -751,6 +751,9 @@
   if (window.top !== window.self) return;
 
 
+  /* v23.9.343 audit: QR encoder UTF-8 (was
+     charCodeAt & 255, mangling non-ASCII). */
+  try { if (typeof qrcode !== 'undefined' && qrcode.stringToBytesFuncs && qrcode.stringToBytesFuncs['UTF-8']) qrcode.stringToBytes = qrcode.stringToBytesFuncs['UTF-8']; } catch(eQrUtf8) {}
   var _cbtAuthCache = {route: '', until: 0, value: false};
   var _cbtAuthSuspendedUntil = 0;
   var _cbtLastNativeJsonAt = 0;
@@ -780,8 +783,10 @@
     if (_cbtAuthCache.route === route && Date.now() < _cbtAuthCache.until) return _cbtAuthCache.value;
     var value = /\/(?:login|signin|sso|oauth|saml|auth)(?:[/.]|$)/i.test(location.pathname) ||
       !!document.querySelector('input[type="password"]') ||
-      !!(document.body && /Login with Global Identity|Invalid login\. Please try again/i.test(document.body.textContent || ''));
-    _cbtAuthCache = {route: route, until: Date.now() + 1500, value: value};
+      /* v343: never serialize whole dashboard body;
+         auth text only when no job cards present. */
+      !!(document.body && !document.querySelector('job-card') && /Login with Global Identity|Invalid login\. Please try again/i.test(document.body.textContent || ''));
+    _cbtAuthCache = {route: route, until: Date.now() + (value ? 1500 : 15000), value: value};
     return value;
   }
 
@@ -1472,8 +1477,10 @@
     #cbt-afa-overlay.cbt-dark #cbt-afa-x:hover { color: #f85149; background: rgba(248,81,73,.14); }
     #cbt-afa-overlay.cbt-dark #cbt-afa-body { color: #c9d1d9; }
     #cbt-afa-overlay.cbt-dark #cbt-afa-lead b { color: #e6edf3; }
-    #cbt-afa-overlay.cbt-dark .cbt-afa-list { background: #161b22; border-color: #21262d; }
-    #cbt-afa-overlay.cbt-dark .cbt-afa-row { border-bottom-color: #21262d; }
+    #cbt-afa-overlay.cbt-dark .cbt-afa-list { background: transparent; border: none; }
+    #cbt-afa-overlay.cbt-dark .cbt-afa-row {
+      background: #161b22; border-color: #21262d;
+    }
     #cbt-afa-overlay.cbt-dark .cbt-afa-ref { color: #e6edf3; }
     #cbt-afa-overlay.cbt-dark .cbt-afa-msg { color: #8b99aa; }
     #cbt-afa-overlay.cbt-dark .cbt-afa-row.ok   .cbt-afa-msg { color: #3fb950; }
@@ -1493,6 +1500,46 @@
       background: #1f6feb; border-color: #1f6feb; color: #fff;
     }
     #cbt-afa-overlay.cbt-dark .cbt-afa-act.go:hover { background: #388bfd; border-color: #388bfd; }
+    /* v23.9.331: Running gets pause icon || and
+       animated ... dots (user Dec 26, 2026
+       2:33pm). v23.9.335 (3:00pm correction):
+       header icon while running is pause || too
+       (not play) - busy label text is Run, these
+       same 9x11 pause bars sit before it, amber
+       color, dots ::after below, same icon/text
+       size, fixed 78px button unchanged.
+       Dots revealed in steps inside a reserved
+       fixed width, so nothing shifts and no
+       interval is added. */
+    .cbt-afa-act.go.cbt-afa-running-btn::before,
+    #cbt-afa-btn.busy .cbt-afa-lbl::before {
+      content: ''; display: inline-block;
+      width: 9px; height: 11px; margin-right: 7px;
+      vertical-align: -1px;
+      background: linear-gradient(90deg,
+        currentColor 0 3px, transparent 3px 6px,
+        currentColor 6px 9px);
+    }
+    #cbt-afa-btn.busy .cbt-afa-lbl::after,
+    .cbt-run-dots::after {
+      content: '...'; display: inline-block;
+      width: 12px; overflow: hidden;
+      vertical-align: bottom; text-align: left;
+      animation: cbt-run-dots 1.2s steps(4, end) infinite;
+    }
+    @keyframes cbt-run-dots {
+      0% { clip-path: inset(0 100% 0 0); }
+      100% { clip-path: inset(0 0 0 0); }
+    }
+    /* v23.9.330: running action button same amber
+       as header Running button (busy), both modes. */
+    .cbt-afa-act.go.cbt-afa-running-btn,
+    .cbt-afa-act.go.cbt-afa-running-btn:hover,
+    #cbt-afa-overlay.cbt-dark .cbt-afa-act.go.cbt-afa-running-btn,
+    #cbt-afa-overlay.cbt-dark .cbt-afa-act.go.cbt-afa-running-btn:hover {
+      background: linear-gradient(180deg, #c8790a 0%, #a35c00 100%);
+      border-color: #8a4e00; color: #fff;
+    }
     #cbt-afa-overlay.cbt-dark .cbt-afa-act.stop { background: #da3633; border-color: #da3633; color: #fff; }
     #cbt-afa-overlay.cbt-dark .cbt-afa-action-block {
       background: #161b22; border-color: #30363d;
@@ -2385,14 +2432,34 @@
       position: fixed; inset: 0; z-index: 2147483645;
       background: rgba(13,27,42,.45);
       display: flex; align-items: center; justify-content: center;
-      font-family: var(--cb-sans); animation: cbtFadeIn .15s ease-out;
+      font-family: var(--cb-sans);
+      /* v23.9.318: no overlay animation - action menus
+         appear at their fixed size, no expand motion
+         (user Dec 26, 2026). */
+      animation: none; transition: none;
     }
+    /* v23.9.318: every action menu (Cart Actions, Auto
+       Complete running/summary, Force Assign, Partially
+       Batched, Missing Package QR - all afaShell states)
+       is always the same fixed length, empty or full,
+       just like the fixed Search Package menu; content
+       scrolls inside the body, head/foot never move, no
+       expand/shrink movement (user Dec 26, 2026).
+       620px logical fits Cart Actions (head + lead + 5
+       action blocks + note + foot) without scrolling;
+       94vh caps the pre-scale paint on short screens and
+       applyUiScale zoom-fit caps the rendered card. */
     #cbt-afa-card {
       background: #fff; border-radius: 14px; width: 520px; max-width: 92vw;
       box-shadow: 0 20px 60px rgba(13,27,42,.35), 0 4px 16px rgba(13,27,42,.2);
-      overflow: hidden; display: flex; flex-direction: column; max-height: 82vh;
+      overflow: hidden; display: flex; flex-direction: column;
+      height: min(620px, 94vh);
+      min-height: min(620px, 94vh);
+      max-height: min(620px, 94vh);
+      animation: none; transition: none;
     }
     #cbt-afa-head {
+      flex: 0 0 auto;
       display: flex; align-items: center; justify-content: space-between;
       padding: 13px 18px; background: #f0f4f8; border-bottom: 1px solid var(--cb-border);
     }
@@ -2404,39 +2471,84 @@
     #cbt-afa-title::before { content: ''; width: 3px; height: 14px; background: var(--cb-blue); border-radius: 2px; }
     #cbt-afa-x {
       cursor: pointer; border: none; background: none; color: var(--cb-text3);
-      font-size: 15px; width: 26px; height: 26px; border-radius: 50%; padding: 0;
+      width: 26px; height: 26px; border-radius: 50%; padding: 0;
+      line-height: 0; box-sizing: border-box;
       display: flex; align-items: center; justify-content: center; transition: all .15s;
     }
     #cbt-afa-x:hover { color: var(--cb-red); background: rgba(255,61,61,.1); }
-    #cbt-afa-body { padding: 16px 18px; overflow-y: auto; color: var(--cb-text); font-size: 13px; line-height: 1.6; }
-    #cbt-afa-lead { font-size: 14px; margin-bottom: 12px; }
+    /* v23.9.319: action body fills the fixed menu
+       (user Dec 26, 2026 1:26pm): flex column, lead/
+       bar/warn/note fixed, list/live/action blocks
+       flex-fill down to the footer - no blank gap
+       under the rows, rows top-aligned, list scrolls
+       inside. Same Auto Complete, Force Assign,
+       Partially Batched, Cart Actions, Missing QR. */
+    #cbt-afa-body {
+      flex: 1 1 auto; min-height: 0; padding: 16px 18px;
+      display: flex; flex-direction: column;
+      overflow-y: auto;
+      color: var(--cb-text); font-size: 13px; line-height: 1.6;
+    }
+    #cbt-afa-lead { flex: 0 0 auto; font-size: 14px; margin-bottom: 12px; }
+    /* v23.9.323: empty action area shows NO square
+       box (user Dec 26, 2026 1:42pm Auto Complete
+       0 of 0 screenshot). Was #cbt-afa-live:empty
+       border+background light/dark - that outline.
+       Now transparent, no border, still flex-fills
+       the fixed menu invisibly; separated row boxes
+       appear when rows load, no layout jump. All
+       actions share this live area. */
+    #cbt-afa-live {
+      flex: 1 1 auto; min-height: 0;
+      display: flex; flex-direction: column;
+      border: none; background: transparent;
+    }
     #cbt-afa-lead b { color: var(--cb-navy); font-size: 17px; }
+    /* v23.9.322: action rows separated boxes like
+       package ID suggestion rows (user Dec 26, 2026
+       1:37pm: separated boxes first image, same
+       style second image, any action). Was one
+       joined table (list border/background, rows
+       border-bottom). Now list is transparent
+       container filling/scrolling as before, each
+       row own surface box: border, 10px radius,
+       16px padding, 57px min-height, 10px gap -
+       same as .cbt-trk-idrow. Shared afaRowsHtml:
+       Auto Complete, Force Assign, Partially
+       Batched all separated. Colors kept. */
     .cbt-afa-list {
-      border: 1px solid var(--cb-border); border-radius: 8px;
-      max-height: 136px; overflow-y: auto; background: var(--cb-row-alt);
+      flex: 1 1 auto; min-height: 0;
+      border: none; background: transparent;
+      overflow-y: auto; padding-right: 4px;
     }
     .cbt-afa-row {
       display: flex; align-items: center; gap: 10px;
-      padding: 7px 12px; border-bottom: 1px solid var(--cb-border);
+      box-sizing: border-box; min-height: 57px;
+      padding: 16px; margin-bottom: 10px;
+      background: var(--cb-surface);
+      border: 1px solid var(--cb-border); border-radius: 10px;
       font-family: var(--cb-mono); font-size: 12px;
     }
-    .cbt-afa-row:last-child { border-bottom: none; }
+    .cbt-afa-row:last-child { margin-bottom: 0; }
     .cbt-afa-ref { font-weight: 800; color: var(--cb-navy); min-width: 74px; }
     .cbt-afa-msg { color: var(--cb-text2); font-family: var(--cb-sans); flex: 1; }
     .cbt-afa-row.ok   .cbt-afa-msg { color: #0a6e2e; font-weight: 700; }
     .cbt-afa-row.bad  .cbt-afa-msg { color: #8b0000; font-weight: 700; }
     .cbt-afa-row.skip .cbt-afa-msg { color: #7a4f00; font-weight: 700; }
     .cbt-afa-warn {
+      flex: 0 0 auto;
       background: rgba(255,171,0,.12); border: 1px solid rgba(255,171,0,.5);
       color: #7a4f00; border-radius: 8px; padding: 9px 12px; margin-top: 12px;
       font-size: 12px; font-weight: 600;
     }
     #cbt-afa-bar {
+      flex: 0 0 auto;
       height: 8px; background: var(--cb-border); border-radius: 5px;
       overflow: hidden; margin: 6px 0 14px;
     }
     #cbt-afa-fill { height: 100%; width: 0%; background: var(--cb-blue); transition: width .25s ease-out; }
     #cbt-afa-foot {
+      flex: 0 0 auto;
       display: flex; justify-content: flex-end; gap: 9px;
       padding: 13px 18px; background: #f8fafc; border-top: 1px solid var(--cb-border);
     }
@@ -2450,6 +2562,11 @@
     .cbt-afa-act.go:hover { background: var(--cb-blue-dim); border-color: var(--cb-blue-dim); }
     .cbt-afa-act.stop { background: var(--cb-red); border-color: var(--cb-red); color: #fff; }
     .cbt-afa-act.stop:hover { filter: brightness(.9); }
+    /* v23.9.318: running footer Hide in the left corner,
+       Back where Hide was next to Stop (user Dec 26,
+       2026 1:14pm). Back returns to Cart Actions while
+       the action keeps running in the background. */
+    .cbt-afa-hide-left { margin-right: auto; }
     .cbt-afa-act:disabled {
       opacity: .42; cursor: not-allowed; filter: grayscale(.15);
     }
@@ -2457,19 +2574,21 @@
       background: inherit; border-color: inherit;
     }
     .cbt-afa-action-block {
+      flex: 1 1 0; min-height: 64px;
       margin-top: 10px; padding: 11px 13px; border-radius: 8px;
       border: 1.5px solid var(--cb-border); background: var(--cb-row-alt);
       display: grid;
-      grid-template-columns: 175px minmax(0, 1fr);
+      grid-template-columns: 215px minmax(0, 1fr);
       align-items: center;
       column-gap: 10px;
     }
     .cbt-afa-action-block:first-of-type { margin-top: 12px; }
     .cbt-afa-action-block.off { opacity: .55; }
     .cbt-afa-action-btn {
-      width: 175px !important;
-      min-width: 175px !important;
-      max-width: 175px !important;
+      width: 215px !important;
+      min-width: 215px !important;
+      max-width: 215px !important;
+      overflow: hidden !important;
       height: 40px !important;
       min-height: 40px !important;
       max-height: 40px !important;
@@ -2505,12 +2624,12 @@
     /* The Missing action has a longer label than the other actions. Give its
        grid column enough room so "Check Missing Package QR" is never clipped. */
     #cbt-afa-missing-block {
-      grid-template-columns: 175px minmax(0, 1fr);
+      grid-template-columns: 215px minmax(0, 1fr);
     }
     #cbt-afa-missing-block .cbt-afa-missing-btn {
-      width: 175px !important;
-      min-width: 175px !important;
-      max-width: 175px !important;
+      width: 215px !important;
+      min-width: 215px !important;
+      max-width: 215px !important;
       white-space: normal !important;
       line-height: 1.2 !important;
       overflow: visible !important;
@@ -2530,7 +2649,12 @@
     #cbt-afa-card.cbt-afa-missing-qr-card { width: 980px; box-sizing: border-box; }
     #cbt-afa-card.cbt-afa-missing-qr-card #cbt-afa-title,
     #cbt-afa-card.cbt-afa-missing-qr-card #cbt-afa-bar { white-space: nowrap; flex-wrap: nowrap; }
+    #cbt-missing-qr-stage {
+      flex: 1 1 auto; min-height: 0;
+      display: flex; flex-direction: column;
+    }
     .cbt-missing-qr-summary {
+      flex: 0 0 auto;
       margin-bottom: 10px;
       color: var(--cb-text2);
       font-size: 12px;
@@ -2538,6 +2662,7 @@
       text-align: center;
     }
     .cbt-missing-qr-nav {
+      flex: 0 0 auto;
       display: grid;
       grid-template-columns: 54px 1fr 54px;
       align-items: center;
@@ -2554,6 +2679,10 @@
       color: var(--cb-navy);
       white-space: nowrap;
     }
+    /* v23.9.318: Missing Package QR arrows exactly in
+       the middle of their square buttons (user Dec 26,
+       2026 1:13pm): centered SVG arrow icons, no
+       font-glyph offset, padding 0, flex center. */
     .cbt-missing-qr-nav-btn {
       width: 42px;
       height: 34px;
@@ -2562,14 +2691,18 @@
       border-radius: 7px;
       background: var(--cb-row-alt);
       color: var(--cb-navy);
-      font-size: 23px;
-      font-weight: 900;
-      line-height: 1;
+      line-height: 0;
+      box-sizing: border-box;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
       justify-content: center;
     }
+    .cbt-afa-navicon {
+      display: block; flex: 0 0 auto; pointer-events: none;
+      width: 20px; height: 20px;
+    }
+    #cbt-afa-x .cbt-afa-navicon { width: 12px; height: 12px; }
     .cbt-missing-qr-nav-btn:hover {
       border-color: var(--cb-blue);
       color: var(--cb-blue);
@@ -2578,6 +2711,7 @@
     .cbt-missing-qr-prev { grid-column: 1; justify-self: start; }
     .cbt-missing-qr-next { grid-column: 3; justify-self: end; }
     .cbt-missing-qr-grid {
+      flex: 1 1 auto; min-height: 0; align-content: center;
       display: grid;
       grid-template-columns: repeat(2, 260px);
       justify-content: center;
@@ -2654,6 +2788,7 @@
     .cbt-afa-opt.off:hover { border-color: var(--cb-border); background: var(--cb-row-alt); }
     .cbt-afa-opt input { margin-top: 2px; width: 15px; height: 15px; cursor: pointer; flex-shrink: 0; }
     .cbt-afa-note {
+      flex: 0 0 auto;
       font-size: 12px; color: var(--cb-text2); line-height: 1.55;
       padding: 8px 13px 0; }
 
@@ -2730,6 +2865,11 @@
     #cbt-panel #cbt-controls > button#cbt-afa-btn:hover { box-shadow:0 0 0 2px rgba(41,121,255,.35); }
     #cbt-panel #cbt-controls > button#cbt-afa-btn:focus-visible { outline:2px solid #2979ff; outline-offset:3px; }
     #cbt-panel #cbt-controls > button#cbt-afa-btn > .cbt-afa-lbl { pointer-events:none; user-select:none; }
+    /* v23.9.335: busy header is pause || Run + dots
+       at the SAME icon/text size as idle (no
+       font-size shrink); fixed 78px unchanged,
+       dots use the reserved 12px ::after width. */
+    #cbt-panel #cbt-controls > button#cbt-afa-btn.busy > .cbt-afa-lbl::after { width: 12px; }
     #cbt-panel #cbt-controls #cbt-afa-btn > .cbt-afa-lbl,
     #cbt-panel.dark #cbt-controls #cbt-afa-btn > .cbt-afa-lbl {
       display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 0 !important; padding: 0 !important; margin: 0;
@@ -2803,7 +2943,8 @@
     #cbt-controls { flex-shrink: 0; }
 
     /* Viewport safeguards for automatic scaling, without nested body zoom. */
-    #cbt-tp, #cbt-afa-card, #cbt-qr-card { overflow: auto !important; }
+    #cbt-tp, #cbt-qr-card { overflow: auto !important; }
+    #cbt-afa-card { overflow: hidden !important; } /* v23.9.318: fixed card, body scrolls */
     #cbt-tp { box-sizing: border-box; }
     #cbt-tp-header, #cbt-tp-body { min-width: 420px; box-sizing: border-box; }
     #cbt-tp-header, #cbt-tp-controls { flex-wrap: nowrap; }
@@ -3119,14 +3260,13 @@
      itself. Otherwise every timer/stat/table update can wake another observer,
      which creates needless feedback work on the Amazon page. */
   var CBT_OWN_UI_SELECTOR =
-    '#cbt-panel,#cbt-tp,#cbt-profile-overlay,#cbt-qr-overlay,#cbt-afa-overlay,#cbt-ac-drop,.etf-col-cell,.cbt-missing-probe-frame';
+    '#cbt-panel,#cbt-tp,#cbt-profile-overlay,#cbt-qr-overlay,#cbt-afa-overlay,#cbt-ac-drop,#cbt-trk-panel,#cbt-trk-zoom,#cbt-park-host,.etf-col-cell,.cbt-missing-probe-frame';
 
   function cbtIsOwnUiNode(node) {
     if (!node) return false;
     var el = node.nodeType === 1 ? node : node.parentElement;
     if (!el || !el.matches) return false;
     try {
-      if (el.matches(CBT_OWN_UI_SELECTOR)) return true;
       return !!(el.closest && el.closest(CBT_OWN_UI_SELECTOR));
     } catch(e) {
       return false;
@@ -3898,7 +4038,8 @@
           }
         } else if (queueTimerHost(_added, false)) {
           foundRelevant = true;
-          try { p1hApplyCachedToNode(_added); } catch(eP1hAdded2) {}
+          /* v343: no subtree query per added node. */
+          try { if (_added.closest && _added.closest('job-card')) p1hApplyCachedToNode(_added); } catch(eP1hAdded2) {}
         }
       }
       var removed = mutations[i].removedNodes || [];
@@ -4442,7 +4583,11 @@
     if (old) old.remove();
   }
 
+  var _cbtLastCountsAt = 0;
   function cbtUpdateTaskCounts() {
+    /* v343: coalesce duplicate scans per stats cycle. */
+    if (typeof _cbtLastCountsAt !== 'undefined' && Date.now() - _cbtLastCountsAt < 1500) return;
+    if (typeof _cbtLastCountsAt !== 'undefined') _cbtLastCountsAt = Date.now();
     if (!isDashboardView() || document.hidden) return;
     var priorSectionMemo = _cbtSectionMemo, priorSiblingMemo = _cbtSiblingMemo;
     _cbtSectionMemo = new WeakMap(); _cbtSiblingMemo = new WeakMap();
@@ -4481,7 +4626,7 @@
     } finally { _cbtSectionMemo = priorSectionMemo; _cbtSiblingMemo = priorSiblingMemo; }
   }
 
-  var _statsFetchInFlight = false, _cbtLastStatsFetch=0, _cbtLastStatsStore='';
+  var _statsFetchInFlight = false, _cbtLastStatsFetch=0, _cbtLastStatsStore='', _cbtStatsSeenAt=0;
   var _cbtStatsRevision=0, _cbtStatsCurrent=null, _cbtStatsInputSignature='';
   var _cbtStatsFreshThisSession=false; /* v23.9.230: true only once real (non-empty) stats have been applied this session — see the empty-data guard in cbtApplyCurrentStats */
   var _cbtStatsPending=null, _cbtStatsScheduled=false;
@@ -4496,7 +4641,7 @@
   }
   function cbtApplyCurrentStats(data) {
     var signature=String(STORE_ID)+'|'+Math.floor(Date.now()/5000)+'|'+data.map(function(d){return cbtTaskSignature(d)+'|'+String(d.operationState || '')+'|'+String(d.jobBatchTarget || d.batchTarget || '');}).join('\n');
-    if(signature===_cbtStatsInputSignature && _cbtStatsCurrent)return;
+    if(signature===_cbtStatsInputSignature && _cbtStatsCurrent){_cbtStatsSeenAt=Date.now();return;}
     _cbtStatsInputSignature=signature;
     /* v23.9.230: an empty summary/snapshot is "no data yet", not a
        real zero, until real stats have landed at least once THIS
@@ -4508,7 +4653,7 @@
        while Tasks 47 / Unassigned 25 were already in the DOM). The
        cache paint does NOT count as fresh. A genuine drop to zero
        still applies once real stats exist this session. */
-    if ((!data || !data.length) && !_cbtStatsFreshThisSession) return;
+    if ((!data || !data.length) && !_cbtStatsFreshThisSession){_cbtStatsSeenAt=Date.now();return;}
     var jobs=cbtRecUniqueJobs(data),calc=cbtRecCalculate(data,Date.now());
     /* v23.9.225 (audit H3): a cart with null totalExpectedPackages used to
        contribute 0 to Remaining, silently hiding unknown work (e.g. 40 shown
@@ -4638,7 +4783,7 @@
      faster interval is added. */
   var _cbtStatsFirstFetchTimer=null, _cbtStatsFirstFetchTries=0;
   function cbtStatsAreFresh() {
-    return !!(_cbtStatsCurrent && _cbtStatsCurrent.store===STORE_ID && (Date.now()-(_cbtStatsCurrent.at||0))<=10000);
+    return !!((_cbtStatsCurrent && _cbtStatsCurrent.store===STORE_ID && (Date.now()-(_cbtStatsCurrent.at||0))<=10000) || (typeof _cbtStatsSeenAt!=='undefined' && (Date.now()-_cbtStatsSeenAt)<=10000));
   }
   function cbtEnsureFirstStatsFetch() {
     if (cbtStatsAreFresh()) return;
@@ -6050,6 +6195,16 @@
   var _uiScale = UI_SCALE_DEFAULT;
   var UI_BASE_VISIBLE_SCALE = 0.70;
   var SEARCH_POPUP_BASE_SCALE = 1.4, RUN_POPUP_BASE_SCALE = 1.5;
+  /* v23.9.308: measured logical (unzoomed) height of
+     the Cart Actions card, recorded by applyUiScale
+     on every Cart Actions render. Search Package
+     recomputes the action-menu top from this height
+     with the CURRENT viewport and zoom on every
+     open, so its position always matches the action
+     menu - header-first, after resize, after A-/A+.
+     Null until Run first opens; the Search module
+     then uses its 650px CSS estimate. */
+  var _cbtActionMenuLogicalH = null;
   var HIGHLIGHT_QR_BASE_SCALE = 0.85;
   var ASSOCIATE_AUTOCOMPLETE_BASE_SCALE = 1.6;
 
@@ -6173,8 +6328,21 @@
         // Fit the complete fixed-layout card, keeping QR squares and proportions.
         var logicalWidth = missingQr ? 980 : (id==='cbt-qr-card' ? 340 : 560);
         card.style.width = logicalWidth + 'px';
-        card.style.maxWidth = 'none'; card.style.maxHeight = 'none';
-        var logicalHeight = Math.max(missingQr ? 470 : (id==='cbt-qr-card' ? 410 : 1),card.scrollHeight || 0,card.offsetHeight || 0);
+        card.style.maxWidth = 'none';
+        /* v23.9.318: action card fixed 620px logical in
+           every state; pin it inline and use the fixed
+           height for zoom fit so neither size nor zoom
+           changes as content appears (no expand motion).
+           Body scrolls inside; head/foot stay put. */
+        if (id === 'cbt-afa-card') {
+          card.style.height = '620px';
+          card.style.minHeight = '620px';
+          card.style.maxHeight = '620px';
+        } else {
+          card.style.maxHeight = 'none';
+        }
+        var logicalHeight = id === 'cbt-afa-card' ? 620
+          : Math.max(missingQr ? 470 : (id==='cbt-qr-card' ? 410 : 1),card.scrollHeight || 0,card.offsetHeight || 0);
         popupScale = Math.max(.01,Math.min(popupScale,
           Math.max(1,window.innerWidth - 24) / logicalWidth,
           Math.max(1,window.innerHeight - 24) / logicalHeight));
@@ -6184,13 +6352,26 @@
          (rendered, after zoom) so Search Package
          can open in the same position as the Run
          action menu. Missing Package QR card is a
-         different size, so it never sets this. */
+         different size, so it never sets this.
+         v23.9.308: also record the measured logical
+         card height (Cart Actions title only, so
+         progress/summary cards never overwrite it);
+         Search Package recomputes the top fresh
+         from this height + current viewport/zoom
+         on every open instead of trusting the
+         remembered top. */
       if (id === 'cbt-afa-card' && !missingQr) {
         try {
           var _runTop = card.getBoundingClientRect().top;
           if (isFinite(_runTop) && _runTop >= 0) {
             document.documentElement.style.setProperty(
               '--cbt-run-top', Math.round(_runTop) + 'px');
+          }
+          var _afaTitle = card.querySelector('#cbt-afa-title');
+          if (_afaTitle &&
+              (_afaTitle.textContent || '').trim() === 'Cart Actions' &&
+              logicalHeight > 1) {
+            _cbtActionMenuLogicalH = logicalHeight;
           }
         } catch (eRunTop) {}
       }
@@ -6206,6 +6387,20 @@
        rendered size and follows A- / A+ and browser
        zoom through this same mechanism; the rest of
        the modal keeps its size. */
+    /* v23.9.318: shared menu size (user Dec 26, 2026
+       1:15pm): publish the action card's rendered
+       size (560x620 logical x its zoom, viewport-fit
+       capped exactly as the card) so the Search
+       Package list menu is the same length and width. */
+    try {
+      var _menuZoom = Math.max(.01, Math.min(popupZ * RUN_POPUP_BASE_SCALE,
+        Math.max(1, window.innerWidth - 24) / 560,
+        Math.max(1, window.innerHeight - 24) / 620));
+      document.documentElement.style.setProperty(
+        '--cbt-menu-w', Math.round(560 * _menuZoom) + 'px');
+      document.documentElement.style.setProperty(
+        '--cbt-menu-h', Math.round(620 * _menuZoom) + 'px');
+    } catch (eMenuSize) {}
     var trkFoot = document.querySelector('#cbt-trk-panel .cbt-trk-foot');
     if (trkFoot) trkFoot.style.zoom = popupZ * RUN_POPUP_BASE_SCALE;
     /* v23.9.258: cbtScaleProfile() call deleted — v23.9.257 removed the
@@ -6894,8 +7089,9 @@
       while (index<keys.length && processed<2 && performance.now()-started<4) {
         var key=keys[index++]; processed++;
         try {
+          if (key && key.indexOf('cbt_') === 0) continue; /* v343 own blobs already harvested */
           var value=key && localStorage.getItem(key);
-          if (value && value.length>=2 && (value[0]==='{' || value[0]==='[')) {
+          if (value && value.length>=2 && value.length<200000 && (value[0]==='{' || value[0]==='[')) {
             if (_deepCaptureInner(JSON.parse(value),0)) added=true;
           }
         } catch(e) {}
@@ -6939,7 +7135,7 @@
           _wLs = localStorage.getItem(OWN_WEEKLY_KEY) || localStorage.getItem(WEEKLY_KEY);
       if ((_hGm == null || typeof _hGm === 'string') && (_hLs == null || typeof _hLs === 'string') &&
           (_wGm == null || typeof _wGm === 'string') && (_wLs == null || typeof _wLs === 'string')) {
-        _rawKey = [_hGm || '', _hLs || '', _wGm || '', _wLs || ''].join('\u0000');
+        _rawKey = [_hGm,_hLs,_wGm,_wLs].map(function(v){ v=v||''; return v.length+':'+v.slice(0,64)+':'+v.slice(-64); }).join('|'); /* v343 fingerprint, no full blob join */
       }
     } catch(eSyncRaw) { _rawKey = null; }
     if (_rawKey !== null && _rawKey === _cbtNamesSyncRawKey) {
@@ -7042,7 +7238,10 @@
     }
     var gmWrote = false, lsWrote = false;
     try { gmWrote = !!gmSet(CBT_HISTORY_ARCHIVE_KEY, json); } catch(eG) {}
-    try { localStorage.setItem(CBT_HISTORY_ARCHIVE_KEY, json); lsWrote = true; } catch(eLS) {}
+    /* v343: large archive in GM only; LS mirror
+       starved origin quota for live keys. */
+    if (json.length > 1500000 && gmWrote) { try { localStorage.removeItem(CBT_HISTORY_ARCHIVE_KEY); } catch(eLSx) {} }
+    else try { localStorage.setItem(CBT_HISTORY_ARCHIVE_KEY, json); lsWrote = true; } catch(eLS) {}
     var ok = false;
     try { if (gmWrote && gmGet(CBT_HISTORY_ARCHIVE_KEY, null) === json) ok = true; } catch(eR) {}
     try { if (!ok && lsWrote && localStorage.getItem(CBT_HISTORY_ARCHIVE_KEY) === json) ok = true; } catch(eR2) {}
@@ -7620,6 +7819,9 @@
           try { _archPrev = JSON.parse(gmGet('cbt_weekly_archive', null) || localStorage.getItem('cbt_weekly_archive') || 'null'); } catch(eArchPrev) { _archPrev = null; }
           var _archDays = (_archPrev && typeof _archPrev === 'object' && _archPrev.days && typeof _archPrev.days === 'object') ? _archPrev.days : {};
           _archDays[savedDay] = { period: savedWeek, data: _rolledDay };
+          /* v343: cap weekly archive to newest 26 days. */
+          var _adk = Object.keys(_archDays).sort(function(a,b){ return cbtDateKeyEpoch(a)-cbtDateKeyEpoch(b); });
+          while (_adk.length > 26) delete _archDays[_adk.shift()];
           var _arch = JSON.stringify({ period: savedWeek, days: _archDays });
           gmSet('cbt_weekly_archive', _arch);
           try { localStorage.setItem('cbt_weekly_archive', _arch); } catch(eArchLS) {}
@@ -9299,6 +9501,7 @@
       });
       if (superseded) namesOnly.push({payload: payload, store: store, snapshot: false, sequence: sequence, key: 'names', namesOnly: true});
       _cbtPassiveQueue = _cbtPassiveQueue.concat(namesOnly);
+      while (_cbtPassiveQueue.length > 30) { var _di=-1; for (var _dj=0;_dj<_cbtPassiveQueue.length;_dj++){ if(!_cbtPassiveQueue[_dj].snapshot){_di=_dj;break;} } if(_di<0)break; _cbtPassiveQueue.splice(_di,1); }
       if (superseded) { cbtKickPassive(); return; }
     }
     _cbtPassiveQueue.push({payload: payload, store: store, snapshot: !!snapshot, sequence: sequence, key: key});
@@ -9461,13 +9664,14 @@
 
         cbtApplyLiveSnapshot(result.data,requestSequence);
         var jobExpiry = Date.now() - 6 * 3600000;
+        if (Date.now() - (pollActiveTasks._lastPrune || 0) > 300000) { pollActiveTasks._lastPrune = Date.now();
         Object.keys(_afaJobInfo).forEach(function(id){
           var info = _afaJobInfo[id];
           if (info.lastSeen && info.lastSeen < jobExpiry) {
             if (_afaJobIndex[info.ref] === id) delete _afaJobIndex[info.ref];
             delete _afaJobInfo[id];
           }
-        });
+        }); }
       }
     } catch(e) { try { cbtMarkStatsStale(); } catch(eStale2) {} }
     finally {
@@ -9665,7 +9869,7 @@
   var DASHBOARD_PATH_RE = /^\/store\/[^\/]+\/dash\/?$/i;
 
   function isDashboardView() {
-    if (!isComoSite() || cbtAuthPage()) return false; /* board is COMO-only */
+    if (!isComoSite()) return false; /* board is COMO-only; v343 path test before auth scan */
 
     /* The URL is authoritative. Angular can briefly leave a stale
        div.job-details node in the DOM while rebuilding the dashboard.
@@ -9674,6 +9878,7 @@
        already a strict allowlist, so stale task-detail DOM must not override it. */
     if (!DASHBOARD_PATH_RE.test(location.pathname)) return false;
     if (NON_DASHBOARD_RE.test(location.hash)) return false;
+    if (cbtAuthPage()) return false;
     return true;
   }
 
@@ -9971,6 +10176,7 @@
   /* Runs on an interval: if the panel is gone or was detached by an
      Angular re-render, rebuild and re-mount it automatically. */
   function panelHealthCheck() {
+    if (document.hidden) return; /* v343 */
     cbtSchedulePackageFit();
     /* Anywhere but the dashboard view, the board stays hidden. */
     if (!isDashboardView()) { detachMainPanel(); _mountFails = 0; return; }
@@ -9992,6 +10198,7 @@
 
   /* Same idea for the Associate Search panel on task detail pages. */
   function taskPanelHealthCheck() {
+    if (document.hidden) return; /* v343 */
     var onTaskPage = shouldShowSearchPanel();
     var tp = document.getElementById('cbt-tp');
     if (onTaskPage) {
@@ -10175,11 +10382,13 @@
     var _runClickWasCollapsed = false;
     try { _runClickWasCollapsed = cbtIsPanelCollapsed(); } catch(eCC) {}
     if (_afaRunning) {
-      if (!_afaOverlay) { afaProgressView(_afaRunState && _afaRunState.mode); cbtReassertCollapsedIfWas(_runClickWasCollapsed); return; }
-      _afaStop = true;
-      afaSetBtn('⏹ Stopping…', true);
-      var modalStop = document.querySelector('#cbt-afa-card [data-afa="stop"]');
-      if (modalStop) { modalStop.textContent='⏹ Stopping…'; modalStop.disabled=true; }
+      /* v23.9.324: header click while running reopens
+         the live progress view, never stops (Stop is
+         only in the progress footer). v23.9.335 label
+         is pause || Run, amber + dots while busy. */
+      afaSetBtn('▶ Run', true);
+      afaProgressView(_afaRunState && _afaRunState.mode);
+      cbtReassertCollapsedIfWas(_runClickWasCollapsed);
       return;
     }
     try { afaConfirm(); }
@@ -10901,7 +11110,7 @@
       var chunk = rowsHtml.slice(idx, idx + CBT_ROW_CHUNK).join('');
       try { tbody.insertAdjacentHTML('beforeend', chunk); } catch(e) { return; }
       idx += CBT_ROW_CHUNK;
-      tbody._cbtLastHTML = rowsHtml.slice(0, idx).join('');
+      tbody._cbtLastHTML = (tbody._cbtLastHTML || '') + rowsHtml.slice(Math.max(0, idx - 100), idx).join(''); /* v343 incremental, no O(n2) join */
       if (idx < rowsHtml.length) cbtIdle(appendChunk, 300);
     };
     cbtIdle(appendChunk, 300);
@@ -11410,7 +11619,7 @@
           var r = computeRow(d);
           var displayName = d.associateId||d.associate||d.driverAssignment||d.shortClientRef||'—';
           var rc = !r.scanRate?'color:#aaa':r.scanRate>=WARN_RATE?'color:#2a9d2a':r.scanRate>=ALERT_RATE?'color:#e6a817':'color:#cc0000';
-          html += '<div class="cbt-tp-row"><span class="cbt-tp-row-name">' + displayName + '</span><span class="cbt-tp-row-mid"></span><span class="cbt-tp-row-rate" style="' + rc + ';">' + (r.scanRate?r.scanRate.toFixed(1):'—') + '</span></div>';
+          html += '<div class="cbt-tp-row"><span class="cbt-tp-row-name">' + String(displayName).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;') + '</span><span class="cbt-tp-row-mid"></span><span class="cbt-tp-row-rate" style="' + rc + ';">' + (r.scanRate?r.scanRate.toFixed(1):'—') + '</span></div>';
         }
       }
       } catch(eTpLiveRow) {}
@@ -12575,6 +12784,8 @@
      rest of the session. */
   var _afaDone     = Object.create(null);  /* job id -> claimed during THIS run */
   var _afaRunning  = false, _afaStop = false, _afaOverlay = null;
+  var _afaMenuWhileRunning = false; /* v23.9.318 Back from progress */
+  var _afaViewTitle = ''; /* v23.9.319 current afa view */
   var _afaRunState = null;
   /* v23.9.267: Tracking Lookup open hook. The header search
      button (v23.9.276; the Run menu before that) is defined
@@ -12995,7 +13206,7 @@
     if (now - _p1hLastFullScanAt < 2000 && _sig === _p1hLastScanSig) return;
     var visibleIds = new Set();
     _p1hVisibleCards = new Map();
-    document.querySelectorAll('job-card').forEach(function(card){
+    (_sigCards || document.querySelectorAll('job-card')).forEach(function(card){
       var identity = p1hCardIdentity(card);
       if (!identity) {
         /* During an Angular row rebuild the link can be absent for one frame.
@@ -13072,6 +13283,9 @@
      Unknown status is treated as "do not touch", never as permission. */
   function afaVerifyForcible(item) {
     var cached = _afaJobInfo[item.id];
+    /* v343: stale cached assignability must not
+       authorize/skip a force assign. */
+    if (cached && cached.lastSeen && Date.now() - cached.lastSeen > 30000) cached = null;
     if (cached && cached.assignability === 'ASSIGNABLE') {
       return Promise.resolve({ eligible: false, reason: 'already assignable' });
     }
@@ -13228,7 +13442,7 @@
     for (var i = 0; i < cards.length; i++) {
       var card = cards[i];
       try { if (isInExcludedSection(card)) continue; } catch(e) {}
-      var txt = card.innerText || card.textContent || '';
+      var txt = card.textContent || ''; /* v343 innerText forces layout */
       if (!/UNASSIGNABLE/i.test(txt)) continue;
       var a = card.querySelector('a');
       var ref = a ? (a.textContent || '').trim() : '';
@@ -14089,11 +14303,11 @@
       var nav =
         '<div class="cbt-missing-qr-nav">' +
           (hasPrev
-            ? '<button type="button" class="cbt-missing-qr-nav-btn cbt-missing-qr-prev" data-afa="missing-prev" aria-label="Previous missing package">←</button>'
+            ? '<button type="button" class="cbt-missing-qr-nav-btn cbt-missing-qr-prev" data-afa="missing-prev" aria-label="Previous missing package"><svg class=\"cbt-afa-navicon\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M20 12H5M11 5l-7 7 7 7\"/></svg></button>'
             : '') +
           '<div class="cbt-missing-qr-count">' + (currentIndex + 1) + '/' + total + '</div>' +
           (hasNext
-            ? '<button type="button" class="cbt-missing-qr-nav-btn cbt-missing-qr-next" data-afa="missing-next" aria-label="Next missing package">→</button>'
+            ? '<button type="button" class="cbt-missing-qr-nav-btn cbt-missing-qr-next" data-afa="missing-next" aria-label="Next missing package"><svg class=\"cbt-afa-navicon\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 12h15M13 5l7 7-7 7\"/></svg></button>'
             : '') +
         '</div>';
 
@@ -14340,6 +14554,7 @@
     return out;
   }
 
+  var _afaClaimedIds = new Set(); /* v343 manual/auto overlap guard */
   function afaRunStaleCycleAutoComplete() {
     _afaStaleCycleTimer = null;
     if (_afaStaleCycleRunning || _afaRunning || !isDashboardView() || !cbtNativeSessionRecent(60000)) return;
@@ -14387,8 +14602,11 @@
     function next() {
       if (index >= queue.length || store !== STORE_ID || _afaRunning || !cbtNativeSessionRecent(60000)) { finish(); return; }
       var item = queue[index++];
+      if (typeof _afaClaimedIds!=='undefined' && _afaClaimedIds.has(item.id)) { setTimeout(next, 60); return; }
+      if (typeof _afaClaimedIds!=='undefined') _afaClaimedIds.add(item.id);
       _afaStaleCycleAttempts.set(item.id, { at: Date.now(), ok: false });
       afaCompleteTask(item.id).then(function(result){
+        if (typeof _afaClaimedIds!=='undefined') _afaClaimedIds.delete(item.id);
         var ok = afaCompletedOk(result);
         _afaStaleCycleAttempts.set(item.id, { at: Date.now(), ok: ok });
         if (result && (result.status === 401 || result.status === 403 || result.status === 429)) {
@@ -14399,7 +14617,12 @@
         setTimeout(next, 450);
       }).catch(function(){ setTimeout(next, 450); });
     }
-    if (!readyCandidates.length) { runQueue(queue); return; }
+    /* v343: prefilter by attempts before backend refresh. */
+    var _readyPre = readyCandidates.filter(function(item){
+      var prior = _afaStaleCycleAttempts.get(item.id);
+      return !prior || (!prior.ok && now - prior.at >= AFA_STALE_CYCLE_RETRY_MS);
+    });
+    if (!_readyPre.length) { runQueue(queue); return; }
     afaRefreshCompletionData().then(function(payload){
       var ready = [];
       try { ready = afaFilterCurrentCompletionTasks(readyCandidates, payload); } catch(eReadyFilter) { ready = []; }
@@ -14417,8 +14640,11 @@
     _afaStaleCycleTimer = setTimeout(afaRunStaleCycleAutoComplete, Math.max(250, Number(delay) || 700));
   }
 
-  /* Manual Auto Complete continues to scan all current task sections. The
-     native server remains the final authority for every completion. */
+  /* v23.9.334: Manual Auto Complete scans ONLY the
+     Tasks section/list on the dashboard (user Dec 26,
+     2026 2:51pm: Tasks 14, Auto Complete said 16 =
+     14 Tasks + 2 Problem Solve). The native server
+     remains the final authority for every completion. */
   var AFA_COMPLETE_PROBE_TIMEOUT_MS = 7000;
 
   function afaFindCompleteButton(doc) {
@@ -14578,9 +14804,95 @@
       Date.now() - cached.completionCheckedAt < 30000);
   }
 
+  /* v23.9.333: Auto Complete must never include
+     Staged for Pickup or Partially Batched carts
+     (user Dec 26, 2026 2:41pm). v23.9.334
+     (2:51pm): ONLY the Tasks section/list counts -
+     Problem Solve and every other section are out
+     too, so the button count equals the Tasks
+     count. Identified in the DOM by section
+     headings (afaTasksSectionKeys intersects the
+     candidates with the Tasks section anchors) and
+     in backend rows by state/type fields
+     (afaIsStagedOrPartialRow, incl. Problem Solve). */
+  function afaCompletionExcludedKeys() {
+    var ids = Object.create(null), refs = Object.create(null);
+    function note(ref, id) {
+      if (id) ids[String(id)] = true;
+      if (ref) refs[String(ref).trim()] = true;
+    }
+    try {
+      afaScanPartiallyBatched().forEach(function(x){ note(x.ref, x.id); });
+    } catch(eP) {}
+    try {
+      var stops = [/^Partially\s+Batched/i, /^Problem\s+Solve/i,
+        /^Tasks\s*\(\d+\)/i, /^Unassigned/i, /^Assigned/i];
+      afaSectionAnchors(/^Staged\s+for\s+Pickup(\s*\(\d+\))?$/i, stops)
+        .forEach(function(a){
+          var ref = (a.textContent || '').trim();
+          if (!ref || ref.length > 24) return;
+          var id = null, m = (a.getAttribute('href') || '').match(/jobId=([^&#]+)/i);
+          if (m) { try { id = decodeURIComponent(m[1]); } catch(e) { id = m[1]; } }
+          if (!id && _afaJobIndex[ref]) id = _afaJobIndex[ref];
+          note(ref, id);
+        });
+    } catch(eS) {}
+    return { ids: ids, refs: refs };
+  }
+  function afaIsStagedOrPartialRow(row) {
+    if (!row || typeof row !== 'object') return false;
+    var fields = ['state','operationState','status','jobState','taskState',
+      'destinationType','jobType','taskType','operationType','workflowType',
+      'section','sectionName','group','groupName','queue','queueName'];
+    for (var i = 0; i < fields.length; i++) {
+      var v = row[fields[i]];
+      if (typeof v !== 'string') continue;
+      var norm = v.replace(/[^a-z]/gi, '').toUpperCase();
+      if (norm.indexOf('STAGEDFORPICKUP') !== -1 ||
+          norm.indexOf('PARTIALLYBATCHED') !== -1 ||
+          norm.indexOf('PROBLEMSOLVE') !== -1 ||
+          norm === 'STAGED' || norm === 'PARTIALBATCHED' ||
+          norm === 'PARTIALLYBATCH' || norm === 'PROBLEM') return true;
+    }
+    if (row.partial === true || row.partiallyBatched === true ||
+        row.staged === true || row.stagedForPickup === true ||
+        row.problemSolve === true || row.problem === true) return true;
+    return false;
+  }
+
+  /* v23.9.334: anchors under the Tasks (N) heading
+     only. The aggregate "Tasks (32):" status bar has
+     a colon, so the anchored heading regex matches
+     only the real Tasks list. Every other section
+     heading is a hard stop. Not found / zero ->
+     found:false and Auto Complete counts 0 rather
+     than falling back to a whole-page scan. */
+  function afaTasksSectionKeys() {
+    var ids = Object.create(null), refs = Object.create(null);
+    var count = null;
+    try { count = afaSectionCount(/^Tasks\s*\(\d+\)\s*$/i); } catch(eC) {}
+    if (!count) return { found: false, ids: ids, refs: refs };
+    var stops = [/^Problem\s+Solve/i, /^Partially\s+Batched/i,
+      /^Staged\s+for\s+Pickup/i, /^Unassigned/i, /^Assigned/i,
+      /^Utilization/i, /^Late\s+Batch/i];
+    try {
+      afaSectionAnchors(/^Tasks\s*\(\d+\)$/i, stops).forEach(function(a){
+        var ref = (a.textContent || '').trim();
+        if (!ref || ref.length > 24) return;
+        var id = null, m = (a.getAttribute('href') || '').match(/jobId=([^&#]+)/i);
+        if (m) { try { id = decodeURIComponent(m[1]); } catch(e) { id = m[1]; } }
+        if (!id && _afaJobIndex[ref]) id = _afaJobIndex[ref];
+        if (id) ids[String(id)] = true;
+        refs[ref] = true;
+      });
+    } catch(eT) {}
+    return { found: true, ids: ids, refs: refs };
+  }
+
   function afaScanCompletionCandidates() {
-    // Anchoring excludes the aggregate "Tasks (14):" status heading.
-    if (afaSectionCount(/^Tasks\s*\(\d+\)\s*$/i) === 0) return [];
+    var tasks = afaTasksSectionKeys();
+    if (!tasks.found) return [];
+    var excluded = afaCompletionExcludedKeys();
     var found = [], seen = Object.create(null), visibility=new WeakMap();
     function visible(node) {
       if(!node)return false;
@@ -14602,6 +14914,10 @@
       if (match) { try { id=decodeURIComponent(match[1]); } catch(e) {id=match[1];} }
       if (!id && ref && _afaJobIndex[ref]) id=_afaJobIndex[ref];
       if (!id) return;
+      if (excluded.ids[String(id)] || (ref && excluded.refs[ref])) return;
+      // Tasks section only: Problem Solve / Staged /
+      // Partially / any other section never counts.
+      if (!tasks.ids[String(id)] && !(ref && tasks.refs[ref])) return;
       if (seen[id]) return;
       seen[id]=true;
       found.push({ref:ref || '(unknown)',id:id,completeCandidate:true});
@@ -14654,14 +14970,25 @@
   function afaFilterCurrentCompletionTasks(list, payload) {
     var items=afaCompletionItems(payload);
     if(items===null)throw new Error('Current task list could not be verified — no completion requests sent');
-    var ids=new Set(),refs=new Set();
+    var ids=new Set(),refs=new Set(),exIds=new Set(),exRefs=new Set();
     items.forEach(function(row){
       if(!row || typeof row!=='object')return;
       if(/^(COMPLETED|COMPLETE|CANCELLED|CANCELED|DONE|FINISHED|CLOSED)$/.test(String(row.state || '').toUpperCase()))return;
-      ['id','jobId','jobID','taskId'].forEach(function(k){if(row[k]!=null)ids.add(String(row[k]));});
-      if(row.shortClientRef!=null)refs.add(String(row.shortClientRef).trim());
+      var excludedRow = afaIsStagedOrPartialRow(row);
+      ['id','jobId','jobID','taskId'].forEach(function(k){
+        if(row[k]==null)return;
+        if(excludedRow)exIds.add(String(row[k]));else ids.add(String(row[k]));
+      });
+      if(row.shortClientRef!=null){
+        if(excludedRow)exRefs.add(String(row.shortClientRef).trim());
+        else refs.add(String(row.shortClientRef).trim());
+      }
     });
-    return (list || []).filter(function(item){return ids.has(String(item.id)) || refs.has(String(item.ref).trim());});
+    return (list || []).filter(function(item){
+      if(item.partial || item.staged || item.problemSolve) return false;
+      if(exIds.has(String(item.id)) || exRefs.has(String(item.ref).trim())) return false;
+      return ids.has(String(item.id)) || refs.has(String(item.ref).trim());
+    });
   }
 
   /* Merge candidate sources by cart identity. Flags are preserved because
@@ -14766,6 +15093,15 @@
   /* ── modal ── */
   /* Keeps the icon and label as separate elements so they stay aligned. */
   function afaSetBtn(text, busy) {
+    /* v23.9.324: header button never shows Stop
+       (user Dec 26, 2026 1:44pm); Stop lives only
+       in the progress menu footer. v23.9.335
+       (3:00pm correction): while running the
+       header icon is pause || (not play) - label
+       text Run, busy class adds the CSS pause
+       bars before it + amber color + animated
+       dots, same size. Idle keeps play Run. */
+    if (busy) text = 'Run';
     var b = document.getElementById('cbt-afa-btn');
     if (!b) return;
     var label = b.querySelector('.cbt-afa-lbl');
@@ -14781,12 +15117,14 @@
     _afaMissingMenuCheckSeq++;
     if (_afaOverlay && _afaOverlay.parentNode) _afaOverlay.parentNode.removeChild(_afaOverlay);
     _afaOverlay = null;
+    _afaViewTitle = '';
     var runButton = document.getElementById('cbt-afa-btn');
     if (runButton) runButton.setAttribute('aria-expanded','false');
-    if (_afaRunning) afaSetBtn('Running', true);
+    if (_afaRunning) afaSetBtn('▶ Run', true);
     else { _afaRunState=null; afaSetBtn('▶ Run', false); }
   }
   function afaShell(title, bodyHtml, footHtml) {
+    _afaViewTitle = title;
     if (_afaMissingLiveStop) { _afaMissingLiveStop(); _afaMissingLiveStop = null; }
     var runButton = document.getElementById('cbt-afa-btn');
     if (runButton) runButton.setAttribute('aria-expanded','true');
@@ -14798,11 +15136,13 @@
       _afaOverlay.id = 'cbt-afa-overlay';
       document.body.appendChild(_afaOverlay);
       _afaOverlay.addEventListener('mousedown', function(e){ if (e.target === _afaOverlay) afaClose(); });
+    } else if (!_afaOverlay.isConnected && document.body) {
+      document.body.appendChild(_afaOverlay); /* v343 detached overlay heal */
     }
     _afaOverlay.innerHTML =
       '<div id="cbt-afa-card">' +
-        '<div id="cbt-afa-head"><span id="cbt-afa-title">' + title + '</span>' +
-        '<button id="cbt-afa-x" title="Close">\u2715</button></div>' +
+        '<div id="cbt-afa-head"><span id="cbt-afa-title">' + afaEsc(title) + '</span>' +
+        '<button id="cbt-afa-x" title="Close" aria-label="Close"><svg class=\"cbt-afa-navicon\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.6\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M6 6L18 18M18 6L6 18\"/></svg></button></div>' +
         '<div id="cbt-afa-body">' + bodyHtml + '</div>' +
         '<div id="cbt-afa-foot">' + footHtml + '</div>' +
       '</div>';
@@ -14838,7 +15178,9 @@
      (or gives up after a couple of seconds and reports what it has).
      This is what stopped the popup showing a stale 5-of-9. */
   function afaConfirm() {
-    if (_afaRunning) { afaProgressView(_afaRunState && _afaRunState.mode); return; }
+    var allowWhileRunning = typeof _afaMenuWhileRunning !== 'undefined' && _afaMenuWhileRunning;
+    if (typeof _afaMenuWhileRunning !== 'undefined') _afaMenuWhileRunning = false;
+    if (_afaRunning && !allowWhileRunning) { afaProgressView(_afaRunState && _afaRunState.mode); return; }
     var completedSuppress=null;
     if (_afaRunState && _afaRunState.finished) {
       var last=_afaRunState;
@@ -14872,7 +15214,7 @@
     /* Three completely independent actions:
          1) Force Assign         -> UNASSIGNABLE only
          2) Partially Batched    -> Partially Batched only
-         3) Auto Complete        -> all tasks with enabled Complete Task
+         3) Auto Complete        -> Complete Task tasks, never Staged/Partially
        No checkbox can mix one queue into another. */
 
     suppress = suppress || {
@@ -14903,12 +15245,21 @@
     var pbFound = (pbExpected != null) ? Math.max(pbExpected, pbAll.length) : pbAll.length;
     var pbUnresolved = Math.max(0, pbFound - pbReady.length);
 
-    var forceDisabled   = ready.length === 0;
-    var partialDisabled = pbReady.length === 0;
+    /* v23.9.324: the running action's own button stays
+       clickable so Back -> click it reopens the same
+       running progress view, no restart (user Dec 26,
+       2026 1:43pm). Other actions stay disabled. */
+    var runningMode = (_afaRunning && _afaRunState && !_afaRunState.finished)
+      ? _afaRunState.mode : null;
+    var forceDisabled   = runningMode === 'force'
+      ? false : (ready.length === 0 || _afaRunning);
+    var partialDisabled = runningMode === 'partial'
+      ? false : (pbReady.length === 0 || _afaRunning);
 
-    function actionBlock(action, label, count, disabled, copy) {
+    function actionBlock(action, label, count, disabled, copy, running) {
       return '<div class="cbt-afa-action-block' + (disabled ? ' off' : '') + '">' +
-        '<button type="button" class="cbt-afa-act go cbt-afa-action-btn" data-afa="' + action + '"' +
+        '<button type="button" class="cbt-afa-act go cbt-afa-action-btn' +
+          (running ? ' cbt-afa-running-btn' : '') + '" data-afa="' + action + '"' +
           (disabled ? ' disabled' : '') + '>' +
           label + (count != null ? ' (' + count + ')' : '') +
         '</button>' +
@@ -14918,24 +15269,34 @@
 
     var forceBlock = actionBlock(
       'force',
-      '▶ Force Assign',
-      ready.length,
+      runningMode === 'force' ? afaRunningLabel() : '▶ Force Assign',
+      runningMode === 'force' ? null : ready.length,
       forceDisabled,
-      forceDisabled
+      runningMode === 'force'
+        ? 'Click to see progress. It keeps going; clicking does not restart it.'
+        : _afaRunning
+        ? 'Another action is running in the background.'
+        : forceDisabled
         ? 'No UNASSIGNABLE carts are available right now.'
-        : 'Runs only the UNASSIGNABLE carts. Partially Batched is not included.'
+        : 'Runs only the UNASSIGNABLE carts. Partially Batched is not included.',
+      runningMode === 'force'
     );
 
     var partialBlock = actionBlock(
       'partial',
-      '▶ Partially Batched',
-      pbReady.length,
+      runningMode === 'partial' ? afaRunningLabel() : '▶ Partially Batched',
+      runningMode === 'partial' ? null : pbReady.length,
       partialDisabled,
-      partialDisabled
+      runningMode === 'partial'
+        ? 'Click to see progress. It keeps going; clicking does not restart it.'
+        : _afaRunning
+        ? 'Another action is running in the background.'
+        : partialDisabled
         ? (pbFound
             ? 'No Partially Batched cart has a readable task ID yet.'
             : 'No Partially Batched carts are available right now.')
-        : 'Runs only Partially Batched carts. Each one is verified before Force Assign.'
+        : 'Runs only Partially Batched carts. Each one is verified before Force Assign.',
+      runningMode === 'partial'
     );
 
     /* v23.9.257: Auto Complete button restored to the Run menu (removed in
@@ -14944,16 +15305,24 @@
        from fresh backend data when the button is clicked (runFresh). */
     var completeReady = afaScanCompletionCandidates()
       .filter(function(x){ return x.id && !isSuppressed('complete', x); });
-    var completeDisabled = completeReady.length === 0;
+    var completeDisabled = runningMode === 'complete'
+      ? false : (completeReady.length === 0 || _afaRunning);
 
     var completeBlock = actionBlock(
       'complete',
-      '▶ Auto Complete',
-      completeReady.length,
+      runningMode === 'complete' ? afaRunningLabel() : '▶ Auto Complete',
+      runningMode === 'complete' ? null : completeReady.length,
       completeDisabled,
-      completeDisabled
+      runningMode === 'complete'
+        ? 'Click to see progress. It keeps going; clicking does not restart it.'
+        : _afaRunning
+        ? 'Another action is running in the background.'
+        : completeDisabled
         ? 'No tasks with Complete Task available right now.'
-        : 'Runs only tasks with Complete Task enabled by the site. Never falls back to Force Assign.'
+        /* v23.9.337: shorter Auto Complete copy
+           (user Dec 26, 2026 3:13pm, was 4 lines). */
+        : 'Runs only Tasks list carts. Problem Solve, Staged and Partially Batched excluded.',
+      runningMode === 'complete'
     );
 
     /* v23.9.296: Search Package added back to the Run
@@ -14993,15 +15362,10 @@
         '</span>' +
       '</div>';
 
-    var warnings = '';
-    if (noId.length) {
-      warnings += '<div class="cbt-afa-warn">' + noId.length +
-        ' UNASSIGNABLE cart(s) have no readable task ID yet and are not included.</div>';
-    }
-    if (pbUnresolved) {
-      warnings += '<div class="cbt-afa-warn">' + pbUnresolved +
-        ' Partially Batched cart(s) have no readable task ID yet and are not included.</div>';
-    }
+    /* v23.9.319: no warning/result banners on the
+       main menu (user Dec 26, 2026 1:28pm) - buttons
+       and descriptions only; counts/disabled copy
+       already say what is available. */
 
     /* v23.9.274: the "UNASSIGNABLE CARTS" ready-rows list
        was removed from the Run menu at the user's request
@@ -15018,7 +15382,6 @@
       completeBlock +
       searchBlock +
       missingBlock +
-      warnings +
       '<div class="cbt-afa-note">Each action only affects its own cart group. Problem Solve is never touched. Missing Package QR is read-only.</div>',
       '<button class="cbt-afa-act" data-afa="close">Close</button>'
     );
@@ -15201,6 +15564,17 @@
       }
 
       if (action === 'force' || action === 'partial' || action === 'complete') {
+        /* v23.9.324: clicking the running action reopens
+           its live progress view only - same run keeps
+           continuing, no restart, no duplicate. Other
+           actions stay blocked while one runs. */
+        if (_afaRunning) {
+          if (_afaRunState && !_afaRunState.finished &&
+              _afaRunState.mode === action) {
+            afaProgressView(action);
+          }
+          return;
+        }
         runFresh(action, b);
       }
     });
@@ -15214,24 +15588,44 @@
       '<div id="cbt-afa-lead"><span id="cbt-afa-count">Starting\u2026</span></div>' +
       '<div id="cbt-afa-bar"><div id="cbt-afa-fill"></div></div>' +
       '<div id="cbt-afa-live"></div>',
-      '<button class="cbt-afa-act" data-afa="hide">Hide</button>' +
+      '<button class="cbt-afa-act cbt-afa-hide-left" data-afa="hide">Hide</button>' +
+      '<button class="cbt-afa-act" data-afa="back">Back</button>' +
       '<button class="cbt-afa-act stop" data-afa="stop">⏹ Stop</button>');
     var card = _afaOverlay.querySelector('#cbt-afa-card');
     card.addEventListener('click', function(e){
       var b = e.target.closest('[data-afa]');
       if (b && b.getAttribute('data-afa') === 'hide') {afaClose();return;}
+      /* v23.9.318: Back to Cart Actions; _afaRunning and
+         _afaStop untouched, action keeps running in the
+         background (user Dec 26, 2026 1:14pm). */
+      if (b && b.getAttribute('data-afa') === 'back') {_afaMenuWhileRunning=true;afaConfirm();return;}
       if (b && b.getAttribute('data-afa') === 'stop') {
         _afaStop = true;
         b.textContent = '⏹ Stopping\u2026';
         b.disabled = true;
       }
     });
-    afaSetBtn('⏹ Stop',true);
+    afaSetBtn('▶ Run',true);
     if (_afaRunState) afaProgress(_afaRunState.done,_afaRunState.total,_afaRunState.ref,_afaRunState.results);
+  }
+  /* v23.9.331: || Running... done/total label
+     (pause icon + dots are CSS; count live). */
+  function afaRunningLabel() {
+    var st = _afaRunState || {};
+    return 'Running<span class="cbt-run-dots" aria-hidden="true"></span> ' +
+      (st.done || 0) + '/' + (st.total || 0);
   }
   function afaProgress(done, total, ref, results) {
     if (_afaRunState && !_afaRunState.finished) {
       _afaRunState.done=done;_afaRunState.total=total;_afaRunState.ref=ref;_afaRunState.results=results;
+    }
+    /* v23.9.331: live count on the running
+       button while Cart Actions is open. */
+    if (_afaOverlay && (_afaViewTitle || '') === 'Cart Actions') {
+      try {
+        var rb = _afaOverlay.querySelector('.cbt-afa-running-btn');
+        if (rb) rb.innerHTML = afaRunningLabel();
+      } catch (eRB) {}
     }
     if (document.hidden || !_afaOverlay) return;
     var c = document.getElementById('cbt-afa-count');
@@ -15239,12 +15633,55 @@
     var f = document.getElementById('cbt-afa-fill');
     if (f) f.style.width = Math.round((done / Math.max(1, total)) * 100) + '%';
     var live = document.getElementById('cbt-afa-live');
-    if (live && results.length) live.innerHTML = afaRowsHtml(results.slice(-6));
+    /* v23.9.320: rows fill the whole box (user Dec 26,
+       2026 1:32pm). Was slice(-6): 6 rows then blank
+       inside the filled box at 36 processed. Render
+       last 200 rows - fills the box many times over,
+       scrolls inside, auto-scroll to latest. Shared
+       afaProgress: Auto Complete, Force Assign and
+       Partially Batched all fill the same way. */
+    if (live && results.length) {
+      /* v343: append only new rows (was full 200-row
+         innerHTML rebuild per cart, O(n2)). */
+      var list0 = live.querySelector('.cbt-afa-list');
+      var rendered = live._cbtRenderedRows || 0;
+      if (!list0 || rendered > results.length || live._cbtResultsRef !== results) {
+        live.innerHTML = afaRowsHtml(results.slice(-200));
+        live._cbtRenderedRows = results.length;
+        live._cbtResultsRef = results;
+      } else if (rendered < results.length) {
+        list0.insertAdjacentHTML('beforeend', afaRowsHtml(results.slice(rendered)).replace(/^<div class="cbt-afa-list">/, '').replace(/<\/div>$/, ''));
+        live._cbtRenderedRows = results.length;
+        while (list0.children.length > 200) list0.removeChild(list0.firstChild);
+      }
+      var list = live.querySelector('.cbt-afa-list');
+      if (list) list.scrollTop = list.scrollHeight;
+    }
   }
 
   function afaSummary(results, stopped, retryable, mode) {
     _afaRunState={finished:true,results:results,stopped:stopped,retryable:retryable,mode:mode};
     if (document.hidden || !_afaOverlay) return;
+    /* v23.9.319: result notification never shows on
+       the main Cart Actions menu (user Dec 26, 2026
+       1:28pm). Background finish while main menu (or
+       Missing QR) is open stores the result only;
+       summary renders only over its own running/
+       finished view. Back/Done main menu stays clean
+       buttons/descriptions only. */
+    if ((_afaViewTitle || '') === 'Cart Actions') {
+      /* v23.9.330: finished while he stayed on the
+         main menu (user Dec 26, 2026 2:29pm) -
+         re-render Cart Actions live so the Running
+         button returns to normal label/color/count
+         and other buttons re-enable, without
+         leaving/reopening. afaConfirm consumes the
+         finished state for suppression; the result
+         notification itself never shows here. */
+      afaConfirm();
+      return;
+    }
+    if (!/\u2014 (running|finished)$/.test(_afaViewTitle || '')) return;
     var isComplete = mode === 'complete';
     var isPartial = mode === 'partial';
     var title = isComplete ? 'Auto Complete' : (isPartial ? 'Partially Batched' : 'Force Assign');
@@ -15259,7 +15696,7 @@
       (isPartial && retryable
         ? '<div class="cbt-afa-warn">' + retryable + ' cart(s) are still listed under Partially Batched. Press the Partially Batched button again to retry them.</div>'
         : '') +
-      (results.length ? afaRowsHtml(results) : '<div style="color:var(--cb-text2)">Nothing was processed.</div>'),
+      (results.length ? afaRowsHtml(results.slice(-200)) : '<div style="color:var(--cb-text2)">Nothing was processed.</div>'),
       '<button class="cbt-afa-act" data-afa="back">Back</button>' +
       '<button class="cbt-afa-act go" data-afa="close">Done</button>');
     var card = _afaOverlay.querySelector('#cbt-afa-card');
@@ -15320,9 +15757,10 @@
     _afaDone = Object.create(null);        /* fresh claim map for this run only */
     var partialRefs = Object.create(null);
     list.forEach(function(it){ if (it.partial) partialRefs[it.ref] = true; });
-    /* The dashboard header behaves like a coding playground:
-       ▶ Run while idle, ⏹ Stop while an action is executing. */
-    afaSetBtn('⏹ Stop', true);
+    /* Header: play Run idle, pause || Run while
+       executing (v23.9.335 amber + dots), never
+       Stop (v23.9.324, user Dec 26 1:44pm). */
+    afaSetBtn('▶ Run', true);
     var showProgress=!!_afaOverlay || !_afaRunState;
     /* v23.9.247: a run starting must never expand the panel — snapshot
        the collapsed state now and re-assert it when the run opens its
@@ -15332,7 +15770,7 @@
     var results = [], i = 0, finished = false;
     _afaRunState={mode:runMode,done:0,total:list.length,ref:'',results:results,finished:false};
     if(showProgress){afaProgressView(runMode);cbtReassertCollapsedIfWas(_runStartWasCollapsed);}
-    else afaSetBtn('Running',true);
+    else afaSetBtn('▶ Run',true);
 
     function finish() {
       if (finished) return;
@@ -15371,6 +15809,7 @@
 
       if (!item.id) { results.push({ ref: item.ref, ok: false, msg: 'task ID not found' }); return next(60); }
       if (_afaDone[item.id]) { results.push({ ref: item.ref, skip: true, ok: false, msg: 'already handled in this run' }); return next(60); }
+      if (typeof _afaClaimedIds!=='undefined' && _afaClaimedIds.has(item.id)) { results.push({ ref: item.ref, skip: true, ok: false, msg: 'already in progress \u2014 skipped' }); return next(60); }
 
       function doneResult(row, delay) {
         results.push(row);
@@ -15448,6 +15887,15 @@
          Partial carts have their own button and their own run. */
       if (runMode === 'force' && item.partial) {
         doneResult({ ref: item.ref, skip: true, ok: false, msg: 'Skipped \u2014 use Partially Batched button' }, 60);
+        return;
+      }
+
+      /* v23.9.333/334: Auto Complete never processes
+         a Partially Batched / Staged / Problem Solve
+         cart, even if one somehow reaches the queue;
+         only Tasks section carts belong here. */
+      if (runMode === 'complete' && (item.partial || item.staged || item.problemSolve)) {
+        doneResult({ ref: item.ref, skip: true, ok: false, msg: 'Skipped \u2014 only Tasks section carts in Auto Complete' }, 60);
         return;
       }
 
@@ -15769,8 +16217,7 @@
     for (var k in all) {
       var idx = k.indexOf(term);
       if (idx === 0) pre.push(all[k]);
-      else if (idx > 0) mid.push(all[k]);
-      if (pre.length + mid.length > 400) break;
+      else if (idx > 0) mid.push(all[k]); /* v343 true total/top rows */
     }
     /* v23.9.256 (L10): sort only as many rows as can be shown. Prefix
        matches come first, so when they already fill AC_MAX_ROWS the
@@ -15797,6 +16244,8 @@
   }
 
   function acClose() {
+    /* v343: pending render must not reopen after close. */
+    try { if (_acRenderTimer) { clearTimeout(_acRenderTimer); _acRenderTimer = null; } } catch(eAcTimer) {}
     try { cbtStopBrandAcObserver(); } catch(eAcObs) {}
     if (_acDrop && _acDrop.parentNode) _acDrop.parentNode.removeChild(_acDrop);
     _acDrop = null; _acItems = []; _acIdx = -1;
@@ -16251,10 +16700,19 @@
         if (document.hidden) return;
         for (var i = 0; i < mutations.length; i++) {
           if (mutations[i].type==='attributes' && !_acDrop) continue;
-          if (!cbtMutationIsOnlyOwnUi(mutations[i])) {
-            acMutationRun();
-            return;
+          if (cbtMutationIsOnlyOwnUi(mutations[i])) continue;
+          /* v343: only modal-ish additions wake scan;
+             1s watch remains safety net. */
+          var _rel = _acDrop || isOutboundSite() || isTaskDetailPage();
+          if (!_rel) {
+            var _adds = mutations[i].addedNodes || [];
+            for (var _ai = 0; _ai < _adds.length; _ai++) {
+              var _an = _adds[_ai];
+              if (_an && _an.nodeType === 1 && _an.matches && (_an.matches('kat-modal,[role=dialog],[role=alertdialog],dialog,.modal,input') || (_an.querySelector && _an.querySelector('kat-modal,[role=dialog],dialog,.modal')))) { _rel = true; break; }
+            }
+            if (mutations[i].type === 'attributes') _rel = true;
           }
+          if (_rel) { acMutationRun(); return; }
         }
       });
       _acObserver.observe(document.documentElement, {
@@ -17038,7 +17496,7 @@
      button at the user's request (Dec 24, 2026). The
      link sits directly under Find in a column of
      exactly the button's width (shared
-     --cbt-trk-find-w), centered, same right edge;
+     the Find width), centered, same right edge;
      the packages-loaded status stays on the left.
      Empty search box shows nothing: clearing the
      input (or opening empty / under 3 chars) empties
@@ -17252,6 +17710,70 @@
      detail keeps its 296px cap and expandable
      rest list. Card popup and Back flows
      unchanged. Everything else unchanged. */
+  /* v23.9.307: Find button removed and both
+     search bars the same length, at the user's
+     request (Dec 26, 2026, v306 screenshot):
+     "make sure both search bar have the same
+     lenght and also remove the find button".
+     Package search auto-searches as he types
+     (250ms) and Enter still searches at once,
+     so no button is needed. The package bar
+     expands the full row width like the
+     associate bar; both inputs share the
+     input.cbt-trk-q rule with box-sizing:
+     border-box, width:100% and fixed 54px
+     height, so the two bars match in length
+     and height. "Refresh data" sits as a pill
+     inside the right edge corner of the package
+     bar (padding-right keeps typed text clear),
+     and the packages-loaded count + time line
+     stays under the bar. Organized, even
+     spacing, nothing overlapping. Everything
+     else unchanged. */
+  /* v23.9.306: associate search shows ONLY
+     batching associates whose cart has P-1-H
+     items, at the user's request (Dec 26, 2026,
+     with his P-1-H Scannable ID QR Codes script
+     pasted): highlighted cart = cart has P-1-H
+     items; if not, the associate does not show
+     in the search bar at all. Proof comes from
+     the dashboard's existing read-only job-
+     details fetch (afaFetchJobInfo, the P-1-H
+     highlight path): package objects whose
+     lastKnownLocation starts with P-1-H, QR
+     value = their Scannable ID. Checks paced
+     max 2 at a time, cached per job 30s;
+     unconfirmed (checking / could not check /
+     no job id) associates are never rows.
+     Rows show the P-1-H count; clicking a row
+     opens the P-1-H scan view like his script:
+     one big QR, "P-1-H QR n OF total", prev/
+     next arrows disabled at the ends (no wrap),
+     keyboard arrows/Home/End/Esc, location +
+     Scannable ID, Copy Scannable ID, X/outside
+     click back to the search. No new polling
+     interval. Everything else unchanged. */
+  /* v23.9.305: associate search bar at the user's
+     request (Dec 26, 2026): a SECOND search bar
+     below the LAST 4 package bar, placeholder
+     ASSOCIATE NAME, same style/size, auto-search
+     as he types (250ms debounce, no Find button).
+     It searches ONLY associates currently batching
+     on the dashboard right now - taskCache entries
+     passing cbtIsLiveBatch, the exact Live tab
+     source, recomputed on every render - so a
+     name that is not batching never shows, even
+     if it is in history/archive/autocomplete.
+     Rows: highlighted name, cart ref, elapsed,
+     packages batched, bags/min. Empty box shows
+     only the batching-now count. Associate
+     results scroll in their own capped area; the
+     two searches are independent. Bar + results
+     show only in the list/search view (hidden in
+     detail; the wide Show item menu already hides
+     the whole search area). Reopen clears both
+     bars. No new polling interval. Everything
+     else unchanged. */
   /* v23.9.304: Show item items menu positioned
      in the MIDDLE of the screen at the user's
      request (Dec 24, 2026). The wide items view
@@ -17261,6 +17783,26 @@
      max-height:94vh, even grid, never scrolls,
      no search bar. List/detail keep the v303
      Run-menu top anchor and short 62vh cap.
+     Everything else unchanged. */
+  /* v23.9.308: Search Package position = action
+     menu position ALWAYS, at the user's request
+     (Dec 26, 2026): "ensure that the search bar is
+     in the same position as the the action menu
+     always alwasy". v303 remembered the Cart
+     Actions top (--cbt-run-top) with a 12vh
+     fallback before Run ever opened; that went
+     stale on resize/scale and was wrong header-
+     first. Now the top is computed fresh on every
+     open from the action menu's own geometry
+     (viewport-centered overlay, 560px logical
+     card, applyUiScale zoom with viewport-fit
+     caps; real card rect when present; measured
+     logical height after the first Cart Actions
+     render, 650px CSS estimate before that), and
+     refreshed on resize and on return from the
+     wide items view. Horizontal center was
+     already shared (both justify-content:center).
+     Wide Show item menu stays middle (v304).
      Everything else unchanged. */
   /* v23.9.303: Search Package in the same
      position as the Run action menu at the
@@ -17455,9 +17997,78 @@
      and wide chrome padding trimmed to pay for
      the bigger heading. No-scroll even fit,
      tier columns and everything else unchanged. */
+  /* v23.9.330: opening Search shows package
+     suggestions immediately (Dec 26, 2026
+     2:27pm screenshot: open auto-focuses the
+     LAST 4 bar but v329 suppressed that focus,
+     so no suggestions until he switched bars
+     and back). Suppression removed; open shows
+     suggestions with the clear bars. Back to
+     list with no results/empty bar/no associate
+     search shows them too; Back from associate
+     items keeps associate rows. Also (2:29pm
+     screenshot): running action button text is
+     just "Running" in the header Running amber
+     color, and finishing while staying on Cart
+     Actions returns it to normal live, no
+     leave/reopen needed, result still never on
+     main menu. Everything else unchanged. */
+  /* v23.9.329: click LAST 4 bar shows package
+     suggestions (Dec 26, 2026 2:23pm, same as
+     associate show-all). Empty bar clicked/
+     focused = most recently updated packages
+     first (cap 25 rendered, scroll inside, same
+     boxes/position/blank spacer, no heading,
+     click opens detail, HWMS preload). Typing
+     searches as before; clearing to empty while
+     focused shows suggestions again. (v330:
+     reopen shows them immediately.) One
+     search at a time both
+     ways. Read-only GET only, no new polling. */
+  /* v23.9.328: associate P-1-H items load fast
+     (Dec 26, 2026 1:59pm, HWMS wait too long) +
+     click associate bar shows all P-1-H names
+     (2:00pm). Shown associates' items preload in
+     background on render/auto-refresh (first 8,
+     max 4 parallel bag lookups, deduped, bag
+     cache/photo warm reused); click paints
+     instantly from collected cache (90s, keyed
+     by P-1-H entries) or progressively as bags
+     land. Empty associate bar focused/clicked =
+     all P-1-H batching rows; typing filters.
+     Read-only GET only, no new polling. */
+  /* v23.9.327: click associate name -> all his
+     P-1-H items in the Show item grid, at the
+     user's request (Dec 26, 2026, Items grid
+     screenshot). Wide centered even boxes (QR /
+     photo / name / ASIN / Bin pinned / qty,
+     tiers by count, never scroll), heading
+     associate name + N P-1-H items, Back to the
+     search list. Click a box = big centered scan
+     popup, left/right arrows no wrap, n/total,
+     X/outside/Esc closes popup only. Replaces
+     the v306 P-1-H QR scan list. Items: job
+     payload P-1-H entries -> HWMS bag lookup per
+     entry (cache/preload reused); every item in
+     those bags shows, Bin = item bins or the bag
+     P-1-H location if HWMS bin missing; dedupe
+     ASIN+Bin with qty summed; HWMS failure for
+     an entry falls back to a scannableId QR box
+     so scanning still works. Read-only GET only.
+     Everything else unchanged. */
   var cbtTrk = (function () {
     var CACHE_MS = 60 * 1000;   /* re-use the package list for 60s between lookups */
     var MAX_SHOW = 25;          /* safety cap on cards rendered */
+    /* v23.9.311: Show item as fast as possible -
+       HWMS bags preload in the background as soon
+       as search results render, so detail -> Show
+       item paints from cache instantly. First 8
+       matches (exact-ending first), max 3 lookups
+       at a time, bag cache reused for 5 minutes
+       across detail/items/back/reopen. */
+    var BAG_CACHE_MS = 5 * 60 * 1000;
+    var PRELOAD_MAX = 8;
+    var PRELOAD_CONCURRENCY = 3;
     var PANEL_ID = 'cbt-trk-panel';
     var HWMS = 'https://na.store-management.f3.amazon.dev';
 
@@ -17476,21 +18087,28 @@
     var API = '/api/store/' + storeId + '/packages';
 
     /* ---------------- data ---------------- */
-    var cache = { at: 0, list: [], loading: null };
+    var cache = { at: 0, list: [], loading: null, hasLoaded: false, upper: [] };
     function cbtTrkGetPackages(force) {
-      if (!force && cache.list.length && Date.now() - cache.at < CACHE_MS) {
+      if (!force && cache.hasLoaded && Date.now() - cache.at < CACHE_MS) {
         return Promise.resolve(cache.list);
       }
       if (cache.loading) return cache.loading;
-      cache.loading = fetch(API, { credentials: 'include' })
+      var _ctrl = (typeof AbortController === 'function') ? new AbortController() : null;
+      var _to = _ctrl ? setTimeout(function(){ try{_ctrl.abort();}catch(eA){} }, 15000) : null;
+      cache.loading = fetch(API, { credentials: 'include', signal: _ctrl ? _ctrl.signal : undefined })
         .then(function (r) {
-          if (!r.ok) throw new Error('COMO API ' + r.status +
-            (r.status === 401 || r.status === 403 ? ' — sign in again (Midway)' : ''));
+          if (_to) clearTimeout(_to);
+          if (!r.ok || r.redirected || !/json/i.test((r.headers && r.headers.get && r.headers.get('content-type')) || 'application/json')) throw new Error('COMO API ' + r.status +
+            ((r.status === 401 || r.status === 403 || r.redirected) ? ' — sign in again (Midway)' : ''));
           return r.json();
         })
         .then(function (d) {
           var arr = Array.isArray(d) ? d : (d.packages || d.items || d.data || []);
-          cache = { at: Date.now(), list: arr, loading: null };
+          /* v343: sort once + uppercase ids once;
+             search/suggestions reuse order. */
+          arr = arr.slice().sort(function(a,b){ return ((b&&b.lastModified)||0)-((a&&a.lastModified)||0); });
+          cache = { at: Date.now(), list: arr, loading: null, hasLoaded: true,
+            upper: arr.map(function(p){ return String((p&&p.scannableId)||'').toUpperCase(); }) };
           return arr;
         })
         .catch(function (e) { cache.loading = null; throw e; });
@@ -17501,15 +18119,61 @@
       var q = String(raw || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
       if (!q) return { q: q, exact: [], partial: [] };
       var exact = [], partial = [];
-      (list || []).forEach(function (p) {
-        var id = String((p && p.scannableId) || '').toUpperCase();
-        if (!id) return;
-        if (id === q || id.slice(-q.length) === q) exact.push(p);
-        else if (id.indexOf(q) !== -1) partial.push(p);
-      });
-      var byRecent = function (a, b) { return (b.lastModified || 0) - (a.lastModified || 0); };
-      exact.sort(byRecent); partial.sort(byRecent);
+      /* v343: list presorted recent-first at fetch;
+         stop after MAX_SHOW each (only 25 render). */
+      var _list = list || [];
+      for (var _i = 0; _i < _list.length; _i++) {
+        if (exact.length >= MAX_SHOW && partial.length >= MAX_SHOW) break;
+        var p = _list[_i];
+        var id = (cache.list === _list && cache.upper[_i] != null) ? cache.upper[_i] : String((p && p.scannableId) || '').toUpperCase();
+        if (!id) continue;
+        if (id === q || id.slice(-q.length) === q) { if (exact.length < MAX_SHOW) exact.push(p); }
+        else if (id.indexOf(q) !== -1) { if (partial.length < MAX_SHOW) partial.push(p); }
+      }
       return { q: q, exact: exact, partial: partial };
+    }
+
+    /* v23.9.329: package suggestions for the
+       empty LAST 4 bar - most recently updated
+       first from the loaded list (same recency
+       order as search), capped at MAX_SHOW
+       rendered rows, scroll inside. */
+    function cbtTrkSuggestions(list) {
+      var out = [], _l = list || [];
+      for (var i = 0; i < _l.length && out.length < MAX_SHOW; i++) {
+        if (_l[i] && _l[i].scannableId) out.push(_l[i]);
+      }
+      return out;
+    }
+    function cbtTrkShowPkgSuggestions() {
+      if (!panel || !body || !input) return;
+      if (cbtTrkView !== 'list' || input.value) return;
+      cbtTrkPkgSuggest = true;
+      /* One search at a time: suggestions are a
+         result, so associate text/rows clear. */
+      cbtTrkClearAssocSearch();
+      var seq = ++runSeq;
+      cbtTrkGetPackages(false).then(function (list) {
+        if (seq !== runSeq || !cbtTrkPkgSuggest ||
+            input.value || cbtTrkView !== 'list' ||
+            !cbtTrkIsOpen()) return;
+        cbtTrkSetMeta(list.length.toLocaleString() +
+          ' packages loaded \u00b7 ' +
+          new Date(cache.at).toLocaleTimeString());
+        cbtTrkResults = { q: '',
+          exact: cbtTrkSuggestions(list), partial: [],
+          listLength: list.length, suggest: true };
+        body.innerHTML = cbtTrkListHtml(cbtTrkResults);
+        cbtTrkPreloadResults(cbtTrkResults);
+      }).catch(function (e) {
+        if (seq === runSeq && cbtTrkPkgSuggest) {
+          cbtTrkResults = null;
+          body.innerHTML =
+            '<div class="cbt-trk-msg err">Could not ' +
+            'load packages: ' + cbtTrkEsc(e.message) +
+            '</div>';
+        }
+      });
     }
 
     /* ---------------- HWMS: tracking code -> procurement list -> items ---------------- */
@@ -17549,9 +18213,93 @@
     }
 
     var bagCache = {};
+    var bagCacheAt = {};
     var bagLoading = {};
+    function cbtTrkCachedBag(trackingId) {
+      if (!bagCache[trackingId]) return null;
+      if (Date.now() - (bagCacheAt[trackingId] || 0) >=
+          BAG_CACHE_MS) {
+        delete bagCache[trackingId];
+        delete bagCacheAt[trackingId];
+        return null;
+      }
+      return bagCache[trackingId];
+    }
+    /* v23.9.311: warm the browser image cache for
+       every bag item photo (grid SX160 + popup
+       SX320) as soon as the bag lands, so the
+       items grid paints with photos already there.
+       Deduped per ASIN+size for the session. */
+    var cbtTrkPhotoWarm = {};
+    var cbtTrkPhotoRefs = [];
+    function cbtTrkPreloadPhotos(res) {
+      if (typeof Image !== 'function' || !res) return;
+      (res.lists || []).forEach(function (l) {
+        (l.items || []).forEach(function (i) {
+          if (!i.asin) return;
+          ['_SX160_', '_SX320_'].forEach(function (sz) {
+            var url = 'https://m.media-amazon.com/images/P/' +
+              i.asin + '.01._SCLZZZZZZZ' + sz + '.jpg';
+            if (cbtTrkPhotoWarm[url]) return;
+            cbtTrkPhotoWarm[url] = true;
+            try {
+              var img = new Image();
+              /* v343: release ref on load/error, cap warm set. */
+              img.onload = img.onerror = function(){ var ix = cbtTrkPhotoRefs.indexOf(img); if (ix >= 0) cbtTrkPhotoRefs.splice(ix, 1); };
+              img.src = url;
+              cbtTrkPhotoRefs.push(img);
+              if (Object.keys(cbtTrkPhotoWarm).length > 512) cbtTrkPhotoWarm = {};
+            } catch (ePhoto) {}
+          });
+        });
+      });
+    }
+    /* v23.9.311: background preload queue. Queued
+       entries carry the results generation; typing
+       a new query bumps it, so queued stale IDs are
+       skipped instead of fetched (in-flight ones
+       just land in cache, never paint). */
+    var cbtTrkPreloadQueue = [];
+    var cbtTrkPreloadQueued = {};
+    var cbtTrkPreloadActive = 0;
+    var cbtTrkPreloadGen = 0;
+    function cbtTrkPreloadPump() {
+      while (cbtTrkPreloadActive < PRELOAD_CONCURRENCY &&
+             cbtTrkPreloadQueue.length) {
+        var item = cbtTrkPreloadQueue.shift();
+        delete cbtTrkPreloadQueued[item.id];
+        if (item.gen !== cbtTrkPreloadGen) continue;
+        if (cbtTrkCachedBag(item.id) ||
+            bagLoading[item.id]) continue;
+        cbtTrkPreloadActive++;
+        cbtTrkGetBag(item.id).catch(function () {})
+          .then(function () {
+            cbtTrkPreloadActive--;
+            cbtTrkPreloadPump();
+          });
+      }
+    }
+    function cbtTrkPreloadResults(res) {
+      cbtTrkPreloadGen++;
+      cbtTrkPreloadQueue = [];
+      cbtTrkPreloadQueued = {};
+      if (!res) return;
+      var seen = {};
+      (res.exact || []).concat(res.partial || [])
+        .slice(0, PRELOAD_MAX).forEach(function (p) {
+          var id = p && p.scannableId;
+          if (!id || seen[id]) return;
+          seen[id] = true;
+          if (cbtTrkCachedBag(id) || bagLoading[id]) return;
+          cbtTrkPreloadQueued[id] = true;
+          cbtTrkPreloadQueue.push(
+            { id: id, gen: cbtTrkPreloadGen });
+        });
+      cbtTrkPreloadPump();
+    }
     function cbtTrkGetBag(trackingId) {
-      if (bagCache[trackingId]) return Promise.resolve(bagCache[trackingId]);
+      var hit = cbtTrkCachedBag(trackingId);
+      if (hit) return Promise.resolve(hit);
       if (bagLoading[trackingId]) return bagLoading[trackingId];
       var f = encodeURIComponent('trackingId:' + trackingId);
       var src = 'active';
@@ -17566,10 +18314,9 @@
             .then(function (hist) { return hist.historicalProcurementListSummaries || []; });
         })
         .then(function (sums) {
-          var lists = [];
-          var chain = Promise.resolve();
-          sums.slice(0, 5).forEach(function (s) {
-            chain = chain.then(function () {
+          /* v23.9.311: details for up to 5 lists in
+             parallel (was sequential), order kept. */
+          return Promise.all(sums.slice(0, 5).map(function (s) {
               var plId = s.procurementListId;
               return cbtTrkHwmsGet('/api/v1/searchprocurementlistdetails/' + storeId +
                   '/search?procurementListId=' + encodeURIComponent(plId))
@@ -17616,7 +18363,7 @@
                       }
                     });
                   });
-                  lists.push({
+                  return {
                     plId: plId, src: src, bag: bag,
                     status: meta.status || s.status,
                     zone: String(meta.pickZone || s.pickZone || '').toUpperCase(),
@@ -17628,13 +18375,13 @@
                     items: all.filter(function (i) { return i.inBag; }),
                     otherItems: all.filter(function (i) { return !i.inBag; }),
                     otherBags: otherBags
-                  });
+                  };
                 });
-            });
-          });
-          return chain.then(function () {
+          })).then(function (lists) {
             var res = { trackingId: trackingId, lists: lists };
-            bagCache[trackingId] = res;
+            bagCache[trackingId] = res; var _bk = Object.keys(bagCache); if (_bk.length > 64) { _bk.sort(function(a,b){return (bagCacheAt[a]||0)-(bagCacheAt[b]||0);}); for (var _bi=0;_bi<_bk.length-64;_bi++){ delete bagCache[_bk[_bi]]; delete bagCacheAt[_bk[_bi]]; } }
+            bagCacheAt[trackingId] = Date.now();
+            cbtTrkPreloadPhotos(res);
             return res;
           });
         });
@@ -17664,6 +18411,43 @@
        scrolls instead of shrinking (see the
        .cbt-trk-listwrap CSS). Show item still
        never scrolls. */
+    /* v23.9.339: bag scannable ID is clickable
+       with a QR icon right next to it (user
+       Dec 26, 2026 3:17pm, Scannable ID + icon
+       + big QR image). Click either -> QR popup
+       centered in the middle of the menu.
+       v23.9.340 (3:23pm correction): the icon
+       also sits next to the TOP heading ID
+       ("Items - 1 item NX6XBP5RL897PRMTNHD9")
+       and every other scannable ID shown in
+       the Search menus - detail heading,
+       associate grid heading + bag entries,
+       item-popup bag line - clearly visible,
+       same popup with that ID as QR value.
+       v23.9.341 (3:30pm): REMOVE THE ICON FROM
+       THOSE SPOTS - detail heading ID and bag
+       scannable lines (items bag line, associate
+       bag entries, item-popup bag line) are plain
+       text again, no icon, not clickable. Icon +
+       click stay only on heading top IDs: items
+       heading and associate grid heading. */
+    function cbtTrkBagIdHtml(id) {
+      if (!id) return '—';
+      var e = cbtTrkEsc(id);
+      return '<span class="cbt-trk-bagid" role="button"' +
+        ' tabindex="0" data-a="bagqr" data-id="' + e +
+        '" title="Show QR code">' + e + '</span>' +
+        '<button type="button" class="cbt-trk-bagqricon"' +
+        ' data-a="bagqr" data-id="' + e +
+        '" title="Show QR code"' +
+        ' aria-label="Show QR code">' +
+        '<svg class="cbt-trk-popicon" viewBox="0 0 24 24"' +
+        ' fill="currentColor" aria-hidden="true">' +
+        '<path d="M3 3h8v8H3zM5 5v4h4V5zM13 3h8v8h-8z' +
+        'M15 5v4h4V5zM3 13h8v8H3zM5 15v4h4v-4z' +
+        'M13 13h3v3h-3zM18 13h3v3h-3zM13 18h3v3h-3z' +
+        'M18 18h3v3h-3z"/></svg></button>';
+    }
     /* v23.9.291: the even, no-scroll item grid is
        the Show item items menu only (detail renders
        no items), sized by cbtTrkItemTier. */
@@ -17697,7 +18481,7 @@
             'title="Click to see this item big">' +
             '<div class="cbt-trk-item-top">' +
             '<div class="cbt-trk-aqr">' + cbtTrkQrSvg(i.asin) + '</div>' +
-            '<img src="https://m.media-amazon.com/images/P/' + cbtTrkEsc(i.asin) +
+            '<img decoding="async" src="https://m.media-amazon.com/images/P/' + cbtTrkEsc(i.asin) +
               '.01._SCLZZZZZZZ_SX160_.jpg" onerror="this.style.visibility=\'hidden\'">' +
             '</div>' +
             '<div class="cbt-trk-item-t"><div class="nm">' + cbtTrkEsc(i.title) + '</div>' +
@@ -17716,22 +18500,41 @@
                 (i.total != null ? i.total : '—')) + '</small></div>' +
             '</div></div></div>';
         };
+        /* v23.9.327: assoc layout = same bag box +
+           item grid, associate heading instead of
+           procurement-list meta. */
+        var assocHd = layout === 'assoc';
         return '<div class="cbt-trk-bag">' +
-          '<div class="cbt-trk-bag-hd"><b>' + l.items.length + ' item' +
+          '<div class="cbt-trk-bag-hd"><b>' + l.items.length +
+            (assocHd ? ' P-1-H item' : ' item') +
             (l.items.length === 1 ? '' : 's') + ' · ' + units + ' unit' +
-            (units === 1 ? '' : 's') + '</b> in this bag ' +
+            (units === 1 ? '' : 's') + '</b>' +
+            (assocHd ? ' ' : ' in this bag ') +
             '<span class="cbt-trk-badge b-st">' + cbtTrkEsc(l.status || '—') + '</span>' +
             (l.zone ? '<span class="cbt-trk-badge b-ok">' + cbtTrkEsc(l.zone) + '</span>' : '') +
           '</div>' +
           '<div class="cbt-trk-kv">' +
-            '<span>Procurement list:</span> <a href="' + HWMS +
+          (assocHd
+            ? '<span>Associate:</span> ' + cbtTrkEsc(l.assocName || '—') +
+              (l.assocRef ? ' &nbsp; <span>Cart:</span> ' +
+                cbtTrkEsc(l.assocRef) : '') + '<br>' +
+              '<span>P-1-H bags:</span> ' +
+              ((l.assocEntries || []).map(function (en) {
+                return cbtTrkEsc(en.location) + ' · ' +
+                  (en.scannableId
+                    ? cbtTrkEsc(en.scannableId) : '—');
+              }).join('  |  ') || '—') +
+              (l.note ? '<br><span>' + cbtTrkEsc(l.note) + '</span>' : '')
+            : '<span>Procurement list:</span> <a href="' + HWMS +
               '/search?PROCUREMENT_LIST_ID=' + encodeURIComponent(l.plId) +
               '" target="_blank">' + cbtTrkEsc(l.plId) + '</a><br>' +
-            '<span>Bag (scannable):</span> ' + cbtTrkEsc(l.bag.scannableId || '—') +
-              ' &nbsp; <span>Slammed by:</span> ' +
-              cbtTrkEsc(l.bag.slamAssociateId || l.picker || '—') + '<br>' +
-            '<span>Last bag location:</span> ' + cbtTrkEsc(l.bag.location || '—') +
-              ' &nbsp; <span>' + cbtTrkEsc(l.deliveryType || '') + '</span> ' + win +
+              '<span>Bag (scannable):</span> ' +
+                (l.bag.scannableId
+                  ? cbtTrkEsc(l.bag.scannableId) : '—') +
+                ' &nbsp; <span>Slammed by:</span> ' +
+                cbtTrkEsc(l.bag.slamAssociateId || l.picker || '—') + '<br>' +
+              '<span>Last bag location:</span> ' + cbtTrkEsc(l.bag.location || '—') +
+                ' &nbsp; <span>' + cbtTrkEsc(l.deliveryType || '') + '</span> ' + win) +
           '</div>' +
           (l.items.length
             ? '<div class="' + itemsCls + '"' + gridStyle + '>' +
@@ -17796,13 +18599,23 @@
       }
       return out + cbtTrkEsc(s.slice(pos));
     }
+    var cbtTrkQrCache = new Map();
     function cbtTrkQrSvg(text) {
+      text = String(text == null ? '' : text);
+      if (!text || text.length > 2331) return '<div class="cbt-trk-noqr">QR unavailable</div>';
+      var hit = cbtTrkQrCache.get(text);
+      if (hit) return hit;
       try {
         if (typeof qrcode !== 'function') {
           return '<div class="cbt-trk-noqr">QR unavailable</div>';
         }
-        var qr = qrcode(0, 'M'); qr.addData(String(text)); qr.make();
-        return qr.createSvgTag({ cellSize: 5, margin: 2, scalable: true });
+        var qr = qrcode(0, 'M'); qr.addData(text); qr.make();
+        var svg = qr.createSvgTag({ cellSize: 5, margin: 2, scalable: true });
+        /* v343: bounded QR cache (progressive grid
+           regenerated every QR per bag). */
+        if (cbtTrkQrCache.size >= 256) cbtTrkQrCache.delete(cbtTrkQrCache.keys().next().value);
+        cbtTrkQrCache.set(text, svg);
+        return svg;
       } catch (e) { return '<div class="cbt-trk-noqr">QR error</div>'; }
     }
     function cbtTrkCopy(text, btn) {
@@ -17833,32 +18646,34 @@
     var CBT_TRK_CSS =
     /* Modal (v23.9.267, anchored v23.9.300,
        short capped v23.9.302, Run position
-       v23.9.303): backdrop overlay covering the
-       viewport, card centered horizontally
-       (justify-content:center, same as the Run
-       action menu) and top anchored at the
-       actual Cart Actions top (--cbt-run-top,
-       remembered by applyUiScale; 12vh fallback
-       before Run has opened) with SHORT auto
+       v23.9.303, always-fresh v23.9.308):
+       backdrop overlay covering the viewport,
+       card centered horizontally and vertically
+       (v23.9.314: list menu in the MIDDLE too,
+       user Dec 26, 2026, superseding the v303/
+       v308 action-menu top) with SHORT auto
        height capped at max-height:62vh in
        list/detail, so few results = short menu,
        many IDs scroll inside instead of
-       expanding it, and the search bar sits
-       where the Run menu top was. The wide Show
+       expanding it. The wide Show
        item menu is instead positioned in the
        MIDDLE of the screen (v23.9.304:
        align-items:center, equal 3vh top/bottom
        padding), max-height:94vh so the even grid
        fits, never scrolls. */
-    '#' + PANEL_ID + '{--cbt-trk-find-w:104px;--trk-bg:#ffffff;--trk-surface:#f7fafd;--trk-head:linear-gradient(135deg,#f0f4f8,#f8fafc);--trk-border:var(--cb-border,#e2e8f0);--trk-border2:#c3cedb;--trk-text:var(--cb-text,#1a2332);--trk-text2:var(--cb-text2,#4a5568);--trk-muted:var(--cb-text3,#8896a8);--trk-accent:var(--cb-blue,#2979ff);--trk-sec-hover:var(--cb-border,#e2e8f0);--trk-mark:rgba(41,121,255,.22);--trk-warn-bg:rgba(255,171,0,.12);--trk-warn-border:rgba(255,171,0,.5);--trk-warn-text:#7a4f00;--trk-err-bg:rgba(255,61,61,.08);--trk-err-border:rgba(255,61,61,.4);--trk-err-text:#8b0000;--trk-ok-bg:#e6f4ea;--trk-ok-text:#0a6e2e;--trk-mis-bg:#fde8e8;--trk-mis-text:#8b0000;--trk-st-bg:#e8eef5;--trk-st-text:#1a56cc;--trk-bad:#8b0000;--trk-warnt:#7a4f00;--trk-backdrop:rgba(13,27,42,.45);--trk-foot:#f8fafc;--trk-back-bg:#ffffff;--trk-back-border:var(--cb-border,#e2e8f0);--trk-back-text:var(--cb-text2,#4a5568);--trk-back-hover:var(--cb-border,#e2e8f0);--trk-bincol:#0b1220;position:fixed;inset:0;' +
+    '#' + PANEL_ID + '{--trk-bg:#ffffff;--trk-surface:#f7fafd;--trk-head:linear-gradient(135deg,#f0f4f8,#f8fafc);--trk-border:var(--cb-border,#e2e8f0);--trk-border2:#c3cedb;--trk-text:var(--cb-text,#1a2332);--trk-text2:var(--cb-text2,#4a5568);--trk-muted:var(--cb-text3,#8896a8);--trk-accent:var(--cb-blue,#2979ff);--trk-sec-hover:var(--cb-border,#e2e8f0);--trk-mark:rgba(41,121,255,.22);--trk-warn-bg:rgba(255,171,0,.12);--trk-warn-border:rgba(255,171,0,.5);--trk-warn-text:#7a4f00;--trk-err-bg:rgba(255,61,61,.08);--trk-err-border:rgba(255,61,61,.4);--trk-err-text:#8b0000;--trk-ok-bg:#e6f4ea;--trk-ok-text:#0a6e2e;--trk-mis-bg:#fde8e8;--trk-mis-text:#8b0000;--trk-st-bg:#e8eef5;--trk-st-text:#1a56cc;--trk-bad:#8b0000;--trk-warnt:#7a4f00;--trk-backdrop:rgba(13,27,42,.45);--trk-foot:#f8fafc;--trk-back-bg:#ffffff;--trk-back-border:var(--cb-border,#e2e8f0);--trk-back-text:var(--cb-text2,#4a5568);--trk-back-hover:var(--cb-border,#e2e8f0);--trk-bincol:#0b1220;position:fixed;inset:0;' +
       'z-index:99999;display:none;' +
-      'align-items:flex-start;justify-content:center;' +
-      'padding:var(--cbt-run-top,12vh) 16px 3vh;' +
+      'align-items:center;justify-content:center;' +
+      'padding:3vh 16px;' +
       'background:var(--trk-backdrop);color:var(--trk-text);' +
       'font-family:var(--cb-sans,-apple-system,"Segoe UI","Helvetica Neue",Arial,sans-serif)}' +
     '#' + PANEL_ID + '.open{display:flex}' +
     '#' + PANEL_ID + '.cbt-dark{--trk-bg:#0d1117;--trk-surface:#161b22;--trk-head:linear-gradient(135deg,#0d1117,#161b22);--trk-border:#21262d;--trk-border2:#30363d;--trk-text:#e6edf3;--trk-text2:#c9d1d9;--trk-muted:#8b99aa;--trk-accent:#58a6ff;--trk-sec-hover:#30363d;--trk-mark:rgba(88,166,255,.35);--trk-warn-bg:#2a2110;--trk-warn-border:#6e5a1e;--trk-warn-text:#ffd58a;--trk-err-bg:#2a1215;--trk-err-border:#6e1e26;--trk-err-text:#ffb3b3;--trk-ok-bg:#123d24;--trk-ok-text:#7ee2a8;--trk-mis-bg:#4a1515;--trk-mis-text:#ff9b9b;--trk-st-bg:#1d3550;--trk-st-text:#9cc9ff;--trk-bad:#ff9b9b;--trk-warnt:#ffd58a;--trk-backdrop:rgba(0,0,0,.55);--trk-foot:#161b22;--trk-back-bg:#161b22;--trk-back-border:#30363d;--trk-back-text:#c9d1d9;--trk-back-hover:#21262d;--trk-back-hover-border:#3d444d;--trk-bincol:#ffffff;}' +
-    '#' + PANEL_ID + ' .cbt-trk-modal{width:min(640px,96vw);height:auto;max-height:62vh;' +
+    /* v23.9.318: modal width = action menu rendered
+       width (588px at default zoom, --cbt-menu-w set
+       by applyUiScale); detail shares it, wide items
+       grid overrides below. */
+    '#' + PANEL_ID + ' .cbt-trk-modal{width:min(var(--cbt-menu-w,588px),96vw);height:auto;max-height:62vh;' +
       'display:flex;flex-direction:column;background:var(--trk-bg);' +
       'border:1px solid var(--trk-border);border-radius:12px;overflow:hidden;' +
       'box-shadow:0 18px 50px rgba(0,0,0,.55)}' +
@@ -17868,11 +18683,42 @@
        Other views keep the normal modal size. */
     '#' + PANEL_ID + '.cbt-trk-wide{align-items:center;' +
       'padding:3vh 16px}' +
+    /* v23.9.311 detail + v23.9.314 list menu in
+       the middle of the screen (user Dec 26,
+       2026), same centering as the items menu
+       but normal modal size/search bars. */
+    '#' + PANEL_ID + '.cbt-trk-centered{align-items:center;' +
+      'padding:3vh 16px}' +
+    /* v23.9.316: list menu FIXED height, always
+       the same length, centered in the middle
+       (user Dec 26, 2026): suggestion area fits
+       exactly 4 rows (4x57px + 3x10px gap =
+       258px) under its ~32px heading; more
+       scroll inside. No suggestions = same
+       570px menu, suggestion place blank.
+       Detail/items heights unchanged. */
+    '#' + PANEL_ID + ':not(.cbt-trk-notlist){align-items:center;' +
+      'padding:3vh 16px}' +
+    /* v23.9.318: list height = action menu rendered
+       height (651px at default zoom, --cbt-menu-h);
+       suggestion area capped below at 4 rows. */
+    '#' + PANEL_ID + ':not(.cbt-trk-notlist) .cbt-trk-modal{' +
+      'height:min(var(--cbt-menu-h,651px),94vh);' +
+      'max-height:min(var(--cbt-menu-h,651px),94vh)}' +
+    /* v23.9.321: no black dead space (user Dec 26,
+       2026 1:35pm DSD screenshot). Was body
+       justify-content:center + listwrap capped
+       290px: rows centered, black bands above/
+       below. Now top-aligned close under the bars,
+       listwrap flex-fills down to the footer and
+       scrolls inside (~5 rows visible). */
+    '#' + PANEL_ID + ':not(.cbt-trk-notlist) .cbt-trk-body{' +
+      'justify-content:flex-start}' +
     '#' + PANEL_ID + '.cbt-trk-wide .cbt-trk-modal{' +
       'width:min(1100px,96vw);height:auto;max-height:94vh}' +
     '#' + PANEL_ID + '.cbt-trk-wide .cbt-trk-hd{padding:10px 16px}' +
     /* v23.9.299: no search bar in the items menu -
-       the whole search row (input, Find, meta/
+       the whole search row (inputs, meta/
        Refresh line) is hidden in the wide view;
        it returns, query intact, in detail/list. */
     '#' + PANEL_ID + '.cbt-trk-wide .cbt-trk-in{display:none}' +
@@ -17913,52 +18759,156 @@
       'transition:all .15s;white-space:nowrap}' +
     '#' + PANEL_ID + ' .cbt-trk-back:hover{background:var(--trk-back-hover);' +
       'border-color:var(--trk-back-hover-border,var(--trk-back-border))}' +
+    /* v23.9.336: "Back to Search Bar" footer LEFT
+       corner (user Dec 26, 2026 3:03/3:08pm):
+       same .cbt-trk-back style/size as Back,
+       margin-right:auto pushes it left while
+       Back stays bottom-right.
+       v23.9.338: removed from the package
+       detail tab (user Dec 26, 2026 3:14pm) -
+       detail footer is Back only. Shown only
+       on Show item items + associate P-1-H
+       grid (.cbt-trk-backsearchview), where it
+       skips the detail step; hidden on detail
+       and in the list/search view itself. */
+    '#' + PANEL_ID + ' .cbt-trk-backsearch{display:none;' +
+      'margin-right:auto}' +
+    '#' + PANEL_ID + '.cbt-trk-backsearchview' +
+      ' .cbt-trk-backsearch{display:block}' +
     '#' + PANEL_ID + ' .cbt-trk-x{background:none;border:0;color:var(--trk-muted);' +
       'font-size:22px;cursor:pointer;line-height:1}' +
     '#' + PANEL_ID + ' .cbt-trk-in{padding:14px 16px;border-bottom:1px solid var(--trk-border);' +
       'background:var(--trk-surface)}' +
     '#' + PANEL_ID + ' .cbt-trk-row{display:flex;gap:8px;align-items:stretch}' +
-    '#' + PANEL_ID + ' input.cbt-trk-q{flex:1;min-width:0;font-size:26px;letter-spacing:6px;' +
-      'text-transform:uppercase;font-family:var(--cb-mono,Consolas,monospace);' +
+    /* v23.9.307: both search bars (package +
+       associate, which also carries this class)
+       are exactly the same length and height:
+       full row width, border-box, fixed 54px.
+       v23.9.310: writing style/size also exactly
+       the same both bars - the LAST 4 package
+       bar uses the associate bar style (20px,
+       letter-spacing 1px, no transform, same
+       font/weight/color) for placeholder and
+       typed text alike; no per-bar override. */
+    '#' + PANEL_ID + ' input.cbt-trk-q{flex:1;min-width:0;box-sizing:border-box;' +
+      'width:100%;height:54px;font-size:20px;letter-spacing:1px;' +
+      'font-weight:400;text-transform:none;' +
+      'font-family:var(--cb-mono,Consolas,monospace);' +
       'padding:8px 12px;border-radius:8px;border:2px solid var(--trk-border2);background:var(--trk-bg);' +
       'color:var(--trk-text);outline:none}' +
+    '#' + PANEL_ID + ' input.cbt-trk-q::placeholder{' +
+      'font-family:inherit;font-size:inherit;font-weight:inherit;' +
+      'letter-spacing:inherit;color:var(--trk-muted);opacity:1}' +
     '#' + PANEL_ID + ' input.cbt-trk-q:focus{border-color:var(--trk-accent);' +
       'box-shadow:0 0 0 3px rgba(88,166,255,.14)}' +
     '#' + PANEL_ID + ' .cbt-trk-btn{background:#1f6feb;color:#fff;border:1px solid #1f6feb;' +
       'border-radius:8px;padding:0 14px;font-weight:700;cursor:pointer;font-size:13px}' +
-    /* Find mirrors the dashboard Run button (#cbt-afa-btn:
-       blue gradient, border, weight, hover/active/focus)
-       at Run-menu action-button radius/padding scale,
-       full height of the LAST 4 input row. */
-    '#' + PANEL_ID + ' .cbt-trk-find{display:inline-flex;align-items:center;' +
-      'justify-content:center;align-self:stretch;box-sizing:border-box;' +
-      'width:var(--cbt-trk-find-w);min-width:var(--cbt-trk-find-w);' +
-      'padding:8px 22px;background:linear-gradient(180deg,#3d87ff 0%,#2979ff 100%);' +
-      'border:1.5px solid #1f63d6;border-radius:8px;color:#fff;font-size:15px;' +
-      'font-weight:700;letter-spacing:.02em;white-space:nowrap;cursor:pointer;' +
-      'box-shadow:0 1px 2px rgba(13,27,42,.16);' +
-      'transition:background .15s,box-shadow .15s,transform .1s}' +
-    '#' + PANEL_ID + ' .cbt-trk-find:hover{' +
-      'background:linear-gradient(180deg,#2f7cf5 0%,#1f63d6 100%);' +
-      'border-color:#1a54b8;box-shadow:0 3px 10px rgba(41,121,255,.38);' +
-      'transform:translateY(-1px)}' +
-    '#' + PANEL_ID + ' .cbt-trk-find:active{transform:translateY(0);' +
-      'background:linear-gradient(180deg,#2569d8 0%,#1c58bd 100%);' +
-      'box-shadow:0 1px 2px rgba(13,27,42,.2)}' +
-    '#' + PANEL_ID + ' .cbt-trk-find:focus-visible{' +
-      'outline:2px solid #fff;outline-offset:2px}' +
     '#' + PANEL_ID + ' .cbt-trk-btn.sec{background:var(--trk-border);color:var(--trk-text);border-color:var(--trk-border2)}' +
     '#' + PANEL_ID + ' .cbt-trk-btn[disabled]{opacity:.45;cursor:not-allowed}' +
-    /* Refresh data aligned under the Find button: same
-       column width (shared --cbt-trk-find-w), same gap as
-       the input row, so its right edge lines up with
-       Find's right edge; link centered in the column. */
-    '#' + PANEL_ID + ' .cbt-trk-meta{margin-top:8px;font-size:12px;color:var(--trk-muted);' +
-      'display:flex;gap:8px;align-items:baseline}' +
-    '#' + PANEL_ID + ' .cbt-trk-status{flex:1;min-width:0}' +
-    '#' + PANEL_ID + ' .cbt-trk-refresh{flex:0 0 var(--cbt-trk-find-w);' +
-      'box-sizing:border-box;text-align:center}' +
-    '#' + PANEL_ID + ' .cbt-trk-meta a{color:var(--trk-accent)}' +
+    /* v23.9.309: the packages-loaded count +
+       time sits INSIDE the package bar at the
+       right edge corner, and the P-1-H batching
+       count inside the associate bar the same
+       way - same muted color/size both bars, no
+       lines under the bars, no Refresh button
+       (data auto-refreshes). Inputs get
+       padding-right so typed text never goes
+       under the inside text; outer bar length/
+       edges still match exactly. */
+    '#' + PANEL_ID + ' .cbt-trk-prow,' +
+      '#' + PANEL_ID + ' .cbt-trk-arow{position:relative}' +
+    '#' + PANEL_ID + ' .cbt-trk-barmeta{position:absolute;' +
+      'right:12px;top:50%;transform:translateY(-50%);' +
+      'font-size:12px;color:var(--trk-muted);' +
+      'letter-spacing:normal;white-space:nowrap;' +
+      'pointer-events:none}' +
+    '#' + PANEL_ID + ' .cbt-trk-prow input.cbt-trk-q{' +
+      'padding-right:238px}' +
+    '#' + PANEL_ID + ' .cbt-trk-arow input.cbt-trk-q{' +
+      'padding-right:182px}' +
+    /* v23.9.305: second search bar (associate name)
+       below the package bar, same input style/size;
+       results scroll in their own capped area so
+       the package list/body is untouched. Hidden
+       outside the list/search view. */
+    '#' + PANEL_ID + ' .cbt-trk-arow{margin-top:10px}' +
+    /* v23.9.315: no search bars in detail/items -
+       both bars show in the list view only, return
+       with query intact on Back to list. */
+    '#' + PANEL_ID + '.cbt-trk-notlist .cbt-trk-in,' +
+      '#' + PANEL_ID + '.cbt-trk-notlist .cbt-trk-ares{display:none}' +
+    '#' + PANEL_ID + ' .cbt-trk-ares:empty{display:none}' +
+    /* v23.9.321: associate suggestions look exactly
+       like package suggestions (user Dec 26, 2026
+       1:35pm smi screenshot: row faint, huge black
+       space below). Results area background is the
+       modal bg (was the surface search section, same
+       color as the row boxes, so boxes vanished),
+       full modal width, starts 12px under the bar,
+       and fills down to the footer - body (empty
+       while associate searching, one search at a
+       time) hidden, no black band. Rows scroll
+       inside, ~5 visible, same as package list. */
+    /* v23.9.326: associate first row at the exact
+       same position as package first row (user
+       Dec 26, 2026 1:52pm): 14px strip + 1px
+       divider + 12px top padding + blank spacer
+       below, mirroring search-section bottom
+       padding/border + body top padding + spacer
+       on the package side. */
+    '#' + PANEL_ID + ' .cbt-trk-ares{margin:14px -16px -14px;' +
+      'border-top:1px solid var(--trk-border);' +
+      'padding:12px 20px 12px 16px;background:var(--trk-bg);' +
+      'overflow-y:auto;overflow-x:hidden;' +
+      'scrollbar-width:thin;' +
+      'scrollbar-color:var(--trk-border2) transparent}' +
+    '#' + PANEL_ID + ':not(.cbt-trk-notlist).cbt-trk-assocactive' +
+      ' .cbt-trk-in{flex:1;min-height:0;display:flex;' +
+      'flex-direction:column}' +
+    '#' + PANEL_ID + ':not(.cbt-trk-notlist).cbt-trk-assocactive' +
+      ' .cbt-trk-ares{flex:1;min-height:0}' +
+    '#' + PANEL_ID + ':not(.cbt-trk-notlist).cbt-trk-assocactive' +
+      ' .cbt-trk-body{display:none}' +
+    '#' + PANEL_ID + ' .cbt-trk-ares::-webkit-scrollbar{width:10px}' +
+    '#' + PANEL_ID + ' .cbt-trk-ares::-webkit-scrollbar-thumb{' +
+      'background:var(--trk-border2);border-radius:5px}' +
+    /* v23.9.312: associate suggestion rows match
+       the package ID suggestion rows - same row
+       box (surface background, 10px radius, 16px
+       padding, 10px gap under) and, via the
+       shared rule below, the same writing. */
+    '#' + PANEL_ID + ' .cbt-trk-assocrow{display:flex;' +
+      'justify-content:space-between;align-items:center;gap:10px;' +
+      'background:var(--trk-surface);border:1px solid var(--trk-border);' +
+      'border-radius:10px;padding:16px;margin-bottom:10px;' +
+      'min-height:57px;box-sizing:border-box;cursor:pointer}' +
+    '#' + PANEL_ID + ' .cbt-trk-assocrow:hover{' +
+      'border-color:var(--trk-accent);' +
+      'background:var(--trk-sec-hover)}' +
+    '#' + PANEL_ID + ' .cbt-trk-assocrow:focus-visible{' +
+      'outline:2px solid var(--trk-accent);outline-offset:2px}' +
+    '#' + PANEL_ID + ' .cbt-trk-p1hbadge{flex:0 0 auto;' +
+      'font-size:12px;font-weight:800;color:var(--trk-accent);' +
+      'border:1.5px solid var(--trk-accent);border-radius:999px;' +
+      'padding:3px 9px;white-space:nowrap}' +
+    /* v23.9.313: ONE shared class on BOTH the
+       package ID suggestion and the associate
+       name suggestion, identical writing with
+       !important so no other rule can shrink
+       either one. Highlight marks inherit it. */
+    '#' + PANEL_ID + ' .cbt-trk-rowtext,' +
+      '#' + PANEL_ID + ' .cbt-trk-rowtext mark{' +
+      'font-family:var(--cb-mono,Consolas,monospace)!important;' +
+      'font-size:20px!important;font-weight:700!important;' +
+      'letter-spacing:1px!important;line-height:1.25!important;' +
+      'color:var(--trk-text)!important}' +
+    '#' + PANEL_ID + ' .cbt-trk-assocname{min-width:0;' +
+      'white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+    '#' + PANEL_ID + ' .cbt-trk-assocname mark{' +
+      'background:var(--trk-mark);color:var(--trk-text);' +
+      'border-radius:3px;padding:0 2px}' +
+    '#' + PANEL_ID + ' .cbt-trk-assocmeta{font-size:12px;' +
+      'color:var(--trk-muted);white-space:nowrap}' +
     /* v23.9.290: body never scrolls - every view
        is sized to fit the modal (flex column,
        min-height:0 so grids fill what is left).
@@ -17995,16 +18945,17 @@
       'background:transparent}' +
     '#' + PANEL_ID + ' .cbt-trk-listwrap::-webkit-scrollbar-thumb{' +
       'background:var(--trk-border2);border-radius:5px}' +
-    '#' + PANEL_ID + ' .cbt-trk-listwrap .cbt-trk-sec{' +
+    '#' + PANEL_ID + ' .cbt-trk-listwrap .cbt-trk-sec,' +
+      '#' + PANEL_ID + ' .cbt-trk-ares .cbt-trk-sec{' +
       'position:sticky;top:0;z-index:1;' +
       'background:var(--trk-bg);margin:0;' +
-      'padding:10px 0 6px}' +
+      'padding:0 0 8px}' +
     '#' + PANEL_ID + ' .cbt-trk-listgrid{display:grid;' +
       'grid-template-columns:1fr;gap:10px}' +
     '#' + PANEL_ID + ' .cbt-trk-listgrid .cbt-trk-idrow{' +
       'box-sizing:border-box;margin-bottom:0;' +
       'display:flex;align-items:center;' +
-      'font-size:20px;padding:16px}' +
+      'min-height:57px;padding:16px}' +
     '#' + PANEL_ID + ' .cbt-trk-card{background:var(--trk-surface);border:1px solid var(--trk-border);' +
       'border-radius:10px;padding:12px;margin-bottom:10px;display:flex;gap:12px;flex-wrap:wrap}' +
     '#' + PANEL_ID + ' .cbt-trk-card.multi{border-color:var(--trk-accent)}' +
@@ -18013,12 +18964,11 @@
        v23.9.278: the row ID is the tracking/package
        ID, not the cart number; sized to fit a full
        20-char ID on one line, never truncated. */
+    /* v23.9.312: writing from the shared
+       idrow/assocname rule above. */
     '#' + PANEL_ID + ' .cbt-trk-idrow{background:var(--trk-surface);' +
       'border:1px solid var(--trk-border);border-radius:10px;' +
       'padding:16px;margin-bottom:10px;cursor:pointer;' +
-      'font-family:var(--cb-mono,Consolas,monospace);' +
-      'font-size:clamp(15px,4.5vw,20px);' +
-      'font-weight:700;letter-spacing:1px;color:var(--trk-text);' +
       'white-space:nowrap;overflow:hidden}' +
     '#' + PANEL_ID + ' .cbt-trk-idrow:hover{border-color:var(--trk-accent);' +
       'background:var(--trk-sec-hover)}' +
@@ -18035,10 +18985,8 @@
       'font-family:var(--cb-mono,Consolas,monospace);' +
       'font-size:clamp(20px,6vw,32px);' +
       'font-weight:800;letter-spacing:1px;color:var(--trk-text);' +
-      'white-space:nowrap;overflow:hidden}' +
-    '#' + PANEL_ID + ' .cbt-trk-detail-id mark{' +
-      'background:var(--trk-mark);color:var(--trk-text);' +
-      'border-radius:3px;padding:0 2px}' +
+      'white-space:nowrap;display:flex;' +
+      'align-items:center}' +
     /* v23.9.302: detail QR vh-capped so the detail
        menu fits the short 62vh cap, no scroll. */
     '#' + PANEL_ID + ' .cbt-trk-qr.big{width:min(200px,20vh);' +
@@ -18066,31 +19014,16 @@
     '#' + PANEL_ID + ' .b-st{background:var(--trk-st-bg);color:var(--trk-st-text)}' +
     '#' + PANEL_ID + ' .cbt-trk-acts{margin-top:8px;display:flex;gap:6px;flex-wrap:wrap}' +
     '#' + PANEL_ID + ' .cbt-trk-acts button{font-size:12px;padding:5px 9px;border-radius:6px}' +
-    /* v23.9.283: Show item is blue like Find/Copy ID
-       (same blue gradient + border as .cbt-trk-find). */
+    /* v23.9.283: Show item is blue like Copy ID
+       (same blue gradient + border). */
     '#' + PANEL_ID + ' .cbt-trk-showitem{' +
       'background:linear-gradient(180deg,#3d87ff 0%,#2979ff 100%);' +
       'border:1.5px solid #1f63d6;color:#fff;font-weight:700}' +
     '#' + PANEL_ID + ' .cbt-trk-showitem:hover{' +
       'background:linear-gradient(180deg,#2f7cf5 0%,#1f63d6 100%);' +
       'border-color:#1a54b8}' +
-    /* v23.9.293: "Package" button in the items
-       heading - blue like Show item/Find, compact so
-       the heading row keeps the no-scroll fit;
-       heading margin trimmed to pay.
-       v23.9.295: sits between the item count and the
-       package ID (no margin-left:auto). */
     '#' + PANEL_ID + '.cbt-trk-wide .cbt-trk-items-hd{' +
       'margin-bottom:4px}' +
-    '#' + PANEL_ID + ' .cbt-trk-packagebtn{' +
-      'align-self:center;flex:0 0 auto;' +
-      'background:linear-gradient(180deg,#3d87ff 0%,#2979ff 100%);' +
-      'border:1.5px solid #1f63d6;border-radius:8px;color:#fff;' +
-      'font-size:13px;font-weight:700;line-height:1.2;' +
-      'padding:4px 12px;cursor:pointer;white-space:nowrap}' +
-    '#' + PANEL_ID + ' .cbt-trk-packagebtn:hover{' +
-      'background:linear-gradient(180deg,#2f7cf5 0%,#1f63d6 100%);' +
-      'border-color:#1a54b8}' +
     /* v23.9.283: items menu heading (own menu). */
     '#' + PANEL_ID + ' .cbt-trk-items-hd{margin-bottom:10px}' +
     '#' + PANEL_ID + ' .cbt-trk-items-title{font-size:20px;' +
@@ -18099,8 +19032,8 @@
     '#' + PANEL_ID + ' .cbt-trk-items-id{' +
       'font-family:var(--cb-mono,Consolas,monospace);font-size:15px;' +
       'font-weight:700;color:var(--trk-muted);min-width:0;' +
-      'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;' +
-      'margin-top:2px}' +
+      'white-space:nowrap;margin-top:2px;' +
+      'display:flex;align-items:center}' +
     '#' + PANEL_ID + ' .cbt-trk-bagwrap{flex-basis:100%;margin-top:4px}' +
     '#' + PANEL_ID + ' .cbt-trk-bag{background:var(--trk-bg);border:1px solid var(--trk-border2);' +
       'border-radius:8px;padding:12px;margin-top:6px}' +
@@ -18227,27 +19160,53 @@
       'background:var(--trk-backdrop)}' +
     /* v23.9.292: card leaves room for the left/right
        arrow buttons beside it (52px each + gaps). */
+    /* v23.9.315: popup professional polish - strong
+       2px edge, bigger radius/padding, layered shadow
+       + top highlight, surface gradient (brightness
+       variables both modes), never scrolls. */
     '#' + PANEL_ID + ' .cbt-trk-itempop-card{position:relative;' +
-      'width:min(520px,calc(94vw - 120px));max-height:94vh;' +
+      'width:min(540px,calc(94vw - 120px));max-height:94vh;' +
       'overflow:hidden;' +
-      'box-sizing:border-box;background:var(--trk-bg);' +
-      'color:var(--trk-text);border:1px solid var(--trk-border2);' +
-      'border-radius:12px;padding:20px;' +
-      'box-shadow:0 18px 50px rgba(0,0,0,.55)}' +
-    '#' + PANEL_ID + ' .cbt-trk-itempop-x{position:absolute;top:8px;' +
-      'right:12px;background:none;border:0;color:var(--trk-muted);' +
-      'font-size:26px;cursor:pointer;line-height:1}' +
-    '#' + PANEL_ID + ' .cbt-trk-itempop-top{display:flex;gap:16px;' +
+      'box-sizing:border-box;' +
+      'background:linear-gradient(180deg,var(--trk-surface),var(--trk-bg) 140px);' +
+      'color:var(--trk-text);border:2px solid var(--trk-border2);' +
+      'border-radius:18px;padding:26px 26px 22px;' +
+      'box-shadow:0 28px 80px rgba(0,0,0,.65),' +
+      '0 4px 18px rgba(0,0,0,.45),' +
+      'inset 0 1px 0 rgba(255,255,255,.08)}' +
+    /* v23.9.317: X + arrows exactly in the middle
+       of their circles (user Dec 26, 2026): centered
+       SVG icons (no font-glyph offset), padding:0,
+       flex center. Same classes in item popup and
+       P-1-H scan overlay. */
+    '#' + PANEL_ID + ' .cbt-trk-itempop-x{position:absolute;top:12px;' +
+      'right:12px;width:34px;height:34px;border-radius:50%;' +
+      'background:var(--trk-surface);color:var(--trk-muted);' +
+      'border:1.5px solid var(--trk-border2);' +
+      'cursor:pointer;line-height:0;padding:0;' +
+      'box-sizing:border-box;' +
+      'display:flex;align-items:center;justify-content:center}' +
+    '#' + PANEL_ID + ' .cbt-trk-popicon{display:block;' +
+      'flex:0 0 auto;pointer-events:none}' +
+    '#' + PANEL_ID + ' .cbt-trk-itempop-x .cbt-trk-popicon{' +
+      'width:15px;height:15px}' +
+    '#' + PANEL_ID + ' .cbt-trk-itempop-nav .cbt-trk-popicon{' +
+      'width:26px;height:26px}' +
+    '#' + PANEL_ID + ' .cbt-trk-itempop-top{display:flex;gap:18px;' +
       'align-items:center;flex-wrap:wrap}' +
     '#' + PANEL_ID + ' .cbt-trk-itempop-qr{width:min(260px,36vh);' +
       'min-width:min(260px,36vh);height:min(260px,36vh);' +
-      'background:#fff;border-radius:8px;padding:6px}' +
+      'background:#fff;border:1.5px solid var(--trk-border2);' +
+      'border-radius:12px;padding:8px;box-sizing:border-box;' +
+      'box-shadow:0 6px 20px rgba(0,0,0,.35)}' +
     '#' + PANEL_ID + ' .cbt-trk-itempop-qr svg{width:100%;height:100%}' +
     '#' + PANEL_ID + ' .cbt-trk-itempop-card img{width:min(160px,22vh);' +
       'min-width:min(160px,22vh);height:min(160px,22vh);object-fit:contain;' +
-      'background:#fff;border-radius:8px}' +
+      'background:#fff;border:1.5px solid var(--trk-border2);' +
+      'border-radius:12px;box-sizing:border-box;' +
+      'box-shadow:0 6px 20px rgba(0,0,0,.35)}' +
     '#' + PANEL_ID + ' .cbt-trk-itempop-nm{font-size:20px;' +
-      'font-weight:700;line-height:1.35;margin-top:14px;' +
+      'font-weight:700;line-height:1.35;margin-top:18px;' +
       'display:-webkit-box;-webkit-box-orient:vertical;' +
       '-webkit-line-clamp:3;line-clamp:3;overflow:hidden}' +
     '#' + PANEL_ID + ' .cbt-trk-itempop-sub{font-size:15px;' +
@@ -18264,7 +19223,8 @@
     '#' + PANEL_ID + ' .cbt-trk-itempop-qty small{font-size:18px;' +
       'color:var(--trk-muted)}' +
     '#' + PANEL_ID + ' .cbt-trk-itempop-kv{font-size:14px;' +
-      'color:var(--trk-text2);margin-top:10px;line-height:1.55}' +
+      'color:var(--trk-text2);margin-top:14px;padding-top:12px;' +
+      'border-top:1px solid var(--trk-border);line-height:1.55}' +
     '#' + PANEL_ID + ' .cbt-trk-itempop-kv span{color:var(--trk-muted)}' +
     /* v23.9.292: left/right arrows beside the popup
        card, vertically centered, dashboard style,
@@ -18274,8 +19234,9 @@
     '#' + PANEL_ID + ' .cbt-trk-itempop-nav{flex:0 0 auto;' +
       'width:52px;height:52px;border-radius:50%;cursor:pointer;' +
       'background:var(--trk-surface);color:var(--trk-text);' +
-      'border:1.5px solid var(--trk-border2);font-size:32px;' +
-      'font-weight:700;line-height:1;display:flex;' +
+      'border:2px solid var(--trk-border2);' +
+      'line-height:0;padding:0;box-sizing:border-box;' +
+      'display:flex;' +
       'align-items:center;justify-content:center;' +
       'box-shadow:0 8px 24px rgba(0,0,0,.45);transition:all .15s}' +
     '#' + PANEL_ID + ' .cbt-trk-itempop-nav:hover:not(:disabled){' +
@@ -18283,11 +19244,109 @@
     '#' + PANEL_ID + ' .cbt-trk-itempop-nav:disabled{opacity:.3;' +
       'cursor:default;box-shadow:none}' +
     '#' + PANEL_ID + ' .cbt-trk-itempop-pos{position:absolute;' +
-      'bottom:12px;right:16px;font-size:15px;font-weight:700;' +
-      'color:var(--trk-muted)}';
+      'bottom:14px;right:18px;font-size:14px;font-weight:700;' +
+      'color:var(--trk-muted);background:var(--trk-surface);' +
+      'border:1px solid var(--trk-border2);border-radius:999px;' +
+      'padding:2px 10px}' +
+    /* v23.9.339: clickable bag scannable ID +
+       QR icon next to it; popup centered in
+       the middle of the menu (fixed overlay,
+       flex center both ways), ID on top, big
+       QR below, X top-right of the card.
+       v23.9.340: icon clearly visible (user
+       could not see the 14px glyph) - 26px
+       bordered accent button, 19px glyph,
+       aligned middle with the ID text, on
+       every scannable ID in Search menus.
+       v23.9.342 (3:34pm): MAKE THE QR CODE
+       ICON SMALLER - heading icon button
+       26px -> 20px, glyph 19px -> 14px,
+       still visible/clickable, aligned
+       middle. Kept spots unchanged (items
+       heading + associate grid heading). */
+    '#' + PANEL_ID + ' .cbt-trk-bagid{cursor:pointer;' +
+      'font-family:var(--cb-mono,Consolas,monospace)}' +
+    '#' + PANEL_ID + ' .cbt-trk-bagid:hover{' +
+      'color:var(--trk-accent);text-decoration:underline}' +
+    '#' + PANEL_ID + ' .cbt-trk-bagqricon{' +
+      'display:inline-flex;align-items:center;' +
+      'justify-content:center;width:20px;height:20px;' +
+      'margin-left:6px;padding:0;line-height:0;' +
+      'vertical-align:middle;cursor:pointer;' +
+      'background:var(--trk-sec-hover);' +
+      'color:var(--trk-accent);' +
+      'border:1px solid var(--trk-accent);' +
+      'border-radius:6px;box-sizing:border-box}' +
+    '#' + PANEL_ID + ' .cbt-trk-bagqricon:hover{' +
+      'background:var(--trk-sec-hover)}' +
+    '#' + PANEL_ID + ' .cbt-trk-bagqricon .cbt-trk-popicon{' +
+      'width:14px;height:14px}' +
+    '#' + PANEL_ID + ' .cbt-trk-bagqrpop{position:fixed;' +
+      'inset:0;z-index:100002;display:flex;' +
+      'align-items:center;justify-content:center;' +
+      'padding:16px;background:var(--trk-backdrop)}' +
+    '#' + PANEL_ID + ' .cbt-trk-bagqrpop-card{' +
+      'position:relative;text-align:center;' +
+      'background:linear-gradient(180deg,' +
+      'var(--trk-surface),var(--trk-bg) 140px);' +
+      'color:var(--trk-text);' +
+      'border:2px solid var(--trk-border2);' +
+      'border-radius:18px;padding:22px 26px;' +
+      'box-shadow:0 28px 80px rgba(0,0,0,.65),' +
+      '0 4px 18px rgba(0,0,0,.45)}' +
+    '#' + PANEL_ID + ' .cbt-trk-bagqrpop-id{' +
+      'font:700 20px var(--cb-mono,Consolas,monospace);' +
+      'letter-spacing:1px;margin:0 28px 14px}' +
+    '#' + PANEL_ID + ' .cbt-trk-bagqrpop-qr{' +
+      'width:min(300px,44vh);height:min(300px,44vh);' +
+      'margin:0 auto;background:#fff;' +
+      'border:1.5px solid var(--trk-border2);' +
+      'border-radius:12px;padding:10px;' +
+      'box-sizing:border-box}' +
+    '#' + PANEL_ID + ' .cbt-trk-bagqrpop-qr svg{' +
+      'width:100%;height:100%}' +
+    '#' + PANEL_ID + ' .cbt-trk-bagqrpop-copy{' +
+      'margin-top:14px}' +
+'';
 
     /* ---------------- panel ---------------- */
     var panel = null, input = null, body = null, meta = null;
+    /* v23.9.305: second (associate) search bar. */
+    var aInput = null, aRes = null, cbtTrkAssocTimer = null;
+    /* v23.9.309: P-1-H count text inside the
+       associate bar; auto-refresh timeout chain
+       (30s, list view only - no new interval). */
+    var aMeta = null;
+    var CBT_TRK_AUTO_REFRESH_MS = 30 * 1000;
+    var cbtTrkAutoRefreshTimer = null;
+    /* v23.9.306: P-1-H proof cache per job id
+       ({items:[{location,scannableId}], at} or
+       {items:null, error:true, at}), in-flight
+       fetches, paced check queue (max 2 at a
+       time, like the P-1-H highlight queue), and
+       the check queue. */
+    var cbtTrkP1hCache = {};
+    var cbtTrkP1hLoading = {};
+    var cbtTrkP1hQueue = [];
+    var cbtTrkP1hQueued = {};
+    var cbtTrkP1hActive = 0;
+    var cbtTrkP1hPumpTimer = null;
+    /* v23.9.327: associate P-1-H items grid state
+       ({jobId,name,ref,entries,items,failures}). */
+    var cbtTrkAssocItems = null;
+    /* v23.9.328: collected associate items cache
+       per jobId ({key,at,entries,result,partial,
+       callbacks,promise}); show-all flag set by
+       clicking/focusing the empty associate bar. */
+    var cbtTrkAssocCache = {};
+    var cbtTrkAssocShowAll = false;
+    /* v23.9.329: package suggestions flag (set by
+       clicking/focusing the empty LAST 4 bar, and
+       since v330 by opening Search itself). */
+    var cbtTrkPkgSuggest = false;
+    var CBT_TRK_ASSOC_CACHE_MS = 90 * 1000;
+    var CBT_TRK_ASSOC_PRELOAD_MAX = 8;
+    var CBT_TRK_ASSOC_CONCURRENCY = 4;
     var styleEl = null;
     var runSeq = 0;
     /* v23.9.277: 'list' (ID rows) or 'detail'
@@ -18308,6 +19367,8 @@
        popup element while it is open. */
     var cbtTrkBagRes = null;
     var cbtTrkItemPop = null;
+    /* v23.9.339: bag QR popup element while open. */
+    var cbtTrkBagQrPop = null;
     /* v23.9.292: flat bag items in grid order plus the
        popup's current index into them (arrows move it,
        clamped at both ends - never wraps). */
@@ -18319,6 +19380,792 @@
       if (cbtTrkAutoTimer) {
         clearTimeout(cbtTrkAutoTimer);
         cbtTrkAutoTimer = null;
+      }
+    }
+
+    /* v23.9.305: associates CURRENTLY batching on
+       the dashboard only - taskCache entries that
+       pass cbtIsLiveBatch, the exact Live tab
+       source, recomputed from live data on every
+       call. History/archive/autocomplete names are
+       never consulted, so somebody who is not
+       batching right now cannot appear. */
+    function cbtTrkBatchingAssociates() {
+      var rows = [];
+      if (typeof taskCache === 'undefined' || !taskCache ||
+          typeof cbtIsLiveBatch !== 'function') return rows;
+      taskCache.forEach(function (d) {
+        try {
+          if (!cbtIsLiveBatch(d)) return;
+          var name = String(d.associateId || d.associate ||
+            d.driverAssignment || '').trim();
+          if (!name) return;
+          var r = null;
+          if (typeof cbtComputeLiveRow === 'function') {
+            try { r = cbtComputeLiveRow(d); } catch (eRow) {}
+          }
+          /* v23.9.306: job id for the P-1-H proof
+             fetch - from the task record, else the
+             dashboard's ref->id indexes. No job id
+             means P-1-H cannot be proven, so the
+             associate is never shown. */
+          var ref = String(d.shortClientRef || '');
+          var jobId = String(d.jobId || d.id ||
+            d.taskId || '');
+          if (!jobId && ref &&
+              typeof _afaJobIndex !== 'undefined' &&
+              _afaJobIndex[ref]) {
+            jobId = String(_afaJobIndex[ref]);
+          }
+          if (!jobId && ref &&
+              typeof _p1hRefToId !== 'undefined' &&
+              _p1hRefToId && _p1hRefToId.get &&
+              _p1hRefToId.get(ref)) {
+            jobId = String(_p1hRefToId.get(ref));
+          }
+          rows.push({
+            name: name,
+            jobId: jobId,
+            ref: ref,
+            elapsedSec: r ? r.elapsedSec : null,
+            scanRate: r ? r.scanRate : null,
+            paused: !!(r && r.paused),
+            pkgs: Number(d.packagesBatched)
+          });
+        } catch (eAssoc) {}
+      });
+      rows.sort(function (a, b) {
+        return a.name.toLowerCase().localeCompare(
+          b.name.toLowerCase());
+      });
+      return rows;
+    }
+    /* v23.9.306: P-1-H proof. A batching associate
+       shows in the search ONLY when their cart is
+       proven to hold P-1-H items: package objects
+       in the read-only job-details payload
+       (afaFetchJobInfo, the existing P-1-H
+       highlight fetch) whose lastKnownLocation
+       starts with P-1-H; QR value = Scannable ID,
+       exactly like the user's P-1-H script table
+       scrape (Last Known Location + Scannable
+       columns). Deduped, sorted location then ID. */
+    var CBT_TRK_P1H_TTL_MS = 30 * 1000;
+    var CBT_TRK_P1H_ERR_MS = 15 * 1000;
+    function cbtTrkP1hFresh(entry) {
+      return !!entry && (Date.now() - entry.at <
+        (entry.error ? CBT_TRK_P1H_ERR_MS
+          : CBT_TRK_P1H_TTL_MS));
+    }
+    function cbtTrkP1hLocText(value, depth) {
+      if (value == null || depth > 2) return '';
+      if (typeof value === 'string' ||
+          typeof value === 'number') {
+        var s = String(value).trim();
+        return /^P-1-H/i.test(s) ? s : '';
+      }
+      if (Array.isArray(value)) {
+        for (var i = 0; i < value.length && i < 20; i++) {
+          var a = cbtTrkP1hLocText(value[i], depth + 1);
+          if (a) return a;
+        }
+        return '';
+      }
+      if (typeof value === 'object') {
+        for (var k in value) {
+          var o = cbtTrkP1hLocText(value[k], depth + 1);
+          if (o) return o;
+        }
+      }
+      return '';
+    }
+    function cbtTrkP1hExtract(root) {
+      var out = [], seen = {};
+      function sidOf(obj) {
+        var preferred = ['scannableId', 'scannableID',
+          'scannable_id', 'packageScannableId',
+          'packageScannableID', 'bagScannableId',
+          'bagScannableID'];
+        for (var i = 0; i < preferred.length; i++) {
+          var v = obj[preferred[i]];
+          if (typeof v === 'string' && v.trim()) {
+            return v.trim();
+          }
+        }
+        for (var k in obj) {
+          if (!/scannable.*id/i.test(k)) continue;
+          var v2 = obj[k];
+          if (typeof v2 === 'string' && v2.trim()) {
+            return v2.trim();
+          }
+        }
+        return '';
+      }
+      function walk(value, depth) {
+        if (value == null || depth > 9) return;
+        if (Array.isArray(value)) {
+          for (var i = 0; i < value.length &&
+              i < 4000; i++) walk(value[i], depth + 1);
+          return;
+        }
+        if (typeof value !== 'object') return;
+        var loc = '';
+        for (var key in value) {
+          var norm = String(key).replace(/[^a-z0-9]/gi, '')
+            .toLowerCase();
+          if (norm.indexOf('lastknownlocation') !== -1) {
+            loc = cbtTrkP1hLocText(value[key], 0);
+            if (loc) break;
+          }
+        }
+        if (loc) {
+          var sid = sidOf(value);
+          var dedupe = loc.toUpperCase() + '\u0000' +
+            sid.toUpperCase();
+          if (sid && !seen[dedupe]) {
+            seen[dedupe] = true;
+            out.push({ location: loc, scannableId: sid });
+          }
+        }
+        for (var childKey in value) {
+          var child = value[childKey];
+          if (child && typeof child === 'object') {
+            walk(child, depth + 1);
+          }
+        }
+      }
+      walk(root, 0);
+      out.sort(function (a, b) {
+        return a.location.localeCompare(b.location) ||
+          a.scannableId.localeCompare(b.scannableId);
+      });
+      return out;
+    }
+    function cbtTrkP1hSyncHighlight(jobId, items) {
+      /* Keep the dashboard P-1-H highlight cache in
+         step with the proof just fetched. */
+      try {
+        if (typeof _p1hCache !== 'undefined' &&
+            _p1hCache && _p1hCache.set) {
+          _p1hCache.set(String(jobId), {
+            match: items.length > 0,
+            expires: Date.now() + (items.length
+              ? 90000 : 180000)
+          });
+        }
+        if (typeof p1hApplyToVisibleJob === 'function') {
+          p1hApplyToVisibleJob(jobId, items.length > 0);
+        }
+      } catch (eSync) {}
+    }
+    function cbtTrkP1hFetch(jobId) {
+      jobId = String(jobId || '');
+      if (!jobId) return Promise.resolve(null);
+      var cached = cbtTrkP1hCache[jobId];
+      if (cbtTrkP1hFresh(cached)) {
+        return Promise.resolve(cached);
+      }
+      if (cbtTrkP1hLoading[jobId]) {
+        return cbtTrkP1hLoading[jobId];
+      }
+      var req;
+      if (typeof afaFetchJobInfo !== 'function') {
+        req = Promise.resolve(null);
+      } else {
+        try { req = afaFetchJobInfo(jobId); }
+        catch (eFetch) { req = Promise.resolve(null); }
+      }
+      var done = Promise.resolve(req).then(function (payload) {
+        if (!payload) throw new Error('no job payload');
+        var entry = {
+          items: cbtTrkP1hExtract(payload),
+          at: Date.now()
+        };
+        cbtTrkP1hCache[jobId] = entry;
+        cbtTrkP1hSyncHighlight(jobId, entry.items);
+        return entry;
+      }).catch(function () {
+        var entry = { items: null, error: true,
+          at: Date.now() };
+        cbtTrkP1hCache[jobId] = entry;
+        return entry;
+      });
+      cbtTrkP1hLoading[jobId] = done;
+      var clear = function () {
+        if (cbtTrkP1hLoading[jobId] === done) {
+          delete cbtTrkP1hLoading[jobId];
+        }
+        /* A finished check re-renders the associate
+           results (now cached, so no fetch loop). */
+        if (panel && panel.classList.contains('open') &&
+            cbtTrkView === 'list') {
+          cbtTrkRenderAssoc();
+        }
+      };
+      done.then(clear, clear);
+      return done;
+    }
+    function cbtTrkP1hPump() {
+      if (cbtTrkP1hPumpTimer !== null) return;
+      cbtTrkP1hPumpTimer = setTimeout(function () {
+        cbtTrkP1hPumpTimer = null;
+        while (cbtTrkP1hActive < 2 &&
+            cbtTrkP1hQueue.length) {
+          var jobId = cbtTrkP1hQueue.shift();
+          delete cbtTrkP1hQueued[jobId];
+          if (cbtTrkP1hFresh(cbtTrkP1hCache[jobId]) ||
+              cbtTrkP1hLoading[jobId]) continue;
+          cbtTrkP1hActive++;
+          var dec = function () {
+            cbtTrkP1hActive = Math.max(0,
+              cbtTrkP1hActive - 1);
+            cbtTrkP1hPump();
+          };
+          cbtTrkP1hFetch(jobId).then(dec, dec);
+        }
+      }, 60);
+    }
+    /* Queue P-1-H checks for batching rows that are
+       not proven yet. Name matches go first so a
+       searched associate resolves fastest. A fresh
+       negative in the highlight cache excludes
+       without a fetch; no job id can never prove. */
+    function cbtTrkP1hEnsure(rows, q) {
+      /* v343: prune stale queued checks. */
+      var _liveIds = {}; (rows||[]).forEach(function(r){ if(r.jobId) _liveIds[r.jobId]=true; });
+      cbtTrkP1hQueue = cbtTrkP1hQueue.filter(function(id){ if(_liveIds[id]) return true; delete cbtTrkP1hQueued[id]; return false; });
+      var needle = String(q || '').trim().toLowerCase();
+      var ordered = rows.slice().sort(function (a, b) {
+        var am = needle &&
+          a.name.toLowerCase().indexOf(needle) !== -1;
+        var bm = needle &&
+          b.name.toLowerCase().indexOf(needle) !== -1;
+        return (bm ? 1 : 0) - (am ? 1 : 0);
+      });
+      ordered.forEach(function (r) {
+        if (!r.jobId) return;
+        if (cbtTrkP1hFresh(cbtTrkP1hCache[r.jobId]) ||
+            cbtTrkP1hLoading[r.jobId] ||
+            cbtTrkP1hQueued[r.jobId]) return;
+        try {
+          if (typeof _p1hCache !== 'undefined' &&
+              _p1hCache && _p1hCache.get) {
+            var hl = _p1hCache.get(String(r.jobId));
+            if (hl && !hl.match &&
+                hl.expires > Date.now()) {
+              cbtTrkP1hCache[r.jobId] = {
+                items: [], at: Date.now()
+              };
+              return;
+            }
+          }
+        } catch (eHl) {}
+        cbtTrkP1hQueued[r.jobId] = true;
+        cbtTrkP1hQueue.push(r.jobId);
+      });
+      if (cbtTrkP1hQueue.length) cbtTrkP1hPump();
+    }
+    /* 'confirmed' (proven P-1-H, items attached),
+       'none' (proven no P-1-H), 'error' (could not
+       check), or 'checking' (not proven yet). Only
+       'confirmed' ever renders as a row. */
+    function cbtTrkP1hState(r) {
+      if (!r.jobId) return { state: 'error' };
+      var entry = cbtTrkP1hCache[r.jobId];
+      if (!cbtTrkP1hFresh(entry)) {
+        return { state: 'checking' };
+      }
+      if (entry.error) return { state: 'error' };
+      if (entry.items && entry.items.length) {
+        return { state: 'confirmed', items: entry.items };
+      }
+      return { state: 'none' };
+    }
+    function cbtTrkAssocHtml(raw) {
+      var q = String(raw || '').trim();
+      var rows = cbtTrkBatchingAssociates();
+      cbtTrkP1hEnsure(rows, q);
+      var needle = q.toLowerCase();
+      var confirmed = [], checking = 0, errored = 0;
+      var confirmedTotal = 0, checkingTotal = 0;
+      rows.forEach(function (r) {
+        var st = cbtTrkP1hState(r);
+        var matches = !needle ||
+          r.name.toLowerCase().indexOf(needle) !== -1;
+        if (st.state === 'confirmed') {
+          r.p1hItems = st.items;
+          confirmedTotal++;
+          if (matches) confirmed.push(r);
+        } else if (st.state === 'checking') {
+          checkingTotal++;
+          if (matches) checking++;
+        } else if (matches && st.state === 'error') {
+          errored++;
+        }
+      });
+      /* v23.9.309: count/checking text lives
+         inside the associate bar (right corner),
+         updated on every render; no line under
+         the bar. Total is all batching carts,
+         not only name matches. */
+      if (aMeta) {
+        aMeta.textContent = (checkingTotal && !confirmedTotal)
+          ? 'Checking P-1-H…'
+          : confirmedTotal + ' with P-1-H batching now';
+      }
+      /* v23.9.326: same blank spacer above the
+         first associate row (and no-match/error
+         message) as above the first package row,
+         so both results start at the same spot. */
+      var blankSec = '<div class="cbt-trk-sec" aria-hidden="true">&nbsp;</div>';
+      /* v23.9.328: empty bar shows all P-1-H rows
+         only after he clicks/focuses it; typing
+         filters. Shown rows preload their items
+         in the background so click is instant. */
+      if (q || cbtTrkAssocShowAll) {
+        cbtTrkAssocPreload(confirmed);
+      }
+      if (!q && !cbtTrkAssocShowAll) return '';
+      if (!confirmed.length) {
+        if (checking) return '';
+        if (errored) {
+          return blankSec + '<div class="cbt-trk-msg">Could not check ' +
+            'P-1-H for the matching cart(s) right now.</div>';
+        }
+        if (!q) {
+          return blankSec + '<div class="cbt-trk-msg">No batching ' +
+            'associate with P-1-H right now.</div>';
+        }
+        return blankSec + '<div class="cbt-trk-msg">No batching associate ' +
+          'with P-1-H matches <b>' + cbtTrkEsc(q) +
+          '</b> right now.</div>';
+      }
+      return blankSec + confirmed.map(function (r) {
+        var bits = [];
+        if (r.ref) bits.push(cbtTrkEsc(r.ref));
+        if (r.elapsedSec != null &&
+            typeof fmt === 'function') {
+          bits.push(fmt(r.elapsedSec) +
+            (r.paused ? ' paused' : ''));
+        }
+        if (isFinite(r.pkgs)) bits.push(r.pkgs + ' pkgs');
+        if (r.scanRate != null && isFinite(r.scanRate)) {
+          bits.push(r.scanRate.toFixed(1) + ' bags/min');
+        }
+        return '<div class="cbt-trk-assocrow" role="button" ' +
+          'tabindex="0" data-a="assoc-p1h" data-job="' +
+          cbtTrkEsc(r.jobId) + '" title="Show P-1-H items">' +
+          '<span class="cbt-trk-assocname cbt-trk-rowtext">' +
+            cbtTrkHighlight(r.name, q) + '</span>' +
+          '<span class="cbt-trk-assocmeta">' +
+            bits.join(' · ') + '</span>' +
+          '<span class="cbt-trk-p1hbadge">' +
+            r.p1hItems.length + ' P-1-H</span></div>';
+      }).join('');
+    }
+    var _cbtTrkAssocSig = null;
+    function cbtTrkRenderAssoc() {
+      if (!aRes || !aInput) return;
+      var _html = cbtTrkAssocHtml(aInput.value);
+      /* v343: skip DOM replacement when unchanged
+         (P-1-H completions re-rendered all rows). */
+      if (_html === _cbtTrkAssocSig) return;
+      _cbtTrkAssocSig = _html;
+      aRes.innerHTML = _html;
+      /* v23.9.321: associate results fill to footer
+         (body hidden) only while they show. */
+      if (panel) {
+        panel.classList.toggle('cbt-trk-assocactive',
+          !!_html);
+      }
+    }
+    /* v23.9.327: associate P-1-H items grid.
+       Collect: entries = job payload P-1-H
+       {location, scannableId}; bags = HWMS result
+       per entry (null = lookup failed). Every
+       item in those bags shows; Bin = item bins,
+       or the bag P-1-H location when HWMS has no
+       bin. Dedupe ASIN+Bin, picked/requested
+       summed. Failed/empty entry -> fallback box
+       (QR = scannableId, Bin = P-1-H location)
+       so scanning still works. Sorted Bin, name. */
+    function cbtTrkAssocItemsCollect(entries, bags) {
+      var items = [], byKey = {}, failures = 0;
+      (entries || []).forEach(function (en, ei) {
+        var res = bags && bags[ei];
+        var found = [];
+        if (res && res.lists) {
+          res.lists.forEach(function (l) {
+            (l.items || []).forEach(function (i) {
+              found.push(i);
+            });
+          });
+        }
+        if (!found.length) {
+          failures++;
+          found = [{
+            asin: en.scannableId,
+            title: 'P-1-H package',
+            picked: 1, requested: 1,
+            bins: [en.location],
+            fallback: true
+          }];
+        }
+        found.forEach(function (i) {
+          var bins = (i.bins || []).filter(Boolean);
+          if (!bins.length) bins = [en.location];
+          var key = String(i.asin || '') + '|' +
+            bins.join(',');
+          var prev = byKey[key];
+          if (prev) {
+            prev.picked = (Number(prev.picked) || 0) +
+              (Number(i.picked) || 0);
+            if (i.requested != null) {
+              prev.requested =
+                (Number(prev.requested) || 0) +
+                (Number(i.requested) || 0);
+            }
+            if (i.shorted != null) prev.shorted = (Number(prev.shorted)||0) + (Number(i.shorted)||0);
+            if (i.toPick != null) prev.toPick = (Number(prev.toPick)||0) + (Number(i.toPick)||0);
+            return;
+          }
+          var copy = {
+            asin: i.asin, title: i.title,
+            picked: i.picked, requested: i.requested,
+            total: i.total, shorted: i.shorted,
+            toPick: i.toPick, bins: bins,
+            bagId: en.scannableId,
+            bagLoc: en.location,
+            fallback: !!i.fallback
+          };
+          byKey[key] = copy;
+          items.push(copy);
+        });
+      });
+      items.sort(function (a, b) {
+        return String(a.bins[0] || '')
+          .localeCompare(String(b.bins[0] || '')) ||
+          String(a.title || '')
+            .localeCompare(String(b.title || ''));
+      });
+      return { items: items, failures: failures };
+    }
+    /* v23.9.328: fast associate items load.
+       Deduped entries, max 4 bag lookups in
+       parallel (bag cache/loading + photo warm
+       inside cbtTrkGetBag dedupe the rest),
+       progressive partial callback as each bag
+       lands, collected result cached 90s keyed
+       by the P-1-H entries (changed entries on
+       auto-refresh = new key = reload). */
+    function cbtTrkAssocUniq(entries) {
+      var seen = {}, uniq = [];
+      (entries || []).forEach(function (en) {
+        var sid = String((en && en.scannableId) || '');
+        if (!sid || seen[sid]) return;
+        seen[sid] = true;
+        uniq.push(en);
+      });
+      return uniq;
+    }
+    function cbtTrkAssocLoad(jobId, entries, onProgress) {
+      jobId = String(jobId || '');
+      var uniq = cbtTrkAssocUniq(entries);
+      var key = uniq.map(function (en) {
+        return en.scannableId + '|' + en.location;
+      }).join(';');
+      var cached = cbtTrkAssocCache[jobId];
+      if (cached && cached.key === key &&
+          (!cached.result || Date.now() - cached.at <
+            CBT_TRK_ASSOC_CACHE_MS)) {
+        if (onProgress && !cached.result) {
+          cached.callbacks.push(onProgress);
+        }
+        return cached;
+      }
+      var entry = {
+        key: key, at: Date.now(), entries: uniq,
+        result: null, partial: null,
+        callbacks: onProgress ? [onProgress] : [],
+        promise: null
+      };
+      cbtTrkAssocCache[jobId] = entry;
+      var bags = new Array(uniq.length);
+      var doneFlags = new Array(uniq.length);
+      var idx = 0, done = 0;
+      function notify(loading) {
+        var doneEntries = [], doneBags = [];
+        uniq.forEach(function (en, i) {
+          if (!doneFlags[i]) return;
+          doneEntries.push(en);
+          doneBags.push(bags[i]);
+        });
+        entry.partial = {
+          entries: doneEntries, bags: doneBags
+        };
+        entry.callbacks.slice().forEach(function (cb) {
+          try { cb(entry.partial, loading); }
+          catch (eCb) {}
+        });
+      }
+      function worker() {
+        if (idx >= uniq.length) {
+          return Promise.resolve();
+        }
+        var i = idx++;
+        return cbtTrkGetBag(uniq[i].scannableId)
+          .catch(function () { return null; })
+          .then(function (bag) {
+            bags[i] = bag;
+            doneFlags[i] = true;
+            done++;
+            if (done < uniq.length) notify(true);
+            return worker();
+          });
+      }
+      var workers = [];
+      var nWorkers = Math.min(
+        CBT_TRK_ASSOC_CONCURRENCY, uniq.length);
+      for (var w = 0; w < nWorkers; w++) {
+        workers.push(worker());
+      }
+      entry.promise = Promise.all(workers)
+        .then(function () {
+          var got = cbtTrkAssocItemsCollect(uniq, bags);
+          entry.result = {
+            entries: uniq, bags: bags,
+            items: got.items, failures: got.failures
+          };
+          entry.at = Date.now();
+          notify(false);
+          entry.callbacks = []; /* v343 no accumulation */
+          return entry.result;
+        });
+      return entry;
+    }
+    /* Preload shown associates (first 8) in the
+       background; already-cached/loading loads
+       are no-ops inside cbtTrkAssocLoad. */
+    var _cbtTrkAssocPreloadActive = 0;
+    var _cbtTrkAssocPreloadQueue = [];
+    function cbtTrkAssocPreloadPump() {
+      while (_cbtTrkAssocPreloadActive < 2 && _cbtTrkAssocPreloadQueue.length) {
+        var r = _cbtTrkAssocPreloadQueue.shift();
+        var entry = cbtTrkAssocLoad(r.jobId, r.p1hItems, null);
+        if (!entry || entry.result || !entry.promise) continue;
+        _cbtTrkAssocPreloadActive++;
+        var dec = function(){ _cbtTrkAssocPreloadActive = Math.max(0, _cbtTrkAssocPreloadActive - 1); cbtTrkAssocPreloadPump(); };
+        entry.promise.then(dec, dec);
+      }
+    }
+    function cbtTrkAssocPreload(rows) {
+      /* v343: cap preload at 2 associates loading
+         at once (was 8 x 4 bag workers = 32). */
+      (rows || []).slice(0, CBT_TRK_ASSOC_PRELOAD_MAX)
+        .forEach(function (r) {
+          if (r && r.jobId && r.p1hItems && r.p1hItems.length &&
+              !_cbtTrkAssocPreloadQueue.some(function(q){ return q.jobId === r.jobId; })) {
+            _cbtTrkAssocPreloadQueue.push(r);
+          }
+        });
+      cbtTrkAssocPreloadPump();
+    }
+    function cbtTrkOpenAssocItems(jobId) {
+      if (!panel || !body || !jobId) return;
+      jobId = String(jobId);
+      var row = cbtTrkBatchingAssociates().filter(
+        function (r) { return r.jobId === jobId; })[0];
+      var name = row ? row.name : jobId;
+      var ref = row ? row.ref : '';
+      cbtTrkStopAutoRefresh();
+      cbtTrkCloseItemPop();
+      if (input && typeof input.blur === 'function') {
+        input.blur();
+      }
+      if (aInput && typeof aInput.blur === 'function') {
+        aInput.blur();
+      }
+      var seq = ++cbtTrkBagSeq; runSeq++; /* v343 stale package search cannot yank view */
+      cbtTrkAssocItems = {
+        jobId: jobId, name: name, ref: ref,
+        entries: [], items: [], failures: 0
+      };
+      cbtTrkSetWide(true);
+      cbtTrkView = 'associtems';
+      cbtTrkSyncAssocVisibility();
+      body.innerHTML =
+        '<div class="cbt-trk-items-hd">' +
+          '<div class="cbt-trk-items-title">' +
+            cbtTrkEsc(name) +
+            '<span class="cbt-trk-items-count"></span>' +
+          '</div>' +
+          '<div class="cbt-trk-items-id">' +
+            cbtTrkBagIdHtml(ref || jobId) + '</div>' +
+        '</div>' +
+        '<div class="cbt-trk-bagwrap">' +
+          '<div class="cbt-trk-msg">Loading P-1-H ' +
+          'items…</div></div>';
+      body.scrollTop = 0;
+      function alive() {
+        return seq === cbtTrkBagSeq &&
+          cbtTrkView === 'associtems' &&
+          cbtTrkAssocItems &&
+          cbtTrkAssocItems.jobId === jobId;
+      }
+      function paint(entries, bags, loading) {
+        if (!alive()) return;
+        var got = cbtTrkAssocItemsCollect(entries, bags);
+        cbtTrkAssocItems.entries = entries;
+        cbtTrkAssocItems.items = got.items;
+        cbtTrkAssocItems.failures = got.failures;
+        var note = got.failures
+          ? 'HWMS had no items for ' + got.failures +
+            ' P-1-H bag(s) - those boxes show the ' +
+            'package QR to scan.'
+          : '';
+        if (loading) {
+          note = (note ? note + ' ' : '') +
+            'Loading more P-1-H items…';
+        }
+        cbtTrkBagRes = {
+          trackingId: jobId,
+          lists: [{
+            plId: '', status: 'P-1-H', zone: '',
+            picker: name,
+            bag: {
+              scannableId: ref || jobId,
+              location: entries.length
+                ? entries[0].location : '',
+              slamAssociateId: name
+            },
+            assocName: name, assocRef: ref,
+            assocEntries: entries, note: note,
+            items: got.items, otherItems: [],
+            otherBags: []
+          }]
+        };
+        var wrap = body.querySelector
+          ? body.querySelector('.cbt-trk-bagwrap')
+          : null;
+        if (wrap) {
+          wrap.innerHTML = entries.length
+            ? cbtTrkBagHtml(cbtTrkBagRes, 'assoc')
+            : '<div class="cbt-trk-msg">No P-1-H ' +
+              'items in this cart right now.</div>';
+        }
+        var countEl = body.querySelector
+          ? body.querySelector('.cbt-trk-items-count')
+          : null;
+        if (countEl) {
+          countEl.textContent = ' · ' + got.items.length +
+            ' P-1-H item' +
+            (got.items.length === 1 ? '' : 's');
+        }
+      }
+      var entry = cbtTrkP1hCache[jobId];
+      var ready = cbtTrkP1hFresh(entry) && !entry.error
+        ? Promise.resolve(entry)
+        : cbtTrkP1hFetch(jobId);
+      function process(e2) {
+        if (!alive()) return null;
+        var uniq = cbtTrkAssocUniq(
+          (e2 && e2.items) || []);
+        if (!uniq.length) { paint([], []); return null; }
+        /* v23.9.328: instant from preload cache,
+           else progressive partial grid as each
+           bag lands (max 4 parallel). */
+        var load = cbtTrkAssocLoad(jobId, uniq,
+          function (partial, loading) {
+            if (partial && partial.entries.length) {
+              paint(partial.entries, partial.bags,
+                loading);
+            }
+          });
+        if (load.result) {
+          paint(load.result.entries, load.result.bags);
+        } else if (load.partial &&
+            load.partial.entries.length) {
+          paint(load.partial.entries,
+            load.partial.bags, true);
+        }
+        return load.promise;
+      }
+      /* Fresh P-1-H proof (the usual click after
+         preload) processes synchronously, so the
+         grid paints in the click itself. */
+      if (cbtTrkP1hFresh(entry) && !entry.error) {
+        process(entry);
+      } else {
+        ready.then(process).catch(function () {
+          if (alive()) paint([], []);
+        });
+      }
+    }
+    function cbtTrkCancelAssocSearch() {
+      if (cbtTrkAssocTimer) {
+        clearTimeout(cbtTrkAssocTimer);
+        cbtTrkAssocTimer = null;
+      }
+    }
+    /* v23.9.312: one search at a time. Typing in
+       the associate bar clears the package bar
+       text + package results; typing in the
+       package bar clears the associate bar text
+       + associate results. Only a typed character
+       triggers this (the input handlers below) -
+       focus/click alone, Back and auto-refresh
+       never clear. Inside-bar loaded / P-1-H
+       count text is untouched. Sequence guards
+       bump so a search already in flight cannot
+       repaint the cleared side. */
+    function cbtTrkClearPackageSearch() {
+      cbtTrkPkgSuggest = false;
+      if (!input || (!input.value && !cbtTrkResults &&
+          !(body && body.innerHTML))) return;
+      input.value = '';
+      cbtTrkCancelAutoSearch();
+      runSeq++;
+      cbtTrkBagSeq++;
+      cbtTrkCloseItemPop();
+      cbtTrkSetWide(false);
+      cbtTrkView = 'list';
+      cbtTrkSyncAssocVisibility();
+      cbtTrkResults = null;
+      cbtTrkDetail = null;
+      cbtTrkPreloadResults(null);
+      if (body) body.innerHTML = '';
+    }
+    function cbtTrkClearAssocSearch() {
+      cbtTrkAssocShowAll = false;
+      if (!aInput || (!aInput.value &&
+          !(aRes && aRes.innerHTML))) return;
+      aInput.value = '';
+      cbtTrkCancelAssocSearch();
+      if (aRes) aRes.innerHTML = '';
+      /* Re-render empty: keeps the inside-bar
+         P-1-H count text current, shows no rows. */
+      cbtTrkRenderAssoc();
+    }
+    /* Associate bar + results only in the list/
+       search view; detail/items hide them (the
+       wide items menu already hides .cbt-trk-in). */
+    function cbtTrkSyncAssocVisibility() {
+      if (panel) {
+        panel.classList.toggle('cbt-trk-notlist',
+          cbtTrkView !== 'list');
+        /* v23.9.338: "Back to Search Bar" only
+           on items/associate grid, never on
+           the package detail tab or list. */
+        panel.classList.toggle(
+          'cbt-trk-backsearchview',
+          cbtTrkView === 'items' ||
+          cbtTrkView === 'associtems');
+        /* v23.9.314: list + detail menus middle of
+           screen; items = wide centered (v304).
+           Back detail/items->list stays centered. */
+        panel.classList.toggle('cbt-trk-centered',
+          cbtTrkView === 'list' ||
+          cbtTrkView === 'detail');
       }
     }
 
@@ -18334,28 +20181,53 @@
         '<div class="cbt-trk-hd"><b>Search Package</b>' +
           '<button class="cbt-trk-x" title="Close (Esc)">×</button></div>' +
         '<div class="cbt-trk-in">' +
-          '<div class="cbt-trk-row">' +
+          '<div class="cbt-trk-row cbt-trk-prow">' +
             '<input class="cbt-trk-q" maxlength="20" placeholder="LAST 4" ' +
               'autocomplete="off" spellcheck="false">' +
-            '<button type="button" class="cbt-trk-btn cbt-trk-find" ' +
-              'data-a="go">Find</button>' +
+            '<span class="cbt-trk-barmeta cbt-trk-status"></span>' +
           '</div>' +
-          '<div class="cbt-trk-meta"><span class="cbt-trk-status">' +
-            'Enter the 4 characters the DP gives you.</span>' +
-            '<span class="cbt-trk-refresh">' +
-            '<a href="#" data-a="refresh">Refresh data</a></span></div>' +
+          '<div class="cbt-trk-row cbt-trk-arow">' +
+            '<input class="cbt-trk-q cbt-trk-aq" maxlength="40" ' +
+              'placeholder="ASSOCIATE NAME" ' +
+              'autocomplete="off" spellcheck="false">' +
+            '<span class="cbt-trk-barmeta cbt-trk-ameta"></span>' +
+          '</div>' +
+          '<div class="cbt-trk-ares"></div>' +
         '</div>' +
         '<div class="cbt-trk-body"></div>' +
         '<div class="cbt-trk-foot">' +
+          '<button type="button" ' +
+            'class="cbt-trk-back cbt-trk-backsearch" ' +
+            'data-a="backsearch">Back to Search Bar</button>' +
           '<button type="button" class="cbt-trk-back" ' +
             'data-a="back">Back</button></div></div>';
       document.body.appendChild(panel);
       input = panel.querySelector('.cbt-trk-q');
+      aInput = panel.querySelector('.cbt-trk-aq');
+      aRes = panel.querySelector('.cbt-trk-ares');
       body = panel.querySelector('.cbt-trk-body');
       meta = panel.querySelector('.cbt-trk-status');
+      aMeta = panel.querySelector('.cbt-trk-ameta');
       panel.querySelector('.cbt-trk-x').onclick = cbtTrkClosePanel;
       panel.addEventListener('click', cbtTrkOnPanelClick);
       panel.addEventListener('keydown', function (e) {
+        /* v23.9.327: Enter/Space on an associate
+           row opens his P-1-H items grid. */
+        var aRow = e.target.closest ?
+          e.target.closest('.cbt-trk-assocrow') : null;
+        if (aRow && (e.key === 'Enter' || e.key === ' ')) {
+          e.preventDefault();
+          cbtTrkOpenAssocItems(aRow.dataset.job);
+          return;
+        }
+        /* v23.9.339: Esc closes the bag QR popup
+           only, not the whole modal. */
+        if (e.key === 'Escape' && cbtTrkBagQrPop) {
+          e.preventDefault();
+          e.stopPropagation();
+          cbtTrkCloseBagQr();
+          return;
+        }
         /* v23.9.286: Esc closes the big item popup
            only, not the whole modal. */
         if (e.key === 'Escape' && cbtTrkItemPop) {
@@ -18373,6 +20245,15 @@
           e.preventDefault();
           e.stopPropagation();
           cbtTrkNavItemPop(e.key === 'ArrowRight' ? 1 : -1);
+          return;
+        }
+        /* v23.9.339: Enter/Space on the bag
+           scannable ID opens its QR popup. */
+        var bagIdEl = e.target.closest ?
+          e.target.closest('.cbt-trk-bagid') : null;
+        if (bagIdEl && (e.key === 'Enter' || e.key === ' ')) {
+          e.preventDefault();
+          cbtTrkOpenBagQr(bagIdEl.dataset.id);
           return;
         }
         var row = e.target.closest ?
@@ -18403,12 +20284,31 @@
           cbtTrkRun();
         }
         if (e.key === 'Escape') {
-          if (cbtTrkItemPop) cbtTrkCloseItemPop();
+          if (cbtTrkBagQrPop) cbtTrkCloseBagQr();
+          else if (cbtTrkItemPop) cbtTrkCloseItemPop();
           else cbtTrkClosePanel();
         }
       });
+      /* v23.9.329: click/focus the empty LAST 4
+         bar shows package suggestions, same as
+         associate show-all. v23.9.330: the
+         programmatic focus on open counts too -
+         opening Search lands on this bar, so
+         suggestions show right away. */
+      input.addEventListener('focus', function () {
+        if (!input.value) cbtTrkShowPkgSuggestions();
+      });
+      input.addEventListener('click', function () {
+        if (!input.value) cbtTrkShowPkgSuggestions();
+      });
       input.addEventListener('input', function () {
         input.value = input.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+        /* v23.9.312: typed here = package search
+           only; associate text/results clear. */
+        if (input.value) {
+          cbtTrkPkgSuggest = false;
+          cbtTrkClearAssocSearch();
+        }
         cbtTrkCancelAutoSearch();
         if (input.value.length < 3) {
           /* No letters (or under 3): nothing shows up.
@@ -18419,12 +20319,18 @@
           cbtTrkCloseItemPop();
           cbtTrkSetWide(false);
           cbtTrkView = 'list';
+          cbtTrkSyncAssocVisibility();
           cbtTrkResults = null;
           cbtTrkDetail = null;
+          cbtTrkPreloadResults(null);
           if (body) body.innerHTML = '';
+          /* v23.9.329: cleared back to empty while
+             focused = suggestions again (1-2 chars
+             still shows nothing, as before). */
+          if (!input.value) cbtTrkShowPkgSuggestions();
           return;
         }
-        /* Automatic search: no Enter/Find press needed.
+        /* Automatic search: no Enter press needed.
            One debounce timeout, reset per keystroke; the
            run reads the input when it fires, so fast
            typing searches only the final query. */
@@ -18433,15 +20339,223 @@
           cbtTrkRun();
         }, AUTO_SEARCH_MS);
       });
+      /* v23.9.305: associate bar auto-searches as he
+         types (same 250ms debounce, no Find button).
+         v23.9.312: typing here clears the package
+         search (one search at a time). */
+      if (aInput) {
+        /* v23.9.328: click/focus the associate bar
+           shows every P-1-H batching name; typing
+           filters, clearing shows all again. */
+        var cbtTrkAssocShowAllNow = function () {
+          /* v23.9.329: one search at a time -
+             associate show-all clears package
+             text/results/suggestions, mirror of
+             package suggestions clearing associate. */
+          cbtTrkClearPackageSearch();
+          cbtTrkAssocShowAll = true;
+          cbtTrkRenderAssoc();
+        };
+        aInput.addEventListener('focus',
+          cbtTrkAssocShowAllNow);
+        aInput.addEventListener('click',
+          cbtTrkAssocShowAllNow);
+        aInput.addEventListener('keydown', function (e) {
+          if (e.key === 'Enter') {
+            cbtTrkCancelAssocSearch();
+            cbtTrkRenderAssoc();
+          }
+          if (e.key === 'Escape') {
+            if (cbtTrkBagQrPop) cbtTrkCloseBagQr();
+            else if (cbtTrkItemPop) cbtTrkCloseItemPop();
+            else cbtTrkClosePanel();
+          }
+        });
+        aInput.addEventListener('input', function () {
+          /* v23.9.312: typed here = associate
+             search only; package text/results
+             clear on the first typed character. */
+          if (String(aInput.value || '').trim()) {
+            cbtTrkClearPackageSearch();
+          }
+          cbtTrkCancelAssocSearch();
+          cbtTrkAssocTimer = setTimeout(function () {
+            cbtTrkAssocTimer = null;
+            cbtTrkRenderAssoc();
+          }, AUTO_SEARCH_MS);
+        });
+      }
+    }
+    /* v23.9.308: action-menu top, computed fresh.
+       The Cart Actions overlay is fixed inset:0
+       flex align/justify center; its card is
+       560px logical, zoomed popupZ x
+       RUN_POPUP_BASE_SCALE with the viewport-fit
+       caps applyUiScale uses. So the menu top is
+       (innerHeight - logicalH x zoom) / 2, and
+       its horizontal center is the viewport
+       center - the same justify-content:center
+       this panel uses, so only the top needs
+       setting. A real Cart Actions card in the
+       DOM wins with its actual rect.top. The
+       logical height is the measured one
+       (_cbtActionMenuLogicalH, recorded by
+       applyUiScale) or, before Run ever opens, a
+       650px estimate from the menu CSS (head +
+       lead + five action blocks + note + foot).
+       The dashboard panel/header/Run button do
+       not anchor the action menu, so moving the
+       panel moves neither menu. Returns null only
+       when the viewport height is unreadable. */
+    var CBT_TRK_ACTION_LOGICAL_H_EST = 650;
+    function cbtTrkActionMenuTopPx() {
+      var vh = Number(window.innerHeight) || 0;
+      var vw = Number(window.innerWidth) || 0;
+      if (!(vh > 0)) return null;
+      try {
+        var card = document.getElementById('cbt-afa-card');
+        if (card && !(card.classList &&
+            card.classList.contains(
+              'cbt-afa-missing-qr-card'))) {
+          var title = card.querySelector ?
+            card.querySelector('#cbt-afa-title') : null;
+          if (title && (title.textContent || '').trim() ===
+              'Cart Actions' && card.getBoundingClientRect) {
+            var rect = card.getBoundingClientRect();
+            if (rect && rect.height > 0 &&
+                isFinite(rect.top) && rect.top >= 0) {
+              return Math.round(rect.top);
+            }
+          }
+        }
+      } catch (eCardTop) {}
+      var logicalH =
+        (typeof _cbtActionMenuLogicalH === 'number' &&
+         _cbtActionMenuLogicalH > 1)
+          ? _cbtActionMenuLogicalH
+          : CBT_TRK_ACTION_LOGICAL_H_EST;
+      var popupZ = (typeof cbtResponsivePopupScale ===
+          'function')
+        ? cbtResponsivePopupScale() : 0.7;
+      var base = (typeof RUN_POPUP_BASE_SCALE ===
+          'number' && RUN_POPUP_BASE_SCALE > 0)
+        ? RUN_POPUP_BASE_SCALE : 1.5;
+      var zoom = Math.max(.01, Math.min(popupZ * base,
+        Math.max(1, vw - 24) / 560,
+        Math.max(1, vh - 24) / logicalH));
+      return Math.max(0,
+        Math.round((vh - logicalH * zoom) / 2));
+    }
+    /* Set --cbt-run-top fresh on the panel (list/
+       detail views). The wide items view ignores
+       it (centered, v304). Called on every open,
+       on resize, and when returning from wide. */
+    function cbtTrkPositionPanel() {
+      if (!panel || !panel.style ||
+          !panel.style.setProperty) return null;
+      var top = cbtTrkActionMenuTopPx();
+      if (top == null) {
+        if (panel.style.removeProperty) {
+          panel.style.removeProperty('--cbt-run-top');
+        }
+        return null;
+      }
+      panel.style.setProperty('--cbt-run-top', top + 'px');
+      try {
+        document.documentElement.style.setProperty(
+          '--cbt-run-top', top + 'px');
+      } catch (eRunTopVar) {}
+      return top;
     }
     /* v23.9.288: wide modal only in the Item menu
        (full-photo fit); every other view is the
-       normal modal size. */
+       normal modal size. v23.9.308: returning to
+       list/detail re-anchors to the action-menu
+       top fresh (viewport/scale may have changed
+       while the items menu was up). */
     function cbtTrkSetWide(on) {
       if (panel) panel.classList.toggle('cbt-trk-wide', !!on);
+      if (!on && panel && panel.classList.contains('open')) {
+        cbtTrkPositionPanel();
+      }
+    }
+    /* v23.9.309: auto-refresh while the search
+       menu is open in the list view - no Refresh
+       button. One timeout chain (30s), never a
+       new interval; stops on close and in
+       detail/items, resumes back in the list.
+       Read-only package GET; typed query and
+       results are kept (current search re-run
+       silently, scroll kept), the loaded count/
+       time inside the bar and the P-1-H count
+       inside the associate bar update. */
+    function cbtTrkStopAutoRefresh() {
+      if (cbtTrkAutoRefreshTimer) {
+        clearTimeout(cbtTrkAutoRefreshTimer);
+        cbtTrkAutoRefreshTimer = null;
+      }
+    }
+    function cbtTrkScheduleAutoRefresh() {
+      cbtTrkStopAutoRefresh();
+      if (!cbtTrkIsOpen() || cbtTrkView !== 'list') return;
+      cbtTrkAutoRefreshTimer = setTimeout(function () {
+        cbtTrkAutoRefreshTimer = null;
+        cbtTrkAutoRefreshNow();
+      }, CBT_TRK_AUTO_REFRESH_MS);
+    }
+    function cbtTrkAutoRefreshNow() {
+      if (document.hidden) { cbtTrkScheduleAutoRefresh(); return Promise.resolve(); } /* v343 */
+      if (!cbtTrkIsOpen() || cbtTrkView !== 'list') {
+        cbtTrkStopAutoRefresh();
+        return Promise.resolve();
+      }
+      return cbtTrkGetPackages(true).then(function (list) {
+        if (!cbtTrkIsOpen() || cbtTrkView !== 'list') return;
+        cbtTrkSetMeta(list.length.toLocaleString() +
+          ' packages loaded · ' +
+          new Date(cache.at).toLocaleTimeString());
+        var q = String((input && input.value) || '')
+          .toUpperCase().replace(/[^A-Z0-9]/g, '');
+        if (q.length >= 3 && body) {
+          var wrap = body.querySelector ?
+            body.querySelector('.cbt-trk-listwrap') : null;
+          var keepScroll = wrap ? wrap.scrollTop : 0;
+          var found = cbtTrkSearch(list, q);
+          cbtTrkResults = { q: q, exact: found.exact,
+            partial: found.partial, listLength: list.length };
+          var _sig1 = q + '|' + found.exact.concat(found.partial).map(function(p){return p.scannableId+'@'+(p.lastModified||0);}).join(',');
+          if (body._cbtTrkSig !== _sig1) { body._cbtTrkSig = _sig1; body.innerHTML = cbtTrkListHtml(cbtTrkResults); cbtTrkPreloadResults(cbtTrkResults); }
+          var wrap2 = body.querySelector ?
+            body.querySelector('.cbt-trk-listwrap') : null;
+          if (wrap2 && keepScroll) wrap2.scrollTop = keepScroll;
+        } else if (!q && cbtTrkPkgSuggest && body) {
+          /* v23.9.329: suggestions refresh with the
+             new list, scroll kept. */
+          var swrap = body.querySelector ?
+            body.querySelector('.cbt-trk-listwrap') : null;
+          var sKeep = swrap ? swrap.scrollTop : 0;
+          cbtTrkResults = { q: '',
+            exact: cbtTrkSuggestions(list), partial: [],
+            listLength: list.length, suggest: true };
+          var _sig2 = 'suggest|' + cbtTrkResults.exact.map(function(p){return p.scannableId+'@'+(p.lastModified||0);}).join(',');
+          if (body._cbtTrkSig !== _sig2) { body._cbtTrkSig = _sig2; body.innerHTML = cbtTrkListHtml(cbtTrkResults); cbtTrkPreloadResults(cbtTrkResults); }
+          var swrap2 = body.querySelector ?
+            body.querySelector('.cbt-trk-listwrap') : null;
+          if (swrap2 && sKeep) swrap2.scrollTop = sKeep;
+        }
+        cbtTrkRenderAssoc();
+      }).catch(function () {
+        /* Keep the last good data/text; next
+           cycle retries on its own. */
+      }).then(function () {
+        cbtTrkScheduleAutoRefresh();
+      });
     }
     function cbtTrkOpenPanel() {
       if (!cbtTrkIsStorePage()) return;
+      /* v343: SPA store change without reload. */
+      var _sidNow = cbtTrkStoreId(location.pathname);
+      if (_sidNow && _sidNow !== storeId) { storeId = _sidNow; API = '/api/store/' + storeId + '/packages'; cache = { at: 0, list: [], loading: null, hasLoaded: false, upper: [] }; bagCache = {}; bagCacheAt = {}; cbtTrkP1hCache = {}; cbtTrkAssocCache = {}; }
       cbtTrkRemoveStaleTab();
       if (!panel) cbtTrkBuildPanel();
       /* Angular may have removed the panel/style on a
@@ -18453,6 +20567,12 @@
       if (document.body && panel.parentNode !== document.body) {
         document.body.appendChild(panel);
       }
+      /* v23.9.308: same position as the action
+         menu, always - compute the top fresh on
+         every open (header or Run, Run opened
+         before or not, after resize/scale), never
+         a stale remembered value. */
+      cbtTrkPositionPanel();
       panel.classList.add('open');
       cbtTrkSetWide(false);
       /* Brightness follows the dashboard: re-apply the
@@ -18481,19 +20601,36 @@
          sequence guards also stops anything still
          in flight from repainting into this open. */
       cbtTrkCancelAutoSearch();
+      cbtTrkCancelAssocSearch();
       cbtTrkCloseItemPop();
+      cbtTrkAssocItems = null;
+      cbtTrkAssocShowAll = false;
+      cbtTrkPkgSuggest = false;
       input.value = '';
+      if (aInput) aInput.value = '';
       cbtTrkView = 'list';
+      cbtTrkSyncAssocVisibility();
+      cbtTrkRenderAssoc();
       cbtTrkResults = null;
       cbtTrkDetail = null;
       runSeq++;
       cbtTrkBagSeq++;
       if (body) body.innerHTML = '';
-      setTimeout(function () { input.focus(); input.select(); }, 60);
+      /* v23.9.330: bars start clear AND package
+         suggestions show immediately - opening
+         Search lands on the LAST 4 bar, so he
+         sees results without switching bars.
+         Shown directly here (not left to the
+         focus timeout below). */
+      cbtTrkShowPkgSuggestions();
+      setTimeout(function () {
+        input.focus(); input.select();
+      }, 60);
       cbtTrkGetPackages(false).then(function (l) {
         cbtTrkSetMeta(l.length.toLocaleString() + ' packages loaded · ' +
           new Date(cache.at).toLocaleTimeString());
       }).catch(function () {});
+      cbtTrkScheduleAutoRefresh();
     }
     function cbtTrkClosePanel() {
       /* v23.9.282: closing cancels the pending
@@ -18501,7 +20638,16 @@
          search/lookup, so nothing repaints after
          exit or into the next (clear) open. */
       cbtTrkCancelAutoSearch();
+      cbtTrkCancelAssocSearch();
+      cbtTrkStopAutoRefresh();
+      cbtTrkCloseZoom(); /* v343 */
+      cbtTrkP1hQueue = []; cbtTrkP1hQueued = {}; _cbtTrkAssocPreloadQueue = [];
+      try { cbtTrkPreloadResults(null); } catch(ePre) {}
+      cbtTrkCloseBagQr();
       cbtTrkCloseItemPop();
+      cbtTrkAssocItems = null;
+      cbtTrkAssocShowAll = false;
+      cbtTrkPkgSuggest = false;
       runSeq++;
       cbtTrkBagSeq++;
       cbtTrkView = 'list';
@@ -18518,6 +20664,29 @@
       /* Backdrop click (the overlay itself, outside the centered
          card) closes; clicks inside the card never do. */
       if (e.target === panel) { cbtTrkClosePanel(); return; }
+      /* v23.9.339: bag QR popup - outside click
+         or X closes it only; copy inside works;
+         items menu stays behind. */
+      if (cbtTrkBagQrPop) {
+        if (e.target === cbtTrkBagQrPop) {
+          cbtTrkCloseBagQr();
+          return;
+        }
+        var ba = e.target.closest ?
+          e.target.closest('[data-a]') : null;
+        if (ba && ba.dataset.a === 'bagqr-close') {
+          e.preventDefault();
+          cbtTrkCloseBagQr();
+          return;
+        }
+        if (ba && ba.dataset.a === 'copy') {
+          e.preventDefault();
+          cbtTrkCopy(ba.dataset.id, ba);
+          return;
+        }
+        if (e.target.closest &&
+            e.target.closest('.cbt-trk-bagqrpop')) return;
+      }
       /* v23.9.286: big item popup - outside click or
          X closes it only; copy inside still works;
          other clicks inside never fall through. */
@@ -18558,6 +20727,17 @@
       }
       e.preventDefault();
       var act = a.dataset.a, id = a.dataset.id;
+      if (act === 'backsearch') {
+        /* v23.9.336: left-corner "Back to Search
+           Bar" goes directly to the searching
+           list from items/associate grid
+           (v23.9.338: not on the detail tab),
+           skipping the detail step from items;
+           suggestions/results state is preserved
+           exactly as Back-to-list does. */
+        cbtTrkShowList();
+        return;
+      }
       if (act === 'back') {
         /* v23.9.284: Back goes items menu -> detail
            menu -> ID list -> Run menu. From the list
@@ -18566,7 +20746,8 @@
            (Cart Actions) at the user's request
            (Dec 24, 2026); X/Esc/backdrop still close
            to the dashboard only. */
-        if (cbtTrkView === 'items') cbtTrkShowDetail();
+        if (cbtTrkView === 'associtems') cbtTrkShowList();
+        else if (cbtTrkView === 'items') cbtTrkShowDetail();
         else if (cbtTrkView === 'detail') cbtTrkShowList();
         else {
           cbtTrkClosePanel();
@@ -18576,14 +20757,14 @@
         }
         return;
       }
-      if (act === 'items') { cbtTrkOpenItems(id); return; }
-      if (act === 'package') {
-        /* v23.9.293: "Package" button in the items
-           heading brings him back to the detail menu
-           (QR code + details), same as Back. */
-        if (cbtTrkView === 'items') cbtTrkShowDetail();
+      if (act === 'assoc-p1h') {
+        /* v23.9.327: click a proven P-1-H associate
+           row to see all his P-1-H items grid. */
+        cbtTrkOpenAssocItems(a.dataset.job);
         return;
       }
+      if (act === 'bagqr') { cbtTrkOpenBagQr(id); return; }
+      if (act === 'items') { cbtTrkOpenItems(id); return; }
       if (act === 'itempop') {
         cbtTrkOpenItemPop(parseInt(a.dataset.list, 10),
           a.dataset.other === '1',
@@ -18593,12 +20774,6 @@
       if (act === 'detail') {
         cbtTrkOpenDetail(a.dataset.group, parseInt(a.dataset.idx, 10));
         return;
-      }
-      if (act === 'go') { cbtTrkCancelAutoSearch(); cbtTrkRun(); }
-      if (act === 'refresh') {
-        cbtTrkCancelAutoSearch();
-        cbtTrkSetMeta('Refreshing…');
-        cbtTrkRun(true);
       }
       if (act === 'copy') cbtTrkCopy(id, a);
       if (act === 'zoom') cbtTrkZoom(id);
@@ -18637,7 +20812,8 @@
           countEl.textContent = ' · ' + n + ' item' + (n === 1 ? '' : 's');
         }
       }
-      if (bagCache[id]) { paint(bagCache[id]); return; }
+      var cachedBag = cbtTrkCachedBag(id);
+      if (cachedBag) { paint(cachedBag); return; }
       wrap.innerHTML = '<div class="cbt-trk-msg">Looking up ' + cbtTrkEsc(id) +
         ' on HWMS…</div>';
       cbtTrkGetBag(id).then(paint).catch(function (e) {
@@ -18703,15 +20879,15 @@
           'data-a="itempop-prev" title="Previous item (Left arrow)" ' +
           'aria-label="Previous item"' +
           (atFirst ? ' disabled aria-disabled="true"' : '') +
-          '>\u2039</button>' +
+          '><svg class=\"cbt-trk-popicon\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M14.5 5L8 12l6.5 7\"/></svg></button>' +
         '<div class="cbt-trk-itempop-card">' +
         '<div class="cbt-trk-itempop-pos">' +
           (cbtTrkItemPopIdx + 1) + ' / ' + total + '</div>' +
         '<button type="button" class="cbt-trk-itempop-x" ' +
-          'data-a="itempop-close" title="Close (Esc)">×</button>' +
+          'data-a="itempop-close" title="Close (Esc)" aria-label="Close"><svg class=\"cbt-trk-popicon\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M6 6L18 18M18 6L6 18\"/></svg></button>' +
         '<div class="cbt-trk-itempop-top">' +
           '<div class="cbt-trk-itempop-qr">' + cbtTrkQrSvg(i.asin) + '</div>' +
-          '<img src="https://m.media-amazon.com/images/P/' + cbtTrkEsc(i.asin) +
+          '<img decoding="async" src="https://m.media-amazon.com/images/P/' + cbtTrkEsc(i.asin) +
             '.01._SCLZZZZZZZ_SX320_.jpg" ' +
             'onerror="this.style.visibility=\'hidden\'">' +
         '</div>' +
@@ -18733,9 +20909,11 @@
             (i.total != null ? i.total : '—')) + '</small></div>' +
         '<div class="cbt-trk-itempop-kv">' +
           '<span>Bag (scannable):</span> ' +
-            cbtTrkEsc(l.bag.scannableId || '—') + '<br>' +
+            ((i.bagId || l.bag.scannableId)
+              ? cbtTrkEsc(i.bagId || l.bag.scannableId)
+              : '—') + '<br>' +
           '<span>Last bag location:</span> ' +
-            cbtTrkEsc(l.bag.location || '—') +
+            cbtTrkEsc(i.bagLoc || l.bag.location || '—') +
             (l.zone ? ' &nbsp; <span>Zone:</span> ' + cbtTrkEsc(l.zone) : '') +
             (l.status ? ' &nbsp; <span>Status:</span> ' +
               cbtTrkEsc(l.status) : '') + '<br>' +
@@ -18747,7 +20925,7 @@
           'data-a="itempop-next" title="Next item (Right arrow)" ' +
           'aria-label="Next item"' +
           (atLast ? ' disabled aria-disabled="true"' : '') +
-          '>\u203a</button>';
+          '><svg class=\"cbt-trk-popicon\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M9.5 5L16 12l-6.5 7\"/></svg></button>';
     }
     function cbtTrkOpenItemPop(li, other, ii) {
       if (!panel || !cbtTrkBagRes) return;
@@ -18784,21 +20962,63 @@
       cbtTrkRenderItemPop();
     }
 
-    function cbtTrkZoom(id) {
+    /* v23.9.339: bag QR popup in the middle of
+       the menu - bag scannable ID on top, big
+       QR (own encoder, value = bag ID), copy
+       button, X/outside/Esc closes it only. */
+    function cbtTrkCloseBagQr() {
+      if (!cbtTrkBagQrPop) return;
+      var el = cbtTrkBagQrPop;
+      cbtTrkBagQrPop = null;
+      if (el.parentNode) el.parentNode.removeChild(el);
+      else if (el.remove) el.remove();
+    }
+    function cbtTrkOpenBagQr(id) {
+      if (!panel || !id) return;
+      cbtTrkCloseBagQr();
+      var el = document.createElement('div');
+      el.className = 'cbt-trk-bagqrpop';
+      el.setAttribute('role', 'dialog');
+      el.setAttribute('aria-modal', 'true');
+      el.innerHTML =
+        '<div class="cbt-trk-bagqrpop-card">' +
+        '<button type="button" class="cbt-trk-itempop-x" ' +
+          'data-a="bagqr-close" title="Close (Esc)" ' +
+          'aria-label="Close"><svg class="cbt-trk-popicon" ' +
+          'viewBox="0 0 24 24" fill="none" ' +
+          'stroke="currentColor" stroke-width="2.4" ' +
+          'stroke-linecap="round" aria-hidden="true">' +
+          '<path d="M6 6L18 18M18 6L6 18"/></svg></button>' +
+        '<div class="cbt-trk-bagqrpop-id">' +
+          cbtTrkEsc(id) + '</div>' +
+        '<div class="cbt-trk-bagqrpop-qr">' +
+          cbtTrkQrSvg(id) + '</div>' +
+        '<button type="button" ' +
+          'class="cbt-trk-btn cbt-trk-bagqrpop-copy" ' +
+          'data-a="copy" data-id="' + cbtTrkEsc(id) +
+          '">Copy ID</button></div>';
+      panel.appendChild(el);
+      cbtTrkBagQrPop = el;
+    }
+
+    var _cbtTrkZoomKey = null;
+    function cbtTrkCloseZoom() {
       var old = document.getElementById('cbt-trk-zoom');
       if (old) old.remove();
+      if (_cbtTrkZoomKey) { document.removeEventListener('keydown', _cbtTrkZoomKey); _cbtTrkZoomKey = null; }
+    }
+    function cbtTrkZoom(id) {
+      cbtTrkCloseZoom();
       var z = document.createElement('div');
       z.id = 'cbt-trk-zoom';
       z.innerHTML = '<div class="z">' + cbtTrkQrSvg(id) + '</div>' +
         '<div class="t">' + cbtTrkEsc(id) + '</div>' +
         '<div style="color:#8b99aa;font-size:13px">Click anywhere / Esc to close</div>';
-      z.onclick = function () { z.remove(); };
-      document.addEventListener('keydown', function k(ev) {
-        if (ev.key === 'Escape') {
-          z.remove();
-          document.removeEventListener('keydown', k);
-        }
-      });
+      z.onclick = function () { cbtTrkCloseZoom(); };
+      _cbtTrkZoomKey = function (ev) {
+        if (ev.key === 'Escape') cbtTrkCloseZoom();
+      };
+      document.addEventListener('keydown', _cbtTrkZoomKey);
       document.body.appendChild(z);
     }
 
@@ -18807,7 +21027,7 @@
        number (the cart stays in the detail Location
        line). */
     function cbtTrkRow(p, group, idx, q) {
-      return '<div class="cbt-trk-idrow" role="button" tabindex="0" ' +
+      return '<div class="cbt-trk-idrow cbt-trk-rowtext" role="button" tabindex="0" ' +
         'data-a="detail" data-group="' + group + '" data-idx="' + idx +
         '" title="Show details">' +
         cbtTrkHighlight(p.scannableId, q) + '</div>';
@@ -18823,26 +21043,31 @@
             return cbtTrkRow(p, group, i, q);
           }).join('') + '</div>';
       };
+      /* v23.9.324: no heading text on search (user
+         Dec 26, 2026 1:46pm - NO ID ENDS IN / MATCH
+         ENDING IN / ALSO CONTAINS all removed).
+         Blank .cbt-trk-sec spacer keeps the exact
+         space between search bar and results, and
+         between exact/contains groups. Order exact
+         first then contains unchanged. Associate
+         search already has no heading, same spacing.
+         No-match message row stays as result. */
+      var blankSec = '<div class="cbt-trk-sec" aria-hidden="true">&nbsp;</div>';
       var html = '<div class="cbt-trk-listwrap">';
-      if (exact.length === 1) {
-        html += '<div class="cbt-trk-sec">1 match ending in ' +
-          cbtTrkEsc(q) + '</div>' + grid(exact, 'exact');
-      } else if (exact.length > 1) {
-        html += '<div class="cbt-trk-sec"><b>' + exact.length +
-          ' packages</b> end in <b>' + cbtTrkEsc(q) +
-          '</b> — tap an ID, newest first</div>';
-        html += grid(exact, 'exact');
+      if (exact.length) {
+        html += blankSec + grid(exact, 'exact');
       }
       if (partial.length) {
-        html += '<div class="cbt-trk-sec">' +
-          (exact.length ? 'Also contains' : 'No ID ends in') + ' ' +
-          cbtTrkEsc(q) +
-          (exact.length ? '' : ' — these contain it somewhere') +
-          ' (' + partial.length + ')</div>';
-        html += grid(partial, 'partial');
+        html += blankSec + grid(partial, 'partial');
       }
       html += '</div>';
       if (!exact.length && !partial.length) {
+        if (res.suggest) {
+          return '<div class="cbt-trk-listwrap">' +
+            blankSec +
+            '<div class="cbt-trk-msg">No packages ' +
+            'loaded yet.</div></div>';
+        }
         html = '<div class="cbt-trk-msg err">No package found for <b>' +
           cbtTrkEsc(q) + '</b>.<br><br>' +
           '• Double-check the letters with the DP (0/O, 1/I, 5/S, 8/B ' +
@@ -18850,22 +21075,40 @@
           '• COMO only returns the newest ~' +
           res.listLength.toLocaleString() +
           ' packages - very old ones may not be in the list.<br>' +
-          '• Hit Refresh data if it was just slammed.</div>';
+          '• Data refreshes on its own every 30 seconds.</div>';
       }
       return html;
     }
     function cbtTrkShowList() {
       cbtTrkCloseItemPop();
+      cbtTrkAssocItems = null;
       cbtTrkBagSeq++;
       /* v23.9.298: the list stays in the narrow modal
          however many matches - one column of always-
          big rows, scrolling inside the list. */
       cbtTrkSetWide(false);
       cbtTrkView = 'list';
+      cbtTrkSyncAssocVisibility();
+      cbtTrkRenderAssoc();
+      cbtTrkScheduleAutoRefresh();
       cbtTrkDetail = null;
       if (body && cbtTrkResults) {
         body.innerHTML = cbtTrkListHtml(cbtTrkResults);
         body.scrollTop = 0;
+        cbtTrkPreloadResults(cbtTrkResults);
+      } else if (body) {
+        /* Back from associate items with no package
+           search: no stale grid behind the bars,
+           associate rows stay (one search). With
+           no associate search either and the
+           package bar empty (v23.9.330), package
+           suggestions show, same as opening. */
+        body.innerHTML = '';
+        if (input && !input.value &&
+            !cbtTrkAssocShowAll &&
+            !(aInput && String(aInput.value || '').trim())) {
+          cbtTrkShowPkgSuggestions();
+        }
       }
     }
     function cbtTrkOpenDetail(group, idx) {
@@ -18879,6 +21122,11 @@
     }
     function cbtTrkShowDetail() {
       if (!cbtTrkDetail || !body) return;
+      /* v23.9.315: bars hidden here - blur so typing
+         cannot auto-search away; query intact. */
+      if (input && typeof input.blur === 'function') input.blur();
+      if (aInput && typeof aInput.blur === 'function') aInput.blur();
+      cbtTrkStopAutoRefresh();
       cbtTrkCloseItemPop();
       cbtTrkBagSeq++;
       /* v23.9.291: detail is normal modal size again
@@ -18886,6 +21134,7 @@
          no items section below. */
       cbtTrkSetWide(false);
       cbtTrkView = 'detail';
+      cbtTrkSyncAssocVisibility();
       body.innerHTML = cbtTrkCard(cbtTrkDetail.p, cbtTrkDetail.q,
         false, true);
       body.scrollTop = 0;
@@ -18900,6 +21149,7 @@
        header/meta, v286 2-column grid of item cards. */
     function cbtTrkOpenItems(id) {
       if (!body || !id) return;
+      cbtTrkStopAutoRefresh();
       cbtTrkCloseItemPop();
       /* v23.9.299: search bar hidden here - blur it
          so typing cannot auto-search away; the
@@ -18907,15 +21157,18 @@
       if (input && typeof input.blur === 'function') {
         input.blur();
       }
+      if (aInput && typeof aInput.blur === 'function') {
+        aInput.blur();
+      }
       cbtTrkSetWide(true);
       cbtTrkView = 'items';
+      cbtTrkSyncAssocVisibility();
       body.innerHTML =
         '<div class="cbt-trk-items-hd">' +
           '<div class="cbt-trk-items-title">Items' +
             '<span class="cbt-trk-items-count"></span></div>' +
-          '<button type="button" class="cbt-trk-packagebtn" ' +
-            'data-a="package">Package</button>' +
-          '<div class="cbt-trk-items-id">' + cbtTrkEsc(id) + '</div>' +
+          '<div class="cbt-trk-items-id">' +
+            cbtTrkBagIdHtml(id) + '</div>' +
         '</div>' +
         '<div class="cbt-trk-bagwrap">' +
           '<div class="cbt-trk-msg">Looking up ' + cbtTrkEsc(id) +
@@ -18934,7 +21187,7 @@
           (detail ? ' detail' : '') + '">' +
         (detail
           ? '<div class="cbt-trk-detail-id">' +
-            cbtTrkHighlight(id, q) + '</div>'
+            (id ? cbtTrkEsc(id) : '—') + '</div>'
           : '') +
         '<div class="cbt-trk-qr' + (detail ? ' big' : '') +
           '" data-id="' + cbtTrkEsc(id) +
@@ -18982,11 +21235,16 @@
       cbtTrkSetWide(false);
       cbtTrkBagSeq++;
       var q = String(input.value || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (!q && cbtTrkPkgSuggest && !force) {
+        cbtTrkShowPkgSuggestions();
+        return Promise.resolve();
+      }
       if (q.length < 3) {
         /* No letters / under 3: results area stays empty,
            no hint, no stale cards. Refresh (force) still
            reloads the package list and meta line only. */
         cbtTrkView = 'list';
+        cbtTrkSyncAssocVisibility();
         cbtTrkResults = null;
         body.innerHTML = '';
         if (!force) return Promise.resolve();
@@ -19004,6 +21262,7 @@
       }
       /* Typing a new search returns to the list view. */
       cbtTrkView = 'list';
+      cbtTrkSyncAssocVisibility();
       cbtTrkDetail = null;
       body.innerHTML = '<div class="cbt-trk-msg">Searching COMO packages…</div>';
       return cbtTrkGetPackages(!!force).then(function (list) {
@@ -19019,10 +21278,14 @@
            big rows, list scrolls. */
         cbtTrkSetWide(false);
         body.innerHTML = cbtTrkListHtml(cbtTrkResults);
+        /* v23.9.311: preload HWMS items for the top
+           matches right now, in the background. */
+        cbtTrkPreloadResults(cbtTrkResults);
         return null;
       }).catch(function (e) {
         if (seq === runSeq) {
           cbtTrkView = 'list';
+          cbtTrkSyncAssocVisibility();
           cbtTrkResults = null;
           body.innerHTML = '<div class="cbt-trk-msg err">Could not load packages: ' +
             cbtTrkEsc(e.message) + '</div>';
@@ -19079,6 +21342,16 @@
       if (!cbtTrkIsStorePage()) return;
       if (typeof cbtAuthPage === 'function' && cbtAuthPage()) return;
       inited = true;
+      /* v23.9.308: keep the search menu at the
+         action-menu position if the window is
+         resized while it is open (list/detail;
+         the wide items menu stays centered). */
+      window.addEventListener('resize', function () {
+        if (cbtTrkIsOpen() && panel &&
+            !panel.classList.contains('cbt-trk-wide')) {
+          cbtTrkPositionPanel();
+        }
+      });
       cbtTrkRemoveStaleTab();
       cbtTrkFillPackagesFilter();
       window.addEventListener('hashchange', cbtTrkFillPackagesFilter);
@@ -19096,6 +21369,9 @@
           return;
         }
         if (e.key !== 'Escape') return;
+        /* v23.9.339: Esc closes the bag QR popup
+           only; the modal stays open. */
+        if (cbtTrkBagQrPop) { cbtTrkCloseBagQr(); return; }
         /* v23.9.286: Esc closes the big item popup
            only; the modal stays open. */
         if (cbtTrkItemPop) { cbtTrkCloseItemPop(); return; }
@@ -19135,16 +21411,65 @@
         showList: cbtTrkShowList,
         getView: function () { return cbtTrkView; },
         loadBag: cbtTrkLoadBag,
+        getBag: cbtTrkGetBag,
+        cachedBag: cbtTrkCachedBag,
+        preloadResults: cbtTrkPreloadResults,
+        preloadState: function () {
+          return { queued: cbtTrkPreloadQueue.length,
+            active: cbtTrkPreloadActive,
+            gen: cbtTrkPreloadGen,
+            photos: Object.keys(cbtTrkPhotoWarm).length };
+        },
         run: cbtTrkRun,
+        batchingAssociates: cbtTrkBatchingAssociates,
+        assocHtml: cbtTrkAssocHtml,
+        renderAssoc: cbtTrkRenderAssoc,
+        p1hExtract: cbtTrkP1hExtract,
+        p1hEnsure: cbtTrkP1hEnsure,
+        p1hFetch: cbtTrkP1hFetch,
+        p1hState: cbtTrkP1hState,
+        p1hCache: function () { return cbtTrkP1hCache; },
+        openAssocItems: cbtTrkOpenAssocItems,
+        assocLoad: cbtTrkAssocLoad,
+        assocPreload: cbtTrkAssocPreload,
+        assocCache: function () {
+          return cbtTrkAssocCache;
+        },
+        getAssocShowAll: function () {
+          return cbtTrkAssocShowAll;
+        },
+        suggestions: cbtTrkSuggestions,
+        showPkgSuggestions: cbtTrkShowPkgSuggestions,
+        getPkgSuggest: function () {
+          return cbtTrkPkgSuggest;
+        },
+        assocItemsCollect: cbtTrkAssocItemsCollect,
+        getAssocItems: function () {
+          return cbtTrkAssocItems;
+        },
+        getAssocInput: function () { return aInput; },
+        getAssocRes: function () { return aRes; },
         onPanelClick: cbtTrkOnPanelClick,
         bagHtml: cbtTrkBagHtml,
+        bagIdHtml: cbtTrkBagIdHtml,
+        openBagQr: cbtTrkOpenBagQr,
+        closeBagQr: cbtTrkCloseBagQr,
+        getBagQrPop: function () { return cbtTrkBagQrPop; },
         itemTier: cbtTrkItemTier,
         setWide: cbtTrkSetWide,
+        actionMenuTopPx: cbtTrkActionMenuTopPx,
+        positionPanel: cbtTrkPositionPanel,
         removeStaleTab: cbtTrkRemoveStaleTab,
         css: CBT_TRK_CSS,
         openPanel: cbtTrkOpenPanel,
         closePanel: cbtTrkClosePanel,
         autoSearchMs: AUTO_SEARCH_MS,
+        autoRefreshMs: CBT_TRK_AUTO_REFRESH_MS,
+        autoRefreshNow: cbtTrkAutoRefreshNow,
+        hasAutoRefreshTimer: function () {
+          return !!cbtTrkAutoRefreshTimer;
+        },
+        getAssocMeta: function () { return aMeta; },
         hasAutoTimer: function () { return !!cbtTrkAutoTimer; },
         isOpen: cbtTrkIsOpen,
         getPanel: function () { return panel; },
