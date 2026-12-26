@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.344
+// @version      23.9.346
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399DD'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399DF'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399DD', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.344');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399DF', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.346');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -18500,9 +18500,8 @@
                 (i.total != null ? i.total : '—')) + '</small></div>' +
             '</div></div></div>';
         };
-        /* v23.9.327: assoc layout = same bag box +
-           item grid, associate heading instead of
-           procurement-list meta. */
+        /* v23.9.346: assoc layout restored for the
+           Show item grid behind the QR view. */
         var assocHd = layout === 'assoc';
         return '<div class="cbt-trk-bag">' +
           '<div class="cbt-trk-bag-hd"><b>' + l.items.length +
@@ -19271,6 +19270,32 @@
       'background:var(--trk-sec-hover)}' +
     '#' + PANEL_ID + ' .cbt-trk-bagqricon .cbt-trk-popicon{' +
       'width:14px;height:14px}' +
+    /* v23.9.345: associate P-1-H QR view (user
+       Dec 26, 2026 5:54pm): one big QR at a
+       time like v306, arrows beside it, no
+       wrap; centered narrow menu like detail. */
+    '#' + PANEL_ID + ' .cbt-trk-assocqr{text-align:center}' +
+    '#' + PANEL_ID + ' .cbt-trk-assocqr-hd{font-size:20px;' +
+      'font-weight:700;margin-bottom:4px}' +
+    '#' + PANEL_ID + ' .cbt-trk-assocqr-sub{font-size:13px;' +
+      'color:var(--trk-muted);margin-bottom:12px}' +
+    '#' + PANEL_ID + ' .cbt-trk-assocqr-row{display:flex;' +
+      'align-items:center;justify-content:center;gap:14px}' +
+    '#' + PANEL_ID + ' .cbt-trk-assocqr-qr{width:min(300px,44vh);' +
+      'height:min(300px,44vh);background:#fff;' +
+      'border:1.5px solid var(--trk-border2);' +
+      'border-radius:12px;padding:10px;box-sizing:border-box}' +
+    '#' + PANEL_ID + ' .cbt-trk-assocqr-qr svg{width:100%;height:100%}' +
+    '#' + PANEL_ID + ' .cbt-trk-assocqr-id{font:700 20px ' +
+      'var(--cb-mono,Consolas,monospace);letter-spacing:1px;' +
+      'margin-top:14px}' +
+    '#' + PANEL_ID + ' .cbt-trk-assocqr-loc{font-size:15px;' +
+      'color:var(--trk-text2);margin-top:4px}' +
+    '#' + PANEL_ID + ' .cbt-trk-assocqr-pos{font-size:14px;' +
+      'font-weight:700;color:var(--trk-muted);margin-top:8px}' +
+    '#' + PANEL_ID + ' .cbt-trk-assocqr-btns{display:flex;' +
+      'justify-content:center;gap:8px;margin-top:12px}' +
+    '#' + PANEL_ID + ' .cbt-trk-assocqr-copy{margin-top:0}' +
     '#' + PANEL_ID + ' .cbt-trk-bagqrpop{position:fixed;' +
       'inset:0;z-index:100002;display:flex;' +
       'align-items:center;justify-content:center;' +
@@ -19321,18 +19346,18 @@
     var cbtTrkP1hQueued = {};
     var cbtTrkP1hActive = 0;
     var cbtTrkP1hPumpTimer = null;
-    /* v23.9.327: associate P-1-H items grid state
-       ({jobId,name,ref,entries,items,failures}). */
-    var cbtTrkAssocItems = null;
-    /* v23.9.328: collected associate items cache
-       per jobId ({key,at,entries,result,partial,
-       callbacks,promise}); show-all flag set by
+    /* v23.9.345: associate P-1-H QR view state
+       ({jobId,name,ref,entries,idx,loading,
+       error}); clicking a name shows the QR code
+       first. v23.9.346: Show item button on that
+       view opens the v327 items grid behind it
+       (state + v328 collected cache/preload
+       restored, capped); show-all flag set by
        clicking/focusing the empty associate bar. */
+    var cbtTrkAssocQr = null;
+    var cbtTrkAssocItems = null;
     var cbtTrkAssocCache = {};
     var cbtTrkAssocShowAll = false;
-    /* v23.9.329: package suggestions flag (set by
-       clicking/focusing the empty LAST 4 bar, and
-       since v330 by opening Search itself). */
     var cbtTrkPkgSuggest = false;
     var CBT_TRK_ASSOC_CACHE_MS = 90 * 1000;
     var CBT_TRK_ASSOC_PRELOAD_MAX = 8;
@@ -19711,7 +19736,8 @@
       /* v23.9.328: empty bar shows all P-1-H rows
          only after he clicks/focuses it; typing
          filters. Shown rows preload their items
-         in the background so click is instant. */
+         in the background (capped 2 associates)
+         so Show item behind the QR view is fast. */
       if (q || cbtTrkAssocShowAll) {
         cbtTrkAssocPreload(confirmed);
       }
@@ -19744,7 +19770,7 @@
         }
         return '<div class="cbt-trk-assocrow" role="button" ' +
           'tabindex="0" data-a="assoc-p1h" data-job="' +
-          cbtTrkEsc(r.jobId) + '" title="Show P-1-H items">' +
+          cbtTrkEsc(r.jobId) + '" title="Show P-1-H QR code">' +
           '<span class="cbt-trk-assocname cbt-trk-rowtext">' +
             cbtTrkHighlight(r.name, q) + '</span>' +
           '<span class="cbt-trk-assocmeta">' +
@@ -19767,6 +19793,189 @@
       if (panel) {
         panel.classList.toggle('cbt-trk-assocactive',
           !!_html);
+      }
+    }
+    /* v23.9.345: associate P-1-H QR view, like
+       v306 (user Dec 26, 2026 5:54pm: click a
+       user/associate name, see the P-1-H QR
+       code instead of the item). One big QR at
+       a time, value = P-1-H bag/package
+       scannable ID, location text under it,
+       associate name + cart heading, prev/next
+       arrows clamped (no wrap), n/total, Copy
+       ID. Entries are the already-proven P-1-H
+       {location, scannableId} list - no HWMS
+       item lookup, no preload. */
+    function cbtTrkAssocQrHtml(st) {
+      var hd = '<div class="cbt-trk-assocqr">' +
+        '<div class="cbt-trk-assocqr-hd">' +
+          cbtTrkEsc(st.name) + '</div>' +
+        '<div class="cbt-trk-assocqr-sub">' +
+          (st.ref ? 'Cart ' + cbtTrkEsc(st.ref) +
+            ' · ' : '') + 'P-1-H QR code</div>';
+      if (st.loading) {
+        return hd + '<div class="cbt-trk-msg">' +
+          'Loading P-1-H QR code…</div></div>';
+      }
+      if (st.error) {
+        return hd + '<div class="cbt-trk-msg err">' +
+          'Could not check P-1-H for this cart ' +
+          'right now.</div></div>';
+      }
+      var entries = st.entries || [];
+      if (!entries.length) {
+        return hd + '<div class="cbt-trk-msg">' +
+          'No P-1-H in this cart right now.' +
+          '</div></div>';
+      }
+      var idx = Math.max(0, Math.min(st.idx,
+        entries.length - 1));
+      var en = entries[idx];
+      var arrow = function (dir, label, path, off) {
+        return '<button type="button" ' +
+          'class="cbt-trk-itempop-nav" data-a="' +
+          (dir < 0 ? 'assocqr-prev' : 'assocqr-next') +
+          '" title="' + label + '" aria-label="' +
+          label + '"' +
+          (off ? ' disabled aria-disabled="true"' : '') +
+          '><svg class="cbt-trk-popicon" ' +
+          'viewBox="0 0 24 24" fill="none" ' +
+          'stroke="currentColor" stroke-width="2.6" ' +
+          'stroke-linecap="round" ' +
+          'stroke-linejoin="round" ' +
+          'aria-hidden="true"><path d="' + path +
+          '"/></svg></button>';
+      };
+      return hd +
+        '<div class="cbt-trk-assocqr-row">' +
+          arrow(-1, 'Previous P-1-H QR code',
+            'M14.5 5L8 12l6.5 7', idx <= 0) +
+          '<div class="cbt-trk-assocqr-qr">' +
+            cbtTrkQrSvg(en.scannableId) + '</div>' +
+          arrow(1, 'Next P-1-H QR code',
+            'M9.5 5L16 12l-6.5 7',
+            idx >= entries.length - 1) +
+        '</div>' +
+        '<div class="cbt-trk-assocqr-id">' +
+          cbtTrkEsc(en.scannableId) + '</div>' +
+        '<div class="cbt-trk-assocqr-loc">' +
+          cbtTrkEsc(en.location) + '</div>' +
+        '<div class="cbt-trk-assocqr-pos">' +
+          (idx + 1) + ' / ' + entries.length +
+          '</div>' +
+        '<div class="cbt-trk-assocqr-btns">' +
+        '<button type="button" ' +
+          'class="cbt-trk-btn cbt-trk-assocqr-copy" ' +
+          'data-a="copy" data-id="' +
+          cbtTrkEsc(en.scannableId) +
+          '">Copy ID</button>' +
+        /* v23.9.346: Show item (user 6:02pm) -
+           all P-1-H items grid behind the QR. */
+        '<button type="button" ' +
+          'class="cbt-trk-btn cbt-trk-showitem" ' +
+          'data-a="assoc-show-item" data-job="' +
+          cbtTrkEsc(st.jobId) +
+          '">Show item</button></div></div>';
+    }
+    function cbtTrkRenderAssocQr() {
+      if (!body || !cbtTrkAssocQr) return;
+      body.innerHTML = cbtTrkAssocQrHtml(cbtTrkAssocQr);
+      body.scrollTop = 0;
+    }
+    /* v23.9.346: Back from the items grid returns
+       to the associate QR view (state kept). */
+    function cbtTrkShowAssocQr() {
+      if (!panel || !body || !cbtTrkAssocQr) {
+        cbtTrkShowList();
+        return;
+      }
+      cbtTrkStopAutoRefresh();
+      cbtTrkCloseItemPop();
+      cbtTrkCloseBagQr();
+      cbtTrkAssocItems = null;
+      cbtTrkBagSeq++;
+      cbtTrkSetWide(false);
+      cbtTrkView = 'assocqr';
+      cbtTrkSyncAssocVisibility();
+      cbtTrkRenderAssocQr();
+    }
+    function cbtTrkNavAssocQr(dir) {
+      var st = cbtTrkAssocQr;
+      if (!st || !st.entries || !st.entries.length) {
+        return;
+      }
+      var next = st.idx + (dir > 0 ? 1 : -1);
+      /* Clamp, never wrap (same as item popup). */
+      if (next < 0) next = 0;
+      if (next > st.entries.length - 1) {
+        next = st.entries.length - 1;
+      }
+      if (next === st.idx) return;
+      st.idx = next;
+      cbtTrkRenderAssocQr();
+    }
+    function cbtTrkOpenAssocQr(jobId) {
+      if (!panel || !body || !jobId) return;
+      jobId = String(jobId);
+      var row = cbtTrkBatchingAssociates().filter(
+        function (r) { return r.jobId === jobId; })[0];
+      var name = row ? row.name : jobId;
+      var ref = row ? row.ref : '';
+      cbtTrkStopAutoRefresh();
+      cbtTrkCloseItemPop();
+      cbtTrkCloseBagQr();
+      if (input && typeof input.blur === 'function') {
+        input.blur();
+      }
+      if (aInput && typeof aInput.blur === 'function') {
+        aInput.blur();
+      }
+      var seq = ++cbtTrkBagSeq; runSeq++;
+      cbtTrkAssocQr = {
+        jobId: jobId, name: name, ref: ref,
+        entries: [], idx: 0, loading: true,
+        error: false
+      };
+      cbtTrkSetWide(false);
+      cbtTrkView = 'assocqr';
+      cbtTrkSyncAssocVisibility();
+      cbtTrkRenderAssocQr();
+      function alive() {
+        return seq === cbtTrkBagSeq &&
+          cbtTrkView === 'assocqr' &&
+          cbtTrkAssocQr &&
+          cbtTrkAssocQr.jobId === jobId;
+      }
+      function paint(entry) {
+        if (!alive()) return;
+        cbtTrkAssocQr.loading = false;
+        if (!entry || entry.error) {
+          cbtTrkAssocQr.error = true;
+          cbtTrkAssocQr.entries = [];
+        } else {
+          /* Dedupe by scannable ID, order kept
+             (extract already sorts location/ID). */
+          var seen = {}, uniq = [];
+          (entry.items || []).forEach(function (en) {
+            var sid = String(
+              (en && en.scannableId) || '');
+            if (!sid || seen[sid]) return;
+            seen[sid] = true;
+            uniq.push(en);
+          });
+          cbtTrkAssocQr.entries = uniq;
+        }
+        cbtTrkAssocQr.idx = 0;
+        cbtTrkRenderAssocQr();
+      }
+      var cached = cbtTrkP1hCache[jobId];
+      if (cbtTrkP1hFresh(cached)) {
+        /* Proven entries paint in the click
+           itself, like v306. */
+        paint(cached);
+      } else {
+        cbtTrkP1hFetch(jobId).then(paint)
+          .catch(function () { paint(null); });
       }
     }
     /* v23.9.327: associate P-1-H items grid.
@@ -19967,8 +20176,16 @@
         function (r) { return r.jobId === jobId; })[0];
       var name = row ? row.name : jobId;
       var ref = row ? row.ref : '';
+      /* v23.9.346: opened from the associate QR
+         view - keep its name/cart even if the
+         associate just stopped batching. */
+      if (cbtTrkAssocQr && cbtTrkAssocQr.jobId === jobId) {
+        name = cbtTrkAssocQr.name || name;
+        ref = cbtTrkAssocQr.ref || ref;
+      }
       cbtTrkStopAutoRefresh();
       cbtTrkCloseItemPop();
+      cbtTrkCloseBagQr();
       if (input && typeof input.blur === 'function') {
         input.blur();
       }
@@ -20148,7 +20365,8 @@
            Back detail/items->list stays centered. */
         panel.classList.toggle('cbt-trk-centered',
           cbtTrkView === 'list' ||
-          cbtTrkView === 'detail');
+          cbtTrkView === 'detail' ||
+          cbtTrkView === 'assocqr');
       }
     }
 
@@ -20191,13 +20409,13 @@
       panel.querySelector('.cbt-trk-x').onclick = cbtTrkClosePanel;
       panel.addEventListener('click', cbtTrkOnPanelClick);
       panel.addEventListener('keydown', function (e) {
-        /* v23.9.327: Enter/Space on an associate
-           row opens his P-1-H items grid. */
+        /* v23.9.345: Enter/Space on an associate
+           row opens his P-1-H QR code view. */
         var aRow = e.target.closest ?
           e.target.closest('.cbt-trk-assocrow') : null;
         if (aRow && (e.key === 'Enter' || e.key === ' ')) {
           e.preventDefault();
-          cbtTrkOpenAssocItems(aRow.dataset.job);
+          cbtTrkOpenAssocQr(aRow.dataset.job);
           return;
         }
         /* v23.9.339: Esc closes the bag QR popup
@@ -20225,6 +20443,15 @@
           e.preventDefault();
           e.stopPropagation();
           cbtTrkNavItemPop(e.key === 'ArrowRight' ? 1 : -1);
+          return;
+        }
+        /* v23.9.345: Left/Right cycle P-1-H QR
+           codes in the associate QR view. */
+        if (cbtTrkView === 'assocqr' && !cbtTrkBagQrPop &&
+            (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+          e.preventDefault();
+          e.stopPropagation();
+          cbtTrkNavAssocQr(e.key === 'ArrowRight' ? 1 : -1);
           return;
         }
         /* v23.9.339: Enter/Space on the bag
@@ -20583,6 +20810,7 @@
       cbtTrkCancelAutoSearch();
       cbtTrkCancelAssocSearch();
       cbtTrkCloseItemPop();
+      cbtTrkAssocQr = null;
       cbtTrkAssocItems = null;
       cbtTrkAssocShowAll = false;
       cbtTrkPkgSuggest = false;
@@ -20625,6 +20853,7 @@
       try { cbtTrkPreloadResults(null); } catch(ePre) {}
       cbtTrkCloseBagQr();
       cbtTrkCloseItemPop();
+      cbtTrkAssocQr = null;
       cbtTrkAssocItems = null;
       cbtTrkAssocShowAll = false;
       cbtTrkPkgSuggest = false;
@@ -20715,7 +20944,8 @@
            (Cart Actions) at the user's request
            (Dec 24, 2026); X/Esc/backdrop still close
            to the dashboard only. */
-        if (cbtTrkView === 'associtems') cbtTrkShowList();
+        if (cbtTrkView === 'associtems') cbtTrkShowAssocQr();
+        else if (cbtTrkView === 'assocqr') cbtTrkShowList();
         else if (cbtTrkView === 'items') cbtTrkShowDetail();
         else if (cbtTrkView === 'detail') cbtTrkShowList();
         else {
@@ -20727,9 +20957,23 @@
         return;
       }
       if (act === 'assoc-p1h') {
-        /* v23.9.327: click a proven P-1-H associate
-           row to see all his P-1-H items grid. */
+        /* v23.9.345: click a proven P-1-H associate
+           row to see his P-1-H QR code (not items). */
+        cbtTrkOpenAssocQr(a.dataset.job);
+        return;
+      }
+      if (act === 'assoc-show-item') {
+        /* v23.9.346: Show item on the QR view ->
+           all P-1-H items grid. */
         cbtTrkOpenAssocItems(a.dataset.job);
+        return;
+      }
+      if (act === 'assocqr-prev' ||
+          act === 'assocqr-next') {
+        if (!a.disabled) {
+          cbtTrkNavAssocQr(
+            act === 'assocqr-next' ? 1 : -1);
+        }
         return;
       }
       if (act === 'bagqr') { cbtTrkOpenBagQr(id); return; }
@@ -21050,6 +21294,7 @@
     }
     function cbtTrkShowList() {
       cbtTrkCloseItemPop();
+      cbtTrkAssocQr = null;
       cbtTrkAssocItems = null;
       cbtTrkBagSeq++;
       /* v23.9.298: the list stays in the narrow modal
@@ -21066,7 +21311,7 @@
         body.scrollTop = 0;
         cbtTrkPreloadResults(cbtTrkResults);
       } else if (body) {
-        /* Back from associate items with no package
+        /* Back from associate QR/items, no package
            search: no stale grid behind the bars,
            associate rows stay (one search). With
            no associate search either and the
@@ -21337,6 +21582,16 @@
           cbtTrkNavItemPop(e.key === 'ArrowRight' ? 1 : -1);
           return;
         }
+        /* v23.9.345: same for associate P-1-H QR
+           view when focus is outside the panel. */
+        if (cbtTrkIsOpen() && cbtTrkView === 'assocqr' &&
+            !cbtTrkBagQrPop &&
+            (e.key === 'ArrowLeft' || e.key === 'ArrowRight') &&
+            !document.getElementById('cbt-trk-zoom')) {
+          e.preventDefault();
+          cbtTrkNavAssocQr(e.key === 'ArrowRight' ? 1 : -1);
+          return;
+        }
         if (e.key !== 'Escape') return;
         /* v23.9.339: Esc closes the bag QR popup
            only; the modal stays open. */
@@ -21398,11 +21653,22 @@
         p1hFetch: cbtTrkP1hFetch,
         p1hState: cbtTrkP1hState,
         p1hCache: function () { return cbtTrkP1hCache; },
+        openAssocQr: cbtTrkOpenAssocQr,
+        navAssocQr: cbtTrkNavAssocQr,
+        assocQrHtml: cbtTrkAssocQrHtml,
+        getAssocQr: function () {
+          return cbtTrkAssocQr;
+        },
         openAssocItems: cbtTrkOpenAssocItems,
+        showAssocQr: cbtTrkShowAssocQr,
         assocLoad: cbtTrkAssocLoad,
         assocPreload: cbtTrkAssocPreload,
         assocCache: function () {
           return cbtTrkAssocCache;
+        },
+        assocItemsCollect: cbtTrkAssocItemsCollect,
+        getAssocItems: function () {
+          return cbtTrkAssocItems;
         },
         getAssocShowAll: function () {
           return cbtTrkAssocShowAll;
@@ -21412,10 +21678,7 @@
         getPkgSuggest: function () {
           return cbtTrkPkgSuggest;
         },
-        assocItemsCollect: cbtTrkAssocItemsCollect,
-        getAssocItems: function () {
-          return cbtTrkAssocItems;
-        },
+
         getAssocInput: function () { return aInput; },
         getAssocRes: function () { return aRes; },
         onPanelClick: cbtTrkOnPanelClick,

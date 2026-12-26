@@ -2,7 +2,7 @@
 
 A Tampermonkey userscript for the Amazon Fresh COMO Operations Dashboard that helps dispatchers manage batching tasks, associates, deadlines, cart actions, and staffing more efficiently.
 
-**Current documented release: v23.9.344**
+**Current documented release: v23.9.346**
 
 Latest update: deep bug and lag audit — duplicate Auto Complete protection, faster search, less page scanning, capped preloads, and smoother progress lists.
 
@@ -297,7 +297,8 @@ Open with the blue **🔍** button in the dashboard header, or **▶ Search Pack
 - Second search bar below the package bar: **ASSOCIATE NAME**
 - Click it to see all associates **currently batching** whose cart has **P-1-H** items, with a **N P-1-H** badge
 - Typing filters by name; associates who are not batching never appear
-- Click an associate to see all their P-1-H items in the same even-box grid, then click an item for the big scan popup
+- Click an associate to see their P-1-H QR code first (arrows move between bags)
+- Press **Show item** there to see all their P-1-H items in the same even-box grid, then click an item for the big scan popup
 - Item data preloads in the background (capped, so it does not slow the page), so opening items is fast
 
 Search Package is read-only. It does not change any package, cart, or task.
@@ -402,7 +403,7 @@ Performance optimizations include:
 - a maximum of two paced P-1-H detail requests at once
 - direct task-to-row highlight updates instead of rescanning every row after each response
 - longer retry backoff after failed detail requests
-- deep bug/lag audit in v23.9.344: no whole-page auth scanning, capped preloads, identical re-renders skipped, QR cache, capped caches
+- deep bug/lag audit in v23.9.346: no whole-page auth scanning, capped preloads, identical re-renders skipped, QR cache, capped caches
 
 The goal is to add dispatcher tools without making the normal COMO website feel slow.
 
@@ -553,7 +554,7 @@ Use Tampermonkey's update feature to install the latest version.
 
 Current script version documented here:
 
-**v23.9.344**
+**v23.9.346**
 
 ---
 
