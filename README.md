@@ -4,6 +4,8 @@ A Tampermonkey userscript for the Amazon Fresh COMO Operations Dashboard that he
 
 **Current documented release: v23.9.343**
 
+Latest update: deep bug and lag audit — duplicate Auto Complete protection, faster search, less page scanning, capped preloads, and smoother progress lists.
+
 ---
 
 ## What It Does
@@ -67,7 +69,7 @@ The panel tracks associate batching activity and performance.
 - **Fastest** — all qualifying associates ranked by their fastest recorded performance
 - **Names** — associate name lookup
 
-The panel also includes associate search and associate performance profiles.
+The panel also includes associate search. History and stats are kept and archived, never deleted.
 
 ---
 
@@ -235,7 +237,9 @@ Handles eligible carts inside the **Partially Batched** section independently fr
 
 ## ▶ Auto Complete
 
-Attempts the site's normal **Complete Task** action on eligible tasks.
+Runs only **Tasks** list carts. Problem Solve, Staged for Pickup, and Partially Batched are excluded from the count and from manual and automatic runs.
+
+While running, the header shows **|| Run...** and the Cart Actions button shows **|| Running... done/total**. Clicking it reopens progress without restarting. **Hide** hides the menu, **Back** returns to Cart Actions while it keeps running in the background, and **Stop** stops it.
 
 Auto Complete does not automatically Force Assign a task when completion is unavailable.
 
@@ -265,6 +269,38 @@ Missing Package QR checks only:
 It does not scan the **Partially Batched** section.
 
 Clicking a QR tile copies that tile's ID.
+
+---
+
+# 🔍 Search Package
+
+Open with the blue **🔍** button in the dashboard header, or **▶ Search Package** in Cart Actions between Auto Complete and Missing Package.
+
+## Package search
+
+- Opens with package suggestions already showing, most recently updated first
+- Type the last characters of a Scannable ID — results appear as you type, matching characters highlighted
+- Results are package IDs only, one big row each; the list scrolls inside a fixed-size menu that never moves or resizes
+- Click an ID for the detail menu: big QR, location/cart, temperature, order, status, **Copy ID**, **Show item**, and **Open in Packages**
+- Packages loaded count shows inside the search bar; data auto-refreshes every 30 seconds while the list is open
+
+## Show item
+
+- Items open in a wide, centered menu as even boxes — QR, photo, name, ASIN, quantity, and **Bin** pinned in the same place on every card
+- The items menu never scrolls; every item stays visible
+- Click an item for a big scan popup with left/right arrows (no wrap at the ends)
+- The small QR icon next to the top Scannable ID opens that ID as a QR code in the middle of the menu
+- **Back to Search Bar** (left corner) jumps straight back to searching; **Back** returns step by step
+
+## Associate P-1-H search
+
+- Second search bar below the package bar: **ASSOCIATE NAME**
+- Click it to see all associates **currently batching** whose cart has **P-1-H** items, with a **N P-1-H** badge
+- Typing filters by name; associates who are not batching never appear
+- Click an associate to see all their P-1-H items in the same even-box grid, then click an item for the big scan popup
+- Item data preloads in the background (capped, so it does not slow the page), so opening items is fast
+
+Search Package is read-only. It does not change any package, cart, or task.
 
 ---
 
@@ -314,33 +350,6 @@ The older floating Associate Search panel is retired. Suggestions now appear dir
 
 ---
 
-# 👤 Associate Performance Profiles
-
-Click an associate's name in **Live, Today, Weekly, Fastest, Names, or search results** to open their profile.
-
-The profile supports **Today** and **This week** and shows:
-
-- total carts
-- total packages
-- average rate
-- fastest rate
-- current live rate
-- latest cart rate
-- carts, packages, and rate grouped by completion hour
-
-Click an hour to view each cart's:
-
-- task/cart reference
-- start time
-- finish time
-- total time taken
-- packages
-- rate
-
-All rate values use **Packages/Minute**. Duplicate or unverified records are excluded from verified totals and rates.
-
----
-
 # 📅 Data Periods & Reset Behavior
 
 - **Today** resets automatically at store midnight.
@@ -352,7 +361,7 @@ All rate values use **Packages/Minute**. Duplicate or unverified records are exc
 
 # 📐 Responsive Sizing
 
-The dashboard, Run menu, highlighted-text QR window, Missing Package QR window, associate autocomplete, and profile window automatically fit the available browser viewport.
+The dashboard, Run menu, highlighted-text QR window, Missing Package QR window, associate autocomplete, and Search Package menus automatically fit the available browser viewport.
 
 Scaling is recalculated on browser resize without a permanent sizing interval. Text, buttons, rows, and QR codes keep their layout and avoid wrapping or overlapping.
 
@@ -364,9 +373,7 @@ The dashboard can also be resized vertically by dragging its bottom handle.
 
 The script includes QR functionality for operational values.
 
-Selected text can be displayed as a QR code for quick scanner use. The popup supports dragging and automatically fits inside the current browser viewport.
-
-The selected-text QR closes automatically after **60 seconds**, or immediately when dismissed manually.
+Highlight text on COMO or any website to show it as a QR code for quick scanner use. The QR menu always appears at the **bottom middle of the screen** and stays open until you click outside it.
 
 ---
 
@@ -395,6 +402,7 @@ Performance optimizations include:
 - a maximum of two paced P-1-H detail requests at once
 - direct task-to-row highlight updates instead of rescanning every row after each response
 - longer retry backoff after failed detail requests
+- deep bug/lag audit in v23.9.343: no whole-page auth scanning, capped preloads, identical re-renders skipped, QR cache, capped caches
 
 The goal is to add dispatcher tools without making the normal COMO website feel slow.
 
@@ -413,7 +421,6 @@ The goal is to add dispatcher tools without making the normal COMO website feel 
 | Weekly tab | Current Sunday-through-Saturday associate performance |
 | Fastest tab | All qualifying associates ranked by fastest performance |
 | Names tab | Associate lookup |
-| Associate profiles | Hourly carts, packages, rates, and cart timing details |
 | Batchers | Current active batcher count |
 | Recommended | Deadline-based staffing recommendation |
 | Unassigned | Current unassigned normal-task count |
@@ -429,6 +436,9 @@ The goal is to add dispatcher tools without making the normal COMO website feel 
 | Faster actions | Reduced unnecessary between-action delays |
 | Background actions | Run actions continue while another browser tab is active |
 | Missing/Damaged QR | QR codes for problem packages and cart locations |
+| Search Package | Search by last characters, suggestions, detail QR, Show item grid |
+| Associate P-1-H search | Batching associates with P-1-H items, click for item grid |
+| Fixed menus | Cart Actions and Search menus stay one size, never jump |
 | Associate autocomplete | Suggestions in supported associate fields |
 | QR Generator | Create scanner-friendly QR codes |
 | Click QR to copy | Click a Missing Package QR tile to copy its ID |
@@ -455,7 +465,7 @@ Tampermonkey should automatically open the userscript installation screen.
 
 Click **Install**.
 
-👉 **[Click here to install the script](https://github.com/IbrahimaSy11/-como-scripts/raw/refs/heads/main/como-early-task-in-order.user.js)**
+👉 **[Click here to install the script](https://github.com/IbrahimaSy11/Amazon-Como-Script-Dashboard/raw/refs/heads/main/como-early-task-in-order.user.js)**
 
 ---
 
@@ -496,7 +506,6 @@ You can:
 - view elapsed batching time
 - view bags/min
 - view Batchers, Recommended, Unassigned, Tasks, and Remaining
-- click an associate name to open their performance profile
 - resize the dashboard vertically
 - collapse or expand the dashboard
 
@@ -544,7 +553,7 @@ Use Tampermonkey's update feature to install the latest version.
 
 Current script version documented here:
 
-**v23.9.187**
+**v23.9.343**
 
 ---
 
