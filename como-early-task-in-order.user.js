@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.346
+// @version      23.9.347
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399DF'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399DG'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399DF', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.346');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399DG', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.347');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -18066,9 +18066,13 @@
        matches (exact-ending first), max 3 lookups
        at a time, bag cache reused for 5 minutes
        across detail/items/back/reopen. */
-    var BAG_CACHE_MS = 5 * 60 * 1000;
-    var PRELOAD_MAX = 8;
-    var PRELOAD_CONCURRENCY = 3;
+    /* v23.9.347: bag cache 10min (stale entries
+       still paint instantly, then refresh behind
+       the paint); preload top 12, 4 at a time,
+       all low priority under the HWMS gate. */
+    var BAG_CACHE_MS = 10 * 60 * 1000;
+    var PRELOAD_MAX = 12;
+    var PRELOAD_CONCURRENCY = 4;
     var PANEL_ID = 'cbt-trk-panel';
     var HWMS = 'https://na.store-management.f3.amazon.dev';
 
@@ -18087,7 +18091,23 @@
     var API = '/api/store/' + storeId + '/packages';
 
     /* ---------------- data ---------------- */
-    var cache = { at: 0, list: [], loading: null, hasLoaded: false, upper: [] };
+    var cache = { at: 0, list: [], loading: null, hasLoaded: false,
+      upper: [], suffix3: null, suffix4: null };
+    /* v23.9.347: last-3/last-4 suffix index, built
+       once per fetch, so an exact-ending search
+       touches only its bucket instead of scanning
+       ~10k IDs. Buckets keep recency order. */
+    function cbtTrkBuildSuffixIndex(upper) {
+      var s3 = {}, s4 = {};
+      for (var i = 0; i < upper.length; i++) {
+        var id = upper[i];
+        if (!id || id.length < 3) continue;
+        var k3 = id.slice(-3), k4 = id.slice(-4);
+        (s3[k3] || (s3[k3] = [])).push(i);
+        if (id.length >= 4) (s4[k4] || (s4[k4] = [])).push(i);
+      }
+      return { suffix3: s3, suffix4: s4 };
+    }
     function cbtTrkGetPackages(force) {
       if (!force && cache.hasLoaded && Date.now() - cache.at < CACHE_MS) {
         return Promise.resolve(cache.list);
@@ -18107,8 +18127,10 @@
           /* v343: sort once + uppercase ids once;
              search/suggestions reuse order. */
           arr = arr.slice().sort(function(a,b){ return ((b&&b.lastModified)||0)-((a&&a.lastModified)||0); });
+          var _upper = arr.map(function(p){ return String((p&&p.scannableId)||'').toUpperCase(); });
+          var _sfx = cbtTrkBuildSuffixIndex(_upper);
           cache = { at: Date.now(), list: arr, loading: null, hasLoaded: true,
-            upper: arr.map(function(p){ return String((p&&p.scannableId)||'').toUpperCase(); }) };
+            upper: _upper, suffix3: _sfx.suffix3, suffix4: _sfx.suffix4 };
           return arr;
         })
         .catch(function (e) { cache.loading = null; throw e; });
@@ -18120,14 +18142,40 @@
       if (!q) return { q: q, exact: [], partial: [] };
       var exact = [], partial = [];
       /* v343: list presorted recent-first at fetch;
-         stop after MAX_SHOW each (only 25 render). */
+         stop after MAX_SHOW each (only 25 render).
+         v347: exact-ending matches come from the
+         suffix bucket (instant); the contains scan
+         still walks presorted uppercase IDs but
+         skips bucket members already collected. */
       var _list = list || [];
+      var _indexed = cache.list === _list && cache.suffix3;
+      var _exactIdx = null;
+      if (_indexed && q.length >= 3) {
+        var _bucket = (q.length >= 4
+          ? (cache.suffix4 || {})[q.slice(-4)]
+          : cache.suffix3[q]) || [];
+        _exactIdx = {};
+        for (var _b = 0; _b < _bucket.length &&
+            exact.length < MAX_SHOW; _b++) {
+          var _bi = _bucket[_b];
+          var _bid = cache.upper[_bi] || '';
+          if (_bid === q || _bid.slice(-q.length) === q) {
+            exact.push(_list[_bi]);
+            _exactIdx[_bi] = true;
+          }
+        }
+      }
       for (var _i = 0; _i < _list.length; _i++) {
-        if (exact.length >= MAX_SHOW && partial.length >= MAX_SHOW) break;
+        if (partial.length >= MAX_SHOW &&
+            (_exactIdx || exact.length >= MAX_SHOW)) break;
+        if (_exactIdx && _exactIdx[_i]) continue;
         var p = _list[_i];
         var id = (cache.list === _list && cache.upper[_i] != null) ? cache.upper[_i] : String((p && p.scannableId) || '').toUpperCase();
         if (!id) continue;
-        if (id === q || id.slice(-q.length) === q) { if (exact.length < MAX_SHOW) exact.push(p); }
+        if (!_exactIdx &&
+            (id === q || id.slice(-q.length) === q)) {
+          if (exact.length < MAX_SHOW) exact.push(p);
+        }
         else if (id.indexOf(q) !== -1) { if (partial.length < MAX_SHOW) partial.push(p); }
       }
       return { q: q, exact: exact, partial: partial };
@@ -18153,6 +18201,17 @@
          result, so associate text/rows clear. */
       cbtTrkClearAssocSearch();
       var seq = ++runSeq;
+      /* v347: paint the last good list instantly
+         even when stale; the fetch below refreshes
+         behind the paint and repaints on arrival. */
+      if (cache.hasLoaded && cache.list.length) {
+        cbtTrkResults = { q: '',
+          exact: cbtTrkSuggestions(cache.list),
+          partial: [], listLength: cache.list.length,
+          suggest: true };
+        body.innerHTML = cbtTrkListHtml(cbtTrkResults);
+        cbtTrkPreloadResults(cbtTrkResults);
+      }
       cbtTrkGetPackages(false).then(function (list) {
         if (seq !== runSeq || !cbtTrkPkgSuggest ||
             input.value || cbtTrkView !== 'list' ||
@@ -18160,13 +18219,24 @@
         cbtTrkSetMeta(list.length.toLocaleString() +
           ' packages loaded \u00b7 ' +
           new Date(cache.at).toLocaleTimeString());
-        cbtTrkResults = { q: '',
+        var _next = { q: '',
           exact: cbtTrkSuggestions(list), partial: [],
           listLength: list.length, suggest: true };
-        body.innerHTML = cbtTrkListHtml(cbtTrkResults);
+        var _sig = _next.exact.map(function (p) {
+          return p.scannableId;
+        }).join(',');
+        var _cur = cbtTrkResults && cbtTrkResults.suggest
+          ? cbtTrkResults.exact.map(function (p) {
+              return p.scannableId;
+            }).join(',') : null;
+        cbtTrkResults = _next;
+        if (_sig !== _cur) {
+          body.innerHTML = cbtTrkListHtml(cbtTrkResults);
+        }
         cbtTrkPreloadResults(cbtTrkResults);
       }).catch(function (e) {
-        if (seq === runSeq && cbtTrkPkgSuggest) {
+        if (seq === runSeq && cbtTrkPkgSuggest &&
+            !cache.hasLoaded) {
           cbtTrkResults = null;
           body.innerHTML =
             '<div class="cbt-trk-msg err">Could not ' +
@@ -18177,7 +18247,120 @@
     }
 
     /* ---------------- HWMS: tracking code -> procurement list -> items ---------------- */
-    function cbtTrkHwmsGet(path) {
+    /* v23.9.347: HWMS priority gate. At most 6
+       HWMS requests in flight total; queued
+       user-clicked lookups (prio 2) run before
+       detail prefetch (1) before preloads (0), so
+       background warming can never delay the bag
+       he just clicked. Boost raises queued calls
+       already waiting for a clicked bag. */
+    var CBT_TRK_HWMS_MAX = 6;
+    var cbtTrkHwmsActive = 0;
+    var cbtTrkHwmsQueue = [];
+    function cbtTrkHwmsPump() {
+      while (cbtTrkHwmsActive < CBT_TRK_HWMS_MAX &&
+          cbtTrkHwmsQueue.length) {
+        var best = 0;
+        for (var i = 1; i < cbtTrkHwmsQueue.length; i++) {
+          if (cbtTrkHwmsQueue[i].prio >
+              cbtTrkHwmsQueue[best].prio) best = i;
+        }
+        var job = cbtTrkHwmsQueue.splice(best, 1)[0];
+        cbtTrkHwmsActive++;
+        job.run();
+      }
+    }
+    function cbtTrkHwmsGate(prio, tag, fn) {
+      return new Promise(function (resolve, reject) {
+        cbtTrkHwmsQueue.push({
+          prio: prio || 0, tag: tag || '',
+          run: function () {
+            var done = function () {
+              cbtTrkHwmsActive = Math.max(0,
+                cbtTrkHwmsActive - 1);
+              cbtTrkHwmsPump();
+            };
+            var out;
+            try { out = fn(); }
+            catch (eGate) { done(); reject(eGate); return; }
+            Promise.resolve(out).then(
+              function (v) { done(); resolve(v); },
+              function (e) { done(); reject(e); });
+          }
+        });
+        cbtTrkHwmsPump();
+      });
+    }
+    function cbtTrkHwmsBoost(tag) {
+      if (!tag) return;
+      cbtTrkHwmsQueue.forEach(function (job) {
+        if (job.tag === tag && job.prio < 2) job.prio = 2;
+      });
+    }
+    function cbtTrkHwmsGet(path, prio, tag) {
+      return cbtTrkHwmsGate(prio, tag, function () {
+        return cbtTrkHwmsGetRaw(path);
+      });
+    }
+    /* v23.9.347: hedged summaries. Active search
+       first; historical starts after 300ms if
+       active is still slow, or at once when active
+       returns empty/errors. Active wins when it
+       has lists; otherwise historical. Removes
+       the sequential active->historical wait on
+       the cold path without doubling every call. */
+    function cbtTrkHwmsSummaries(f, prio, tag) {
+      return new Promise(function (resolve) {
+        var settled = false, activeDone = false;
+        var histStarted = false, histResult = null;
+        var histDone = false;
+        function finish(sums, src) {
+          if (settled) return;
+          settled = true;
+          resolve({ sums: sums || [], src: src });
+        }
+        function maybeHist() {
+          if (settled || !activeDone) return;
+          if (histDone) finish(histResult, 'historical');
+        }
+        function startHist() {
+          if (histStarted || settled) return;
+          histStarted = true;
+          cbtTrkHwmsGet(
+            '/api/v1/searchhistoricalprocurementlistsummaries/' +
+            storeId + '/search?searchFilters=' + f,
+            prio, tag).then(function (hist) {
+              histResult =
+                hist.historicalProcurementListSummaries || [];
+              histDone = true;
+              maybeHist();
+            }, function () {
+              histResult = [];
+              histDone = true;
+              maybeHist();
+            });
+        }
+        var hedge = setTimeout(startHist, 300);
+        cbtTrkHwmsGet(
+          '/api/v1/searchactiveprocurementlistsummaries/' +
+          storeId + '/search?searchFilters=' + f +
+          '&itemIdFilterCondition=ANY_MATCH',
+          prio, tag).then(function (act) {
+            clearTimeout(hedge);
+            var sums = act.procurementListSummaries || [];
+            activeDone = true;
+            if (sums.length) { finish(sums, 'active'); return; }
+            startHist();
+            maybeHist();
+          }, function () {
+            clearTimeout(hedge);
+            activeDone = true;
+            startHist();
+            maybeHist();
+          });
+      });
+    }
+    function cbtTrkHwmsGetRaw(path) {
       var url = HWMS + path;
       return new Promise(function (resolve, reject) {
         if (typeof GM_xmlhttpRequest !== 'function') {
@@ -18218,12 +18401,13 @@
     function cbtTrkCachedBag(trackingId) {
       if (!bagCache[trackingId]) return null;
       if (Date.now() - (bagCacheAt[trackingId] || 0) >=
-          BAG_CACHE_MS) {
-        delete bagCache[trackingId];
-        delete bagCacheAt[trackingId];
-        return null;
-      }
+          BAG_CACHE_MS) return null;
       return bagCache[trackingId];
+    }
+    /* v347: expired entry kept for instant stale
+       paint (bounded by the 64-entry cap). */
+    function cbtTrkStaleBag(trackingId) {
+      return bagCache[trackingId] || null;
     }
     /* v23.9.311: warm the browser image cache for
        every bag item photo (grid SX160 + popup
@@ -18272,7 +18456,7 @@
         if (cbtTrkCachedBag(item.id) ||
             bagLoading[item.id]) continue;
         cbtTrkPreloadActive++;
-        cbtTrkGetBag(item.id).catch(function () {})
+        cbtTrkGetBag(item.id, 0).catch(function () {})
           .then(function () {
             cbtTrkPreloadActive--;
             cbtTrkPreloadPump();
@@ -18297,29 +18481,38 @@
         });
       cbtTrkPreloadPump();
     }
-    function cbtTrkGetBag(trackingId) {
-      var hit = cbtTrkCachedBag(trackingId);
-      if (hit) return Promise.resolve(hit);
-      if (bagLoading[trackingId]) return bagLoading[trackingId];
+    function cbtTrkGetBag(trackingId, prio, onProgress, forceRefresh) {
+      prio = prio == null ? 2 : prio;
+      if (!forceRefresh) {
+        var hit = cbtTrkCachedBag(trackingId);
+        if (hit) return Promise.resolve(hit);
+      }
+      if (bagLoading[trackingId]) {
+        /* Clicked a bag already warming: its queued
+           HWMS calls jump the preload queue. */
+        if (prio >= 2) cbtTrkHwmsBoost(trackingId);
+        return bagLoading[trackingId];
+      }
       var f = encodeURIComponent('trackingId:' + trackingId);
       var src = 'active';
-      var req = cbtTrkHwmsGet('/api/v1/searchactiveprocurementlistsummaries/' + storeId +
-          '/search?searchFilters=' + f + '&itemIdFilterCondition=ANY_MATCH')
-        .then(function (act) {
-          var sums = act.procurementListSummaries || [];
-          if (sums.length) return sums;
-          src = 'historical';
-          return cbtTrkHwmsGet('/api/v1/searchhistoricalprocurementlistsummaries/' +
-              storeId + '/search?searchFilters=' + f)
-            .then(function (hist) { return hist.historicalProcurementListSummaries || []; });
+      var req = cbtTrkHwmsSummaries(f, prio, trackingId)
+        .then(function (got) {
+          src = got.src;
+          return got.sums;
         })
         .then(function (sums) {
           /* v23.9.311: details for up to 5 lists in
-             parallel (was sequential), order kept. */
-          return Promise.all(sums.slice(0, 5).map(function (s) {
+             parallel (was sequential), order kept.
+             v347: each landed list paints
+             progressively (onProgress) instead of
+             waiting for the slowest list. */
+          var _landed = [], _landedCount = 0;
+          var _totalLists = Math.min(sums.length, 5);
+          return Promise.all(sums.slice(0, 5).map(function (s, _li) {
               var plId = s.procurementListId;
               return cbtTrkHwmsGet('/api/v1/searchprocurementlistdetails/' + storeId +
-                  '/search?procurementListId=' + encodeURIComponent(plId))
+                  '/search?procurementListId=' + encodeURIComponent(plId),
+                  prio, trackingId)
                 .catch(function () {
                   /* details API only allows a 7-day window — retry centred
                      on when the list was active */
@@ -18328,7 +18521,8 @@
                   return cbtTrkHwmsGet('/api/v1/searchprocurementlistdetails/' + storeId +
                     '/search?procurementListId=' + encodeURIComponent(plId) +
                     '&startTime=' + (t - 3 * 86400) +
-                    '&endTime=' + Math.min(t + 3 * 86400, Math.floor(Date.now() / 1000)));
+                    '&endTime=' + Math.min(t + 3 * 86400, Math.floor(Date.now() / 1000)),
+                    prio, trackingId);
                 })
                 .then(function (det) {
                   var d = det.procurementListDetails || {};
@@ -18376,6 +18570,20 @@
                     otherItems: all.filter(function (i) { return !i.inBag; }),
                     otherBags: otherBags
                   };
+                }).then(function (listRes) {
+                  _landed[_li] = listRes;
+                  _landedCount++;
+                  if (onProgress &&
+                      _landedCount < _totalLists) {
+                    try {
+                      onProgress({
+                        trackingId: trackingId,
+                        lists: _landed.filter(Boolean),
+                        partial: true
+                      });
+                    } catch (eProg) {}
+                  }
+                  return listRes;
                 });
           })).then(function (lists) {
             var res = { trackingId: trackingId, lists: lists };
@@ -19359,7 +19567,7 @@
     var cbtTrkAssocCache = {};
     var cbtTrkAssocShowAll = false;
     var cbtTrkPkgSuggest = false;
-    var CBT_TRK_ASSOC_CACHE_MS = 90 * 1000;
+    var CBT_TRK_ASSOC_CACHE_MS = 5 * 60 * 1000; /* v347: collected items 5min (entries key guards change) */
     var CBT_TRK_ASSOC_PRELOAD_MAX = 8;
     var CBT_TRK_ASSOC_CONCURRENCY = 4;
     var styleEl = null;
@@ -19389,7 +19597,7 @@
        clamped at both ends - never wraps). */
     var cbtTrkItemPopFlat = [];
     var cbtTrkItemPopIdx = -1;
-    var AUTO_SEARCH_MS = 250;  /* typing debounce, no Enter needed */
+    var AUTO_SEARCH_MS = 120;  /* v347: typing debounce (local search), no Enter needed */
     var cbtTrkAutoTimer = null;
     function cbtTrkCancelAutoSearch() {
       if (cbtTrkAutoTimer) {
@@ -19465,7 +19673,7 @@
        exactly like the user's P-1-H script table
        scrape (Last Known Location + Scannable
        columns). Deduped, sorted location then ID. */
-    var CBT_TRK_P1H_TTL_MS = 30 * 1000;
+    var CBT_TRK_P1H_TTL_MS = 60 * 1000; /* v347: proven P-1-H kept 60s */
     var CBT_TRK_P1H_ERR_MS = 15 * 1000;
     function cbtTrkP1hFresh(entry) {
       return !!entry && (Date.now() - entry.at <
@@ -19638,7 +19846,7 @@
           };
           cbtTrkP1hFetch(jobId).then(dec, dec);
         }
-      }, 60);
+      }, 0); /* v347: no pump delay */
     }
     /* Queue P-1-H checks for batching rows that are
        not proven yet. Name matches go first so a
@@ -19650,6 +19858,21 @@
       var _liveIds = {}; (rows||[]).forEach(function(r){ if(r.jobId) _liveIds[r.jobId]=true; });
       cbtTrkP1hQueue = cbtTrkP1hQueue.filter(function(id){ if(_liveIds[id]) return true; delete cbtTrkP1hQueued[id]; return false; });
       var needle = String(q || '').trim().toLowerCase();
+      /* v347: already-queued checks for typed
+         matches jump to the front. */
+      if (needle && cbtTrkP1hQueue.length > 1) {
+        var _matchIds = {};
+        rows.forEach(function (r) {
+          if (r.jobId && r.name.toLowerCase()
+              .indexOf(needle) !== -1) {
+            _matchIds[r.jobId] = true;
+          }
+        });
+        cbtTrkP1hQueue.sort(function (a, b) {
+          return (_matchIds[b] ? 1 : 0) -
+            (_matchIds[a] ? 1 : 0);
+        });
+      }
       var ordered = rows.slice().sort(function (a, b) {
         var am = needle &&
           a.name.toLowerCase().indexOf(needle) !== -1;
@@ -19964,6 +20187,13 @@
             uniq.push(en);
           });
           cbtTrkAssocQr.entries = uniq;
+          /* v347: warm Show item bags while he
+             looks at the QR (low priority). */
+          if (uniq.length) {
+            try {
+              cbtTrkAssocLoad(jobId, uniq, null, 1);
+            } catch (eWarm) {}
+          }
         }
         cbtTrkAssocQr.idx = 0;
         cbtTrkRenderAssocQr();
@@ -20067,7 +20297,7 @@
       });
       return uniq;
     }
-    function cbtTrkAssocLoad(jobId, entries, onProgress) {
+    function cbtTrkAssocLoad(jobId, entries, onProgress, prio) {
       jobId = String(jobId || '');
       var uniq = cbtTrkAssocUniq(entries);
       var key = uniq.map(function (en) {
@@ -20112,7 +20342,8 @@
           return Promise.resolve();
         }
         var i = idx++;
-        return cbtTrkGetBag(uniq[i].scannableId)
+        return cbtTrkGetBag(uniq[i].scannableId,
+            prio == null ? 2 : prio)
           .catch(function () { return null; })
           .then(function (bag) {
             bags[i] = bag;
@@ -20150,7 +20381,7 @@
     function cbtTrkAssocPreloadPump() {
       while (_cbtTrkAssocPreloadActive < 2 && _cbtTrkAssocPreloadQueue.length) {
         var r = _cbtTrkAssocPreloadQueue.shift();
-        var entry = cbtTrkAssocLoad(r.jobId, r.p1hItems, null);
+        var entry = cbtTrkAssocLoad(r.jobId, r.p1hItems, null, 0);
         if (!entry || entry.result || !entry.promise) continue;
         _cbtTrkAssocPreloadActive++;
         var dec = function(){ _cbtTrkAssocPreloadActive = Math.max(0, _cbtTrkAssocPreloadActive - 1); cbtTrkAssocPreloadPump(); };
@@ -20408,6 +20639,42 @@
       aMeta = panel.querySelector('.cbt-trk-ameta');
       panel.querySelector('.cbt-trk-x').onclick = cbtTrkClosePanel;
       panel.addEventListener('click', cbtTrkOnPanelClick);
+      /* v347: hovering/focusing a result row warms
+         its lookup before the click (low priority,
+         deduped by cache/loading inside GetBag). */
+      var _cbtTrkHoverWarm = {};
+      var cbtTrkHoverPreload = function (e) {
+        try {
+          var t = e.target;
+          if (!t || !t.closest) return;
+          var aRow = t.closest('.cbt-trk-assocrow');
+          if (aRow && aRow.dataset.job) {
+            var jobId = String(aRow.dataset.job);
+            var entry = cbtTrkP1hCache[jobId];
+            if (entry && entry.items && entry.items.length &&
+                !_cbtTrkHoverWarm['a:' + jobId]) {
+              _cbtTrkHoverWarm['a:' + jobId] = true;
+              cbtTrkAssocLoad(jobId, entry.items, null, 1);
+            }
+            return;
+          }
+          var row = t.closest('.cbt-trk-idrow');
+          if (row && cbtTrkResults) {
+            var arr = row.dataset.group === 'partial'
+              ? cbtTrkResults.partial : cbtTrkResults.exact;
+            var p = arr && arr[parseInt(row.dataset.idx, 10)];
+            var id = p && p.scannableId;
+            if (id && !_cbtTrkHoverWarm['p:' + id]) {
+              _cbtTrkHoverWarm['p:' + id] = true;
+              cbtTrkGetBag(id, 1).catch(function () {});
+            }
+          }
+        } catch (eHover) {}
+      };
+      panel.addEventListener('pointerover',
+        cbtTrkHoverPreload, { passive: true });
+      panel.addEventListener('focusin',
+        cbtTrkHoverPreload);
       panel.addEventListener('keydown', function (e) {
         /* v23.9.345: Enter/Space on an associate
            row opens his P-1-H QR code view. */
@@ -21027,9 +21294,48 @@
       }
       var cachedBag = cbtTrkCachedBag(id);
       if (cachedBag) { paint(cachedBag); return; }
-      wrap.innerHTML = '<div class="cbt-trk-msg">Looking up ' + cbtTrkEsc(id) +
-        ' on HWMS…</div>';
-      cbtTrkGetBag(id).then(paint).catch(function (e) {
+      /* v347: stale bag paints instantly, refresh
+         runs behind it and repaints only if the
+         items changed. Cold bag paints each list
+         as it lands (progressive). */
+      var staleBag = cbtTrkStaleBag(id);
+      var staleSig = '';
+      if (staleBag) {
+        paint(staleBag);
+        try {
+          staleSig = JSON.stringify(staleBag.lists.map(
+            function (l) {
+              return l.items.map(function (i) {
+                return i.asin + ':' + i.picked + ':' +
+                  (i.bins || []).join(',');
+              }).join('|');
+            }));
+        } catch (eSig) {}
+      } else {
+        wrap.innerHTML = '<div class="cbt-trk-msg">Looking up ' + cbtTrkEsc(id) +
+          ' on HWMS…</div>';
+      }
+      cbtTrkGetBag(id, 2, function (partial) {
+        if (seq === cbtTrkBagSeq && !staleBag) {
+          paint(partial);
+        }
+      }, !!staleBag).then(function (res) {
+        if (staleBag) {
+          var sig = '';
+          try {
+            sig = JSON.stringify(res.lists.map(
+              function (l) {
+                return l.items.map(function (i) {
+                  return i.asin + ':' + i.picked + ':' +
+                    (i.bins || []).join(',');
+                }).join('|');
+              }));
+          } catch (eSig2) {}
+          if (sig === staleSig) return;
+        }
+        paint(res);
+      }).catch(function (e) {
+        if (staleBag) return; /* stale paint stays */
         if (seq === cbtTrkBagSeq &&
             (cbtTrkView === 'detail' || cbtTrkView === 'items')) {
           cbtTrkBagRes = null;
@@ -21478,26 +21784,52 @@
       cbtTrkView = 'list';
       cbtTrkSyncAssocVisibility();
       cbtTrkDetail = null;
-      body.innerHTML = '<div class="cbt-trk-msg">Searching COMO packages…</div>';
+      /* v347: search the last good list instantly
+         (suffix index), refresh behind the paint
+         when stale; only a cold list waits. */
+      if (!force && cache.hasLoaded) {
+        var _found0 = cbtTrkSearch(cache.list, q);
+        cbtTrkResults = { q: q, exact: _found0.exact,
+          partial: _found0.partial,
+          listLength: cache.list.length };
+        body.innerHTML = cbtTrkListHtml(cbtTrkResults);
+        cbtTrkPreloadResults(cbtTrkResults);
+        if (Date.now() - cache.at < CACHE_MS) {
+          return Promise.resolve(null);
+        }
+      } else {
+        body.innerHTML = '<div class="cbt-trk-msg">Searching COMO packages…</div>';
+      }
       return cbtTrkGetPackages(!!force).then(function (list) {
         if (seq !== runSeq) return null;
         cbtTrkSetMeta(list.length.toLocaleString() + ' packages loaded · ' +
           new Date(cache.at).toLocaleTimeString());
         if (!q) { body.innerHTML = ''; return null; }
         var found = cbtTrkSearch(list, q);
+        var _prevSig = cbtTrkResults &&
+          cbtTrkResults.q === q
+          ? cbtTrkResults.exact.concat(
+              cbtTrkResults.partial).map(function (p) {
+              return p.scannableId;
+            }).join(',') : null;
         cbtTrkResults = { q: q, exact: found.exact,
           partial: found.partial, listLength: list.length };
         cbtTrkView = 'list';
         /* v23.9.298: narrow modal, one column, always;
            big rows, list scrolls. */
         cbtTrkSetWide(false);
-        body.innerHTML = cbtTrkListHtml(cbtTrkResults);
+        var _newSig = found.exact.concat(found.partial)
+          .map(function (p) { return p.scannableId; })
+          .join(',');
+        if (_newSig !== _prevSig) {
+          body.innerHTML = cbtTrkListHtml(cbtTrkResults);
+        }
         /* v23.9.311: preload HWMS items for the top
            matches right now, in the background. */
         cbtTrkPreloadResults(cbtTrkResults);
         return null;
       }).catch(function (e) {
-        if (seq === runSeq) {
+        if (seq === runSeq && !cache.hasLoaded) {
           cbtTrkView = 'list';
           cbtTrkSyncAssocVisibility();
           cbtTrkResults = null;
@@ -21636,6 +21968,15 @@
         getView: function () { return cbtTrkView; },
         loadBag: cbtTrkLoadBag,
         getBag: cbtTrkGetBag,
+        staleBag: cbtTrkStaleBag,
+        buildSuffixIndex: cbtTrkBuildSuffixIndex,
+        hwmsGate: cbtTrkHwmsGate,
+        hwmsBoost: cbtTrkHwmsBoost,
+        hwmsSummaries: cbtTrkHwmsSummaries,
+        hwmsState: function () {
+          return { active: cbtTrkHwmsActive,
+            queued: cbtTrkHwmsQueue.length };
+        },
         cachedBag: cbtTrkCachedBag,
         preloadResults: cbtTrkPreloadResults,
         preloadState: function () {
