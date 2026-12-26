@@ -2,7 +2,7 @@
 
 A Tampermonkey userscript for the Amazon Fresh COMO Operations Dashboard that helps dispatchers manage batching tasks, associates, deadlines, cart actions, and staffing more efficiently.
 
-**Current documented release: v23.9.343**
+**Current documented release: v23.9.344**
 
 Latest update: deep bug and lag audit — duplicate Auto Complete protection, faster search, less page scanning, capped preloads, and smoother progress lists.
 
@@ -290,7 +290,7 @@ Open with the blue **🔍** button in the dashboard header, or **▶ Search Pack
 - The items menu never scrolls; every item stays visible
 - Click an item for a big scan popup with left/right arrows (no wrap at the ends)
 - The small QR icon next to the top Scannable ID opens that ID as a QR code in the middle of the menu
-- **Back to Search Bar** (left corner) jumps straight back to searching; **Back** returns step by step
+- **Back** returns step by step
 
 ## Associate P-1-H search
 
@@ -402,7 +402,7 @@ Performance optimizations include:
 - a maximum of two paced P-1-H detail requests at once
 - direct task-to-row highlight updates instead of rescanning every row after each response
 - longer retry backoff after failed detail requests
-- deep bug/lag audit in v23.9.343: no whole-page auth scanning, capped preloads, identical re-renders skipped, QR cache, capped caches
+- deep bug/lag audit in v23.9.344: no whole-page auth scanning, capped preloads, identical re-renders skipped, QR cache, capped caches
 
 The goal is to add dispatcher tools without making the normal COMO website feel slow.
 
@@ -553,7 +553,7 @@ Use Tampermonkey's update feature to install the latest version.
 
 Current script version documented here:
 
-**v23.9.343**
+**v23.9.344**
 
 ---
 

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.343
+// @version      23.9.344
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399DC'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399DD'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399DC', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.343');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399DD', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.344');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -18759,22 +18759,12 @@
       'transition:all .15s;white-space:nowrap}' +
     '#' + PANEL_ID + ' .cbt-trk-back:hover{background:var(--trk-back-hover);' +
       'border-color:var(--trk-back-hover-border,var(--trk-back-border))}' +
-    /* v23.9.336: "Back to Search Bar" footer LEFT
-       corner (user Dec 26, 2026 3:03/3:08pm):
-       same .cbt-trk-back style/size as Back,
-       margin-right:auto pushes it left while
-       Back stays bottom-right.
-       v23.9.338: removed from the package
-       detail tab (user Dec 26, 2026 3:14pm) -
-       detail footer is Back only. Shown only
-       on Show item items + associate P-1-H
-       grid (.cbt-trk-backsearchview), where it
-       skips the detail step; hidden on detail
-       and in the list/search view itself. */
-    '#' + PANEL_ID + ' .cbt-trk-backsearch{display:none;' +
-      'margin-right:auto}' +
-    '#' + PANEL_ID + '.cbt-trk-backsearchview' +
-      ' .cbt-trk-backsearch{display:block}' +
+    /* v23.9.344: left footer button removed
+       completely (user Dec 26, 2026 4:39pm,
+       items-menu photo). Footer is Back
+       bottom-right only in every view; the
+       flex-end footer keeps its position, so
+       no layout shift. */
     '#' + PANEL_ID + ' .cbt-trk-x{background:none;border:0;color:var(--trk-muted);' +
       'font-size:22px;cursor:pointer;line-height:1}' +
     '#' + PANEL_ID + ' .cbt-trk-in{padding:14px 16px;border-bottom:1px solid var(--trk-border);' +
@@ -20153,13 +20143,6 @@
       if (panel) {
         panel.classList.toggle('cbt-trk-notlist',
           cbtTrkView !== 'list');
-        /* v23.9.338: "Back to Search Bar" only
-           on items/associate grid, never on
-           the package detail tab or list. */
-        panel.classList.toggle(
-          'cbt-trk-backsearchview',
-          cbtTrkView === 'items' ||
-          cbtTrkView === 'associtems');
         /* v23.9.314: list + detail menus middle of
            screen; items = wide centered (v304).
            Back detail/items->list stays centered. */
@@ -20196,9 +20179,6 @@
         '</div>' +
         '<div class="cbt-trk-body"></div>' +
         '<div class="cbt-trk-foot">' +
-          '<button type="button" ' +
-            'class="cbt-trk-back cbt-trk-backsearch" ' +
-            'data-a="backsearch">Back to Search Bar</button>' +
           '<button type="button" class="cbt-trk-back" ' +
             'data-a="back">Back</button></div></div>';
       document.body.appendChild(panel);
@@ -20727,17 +20707,6 @@
       }
       e.preventDefault();
       var act = a.dataset.a, id = a.dataset.id;
-      if (act === 'backsearch') {
-        /* v23.9.336: left-corner "Back to Search
-           Bar" goes directly to the searching
-           list from items/associate grid
-           (v23.9.338: not on the detail tab),
-           skipping the detail step from items;
-           suggestions/results state is preserved
-           exactly as Back-to-list does. */
-        cbtTrkShowList();
-        return;
-      }
       if (act === 'back') {
         /* v23.9.284: Back goes items menu -> detail
            menu -> ID list -> Run menu. From the list
