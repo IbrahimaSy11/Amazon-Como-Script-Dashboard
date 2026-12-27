@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.352
+// @version      23.9.353
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399DL'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399DM'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399DL', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.352');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399DM', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.353');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -19805,20 +19805,23 @@
     '#' + PANEL_ID + ' .cbt-trk-qty small{font-size:14px;color:var(--trk-muted)}' +
     /* v23.9.352: every popup menu the SAME fixed
        size no matter what (user Dec 26, 2026
-       10:45pm): 540x640 logical, same viewport
+       10:45pm). v23.9.353 (10:49pm): length a
+       little smaller, 540x560 logical, and in
+       the middle of the menu/screen - overlays
+       flex-center both ways, same viewport
        formula on item popup, bag/heading QR
        popup and QR zoom, so short/narrow
        screens scale all of them identically. */
     '#cbt-trk-zoom{position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:100000;' +
       'display:flex;align-items:center;justify-content:center;' +
       'cursor:zoom-out}' +
-    '#cbt-trk-zoom .card{' + 'width:min(540px,calc(100vw - 140px));height:min(640px,94vh);flex:0 0 auto;' +
+    '#cbt-trk-zoom .card{' + 'width:min(540px,calc(100vw - 140px));height:min(560px,94vh);flex:0 0 auto;' +
       'box-sizing:border-box;display:flex;flex-direction:column;' +
       'align-items:center;justify-content:center;gap:16px;' +
       'background:#161b22;border:2px solid #30363d;border-radius:18px;' +
       'padding:26px;overflow:hidden}' +
     '#cbt-trk-zoom .z{background:#fff;padding:14px;border-radius:12px;' +
-      'width:min(380px,52vh);height:min(380px,52vh);flex:0 0 auto;' +
+      'width:min(320px,46vh);height:min(320px,46vh);flex:0 0 auto;' +
       'box-sizing:border-box}' +
     '#cbt-trk-zoom .z svg{width:100%;height:100%}' +
     '#cbt-trk-zoom .t{color:#e6edf3;font:700 24px var(--cb-mono,Consolas,monospace);' +
@@ -19840,7 +19843,7 @@
        + top highlight, surface gradient (brightness
        variables both modes), never scrolls. */
     '#' + PANEL_ID + ' .cbt-trk-itempop-card{position:relative;' +
-      'width:min(540px,calc(100vw - 140px));height:min(640px,94vh);flex:0 0 auto;' +
+      'width:min(540px,calc(100vw - 140px));height:min(560px,94vh);flex:0 0 auto;' +
       'overflow:hidden;display:flex;flex-direction:column;' +
       'box-sizing:border-box;' +
       'background:linear-gradient(180deg,var(--trk-surface),var(--trk-bg) 140px);' +
@@ -19869,15 +19872,15 @@
       'width:26px;height:26px}' +
     '#' + PANEL_ID + ' .cbt-trk-itempop-top{display:flex;gap:18px;' +
       'align-items:center;flex-wrap:nowrap;flex:0 0 auto;' +
-      'height:min(260px,36vh)}' +
-    '#' + PANEL_ID + ' .cbt-trk-itempop-qr{width:min(260px,36vh);' +
-      'min-width:min(260px,36vh);height:min(260px,36vh);flex:0 0 auto;' +
+      'height:min(220px,32vh)}' +
+    '#' + PANEL_ID + ' .cbt-trk-itempop-qr{width:min(220px,32vh);' +
+      'min-width:min(220px,32vh);height:min(220px,32vh);flex:0 0 auto;' +
       'background:#fff;border:1.5px solid var(--trk-border2);' +
       'border-radius:12px;padding:8px;box-sizing:border-box;' +
       'box-shadow:0 6px 20px rgba(0,0,0,.35)}' +
     '#' + PANEL_ID + ' .cbt-trk-itempop-qr svg{width:100%;height:100%}' +
-    '#' + PANEL_ID + ' .cbt-trk-itempop-card img{width:min(160px,22vh);' +
-      'min-width:min(160px,22vh);height:min(160px,22vh);flex:0 0 auto;' +
+    '#' + PANEL_ID + ' .cbt-trk-itempop-card img{width:min(140px,20vh);' +
+      'min-width:min(140px,20vh);height:min(140px,20vh);flex:0 0 auto;' +
       'object-fit:contain;' +
       'background:#fff;border:1.5px solid var(--trk-border2);' +
       'border-radius:12px;box-sizing:border-box;' +
@@ -19886,7 +19889,7 @@
        always 3 lines (clip), ASIN/Bin/qty/meta
        pinned, switching items never jumps. */
     '#' + PANEL_ID + ' .cbt-trk-itempop-nm{font-size:20px;' +
-      'font-weight:700;line-height:1.35;margin-top:18px;' +
+      'font-weight:700;line-height:1.35;margin-top:14px;' +
       'height:81px;flex:0 0 auto;' +
       'display:-webkit-box;-webkit-box-orient:vertical;' +
       '-webkit-line-clamp:3;line-clamp:3;overflow:hidden}' +
@@ -19987,8 +19990,8 @@
       'line-height:18px;flex:0 0 auto}' +
     '#' + PANEL_ID + ' .cbt-trk-assocqr-row{display:flex;' +
       'align-items:center;justify-content:center;gap:14px;flex:0 0 auto}' +
-    '#' + PANEL_ID + ' .cbt-trk-assocqr-qr{width:min(300px,44vh);' +
-      'height:min(300px,44vh);flex:0 0 auto;background:#fff;' +
+    '#' + PANEL_ID + ' .cbt-trk-assocqr-qr{width:min(280px,42vh);' +
+      'height:min(280px,42vh);flex:0 0 auto;background:#fff;' +
       'border:1.5px solid var(--trk-border2);' +
       'border-radius:12px;padding:10px;box-sizing:border-box}' +
     '#' + PANEL_ID + ' .cbt-trk-assocqr-qr svg{width:100%;height:100%}' +
@@ -20013,7 +20016,7 @@
       'padding:16px;background:var(--trk-backdrop)}' +
     '#' + PANEL_ID + ' .cbt-trk-bagqrpop-card{' +
       'position:relative;text-align:center;' +
-      'width:min(540px,calc(100vw - 140px));height:min(640px,94vh);flex:0 0 auto;' +
+      'width:min(540px,calc(100vw - 140px));height:min(560px,94vh);flex:0 0 auto;' +
       'box-sizing:border-box;display:flex;flex-direction:column;' +
       'align-items:center;justify-content:center;overflow:hidden;' +
       'background:linear-gradient(180deg,' +
@@ -20029,7 +20032,7 @@
       'line-height:27px;flex:0 0 auto;max-width:calc(100% - 56px);' +
       'white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
     '#' + PANEL_ID + ' .cbt-trk-bagqrpop-qr{' +
-      'width:min(320px,48vh);height:min(320px,48vh);flex:0 0 auto;' +
+      'width:min(300px,44vh);height:min(300px,44vh);flex:0 0 auto;' +
       'margin:0 auto;background:#fff;' +
       'border:1.5px solid var(--trk-border2);' +
       'border-radius:12px;padding:10px;' +
