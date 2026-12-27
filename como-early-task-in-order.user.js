@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.349
+// @version      23.9.350
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399DI'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399DJ'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399DI', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.349');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399DJ', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.350');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -18338,7 +18338,9 @@
             storeId + '/search?searchFilters=' + f,
             prio, tag).then(function (hist) {
               histResult =
-                hist.historicalProcurementListSummaries || [];
+                hist.historicalProcurementListSummaries ||
+                hist.procurementListSummaries ||
+                hist.summaries || []; /* v350 */
               histDone = true;
               maybeHist();
             }, function () {
@@ -18359,7 +18361,9 @@
           '&itemIdFilterCondition=ANY_MATCH',
           prio, tag).then(function (act) {
             clearTimeout(hedge);
-            var sums = act.procurementListSummaries || [];
+            var sums = act.procurementListSummaries ||
+              act.historicalProcurementListSummaries ||
+              act.summaries || []; /* v350 */
             activeDone = true;
             if (sums.length) { finish(sums, 'active'); return; }
             startHist();
@@ -18409,6 +18413,24 @@
 
     var bagCache = {};
     var bagCacheAt = {};
+    /* v23.9.350: only a result with real items
+       counts as a cache hit. An empty HWMS
+       answer must never stick in cache/persist
+       and block the old-package fallbacks. */
+    function cbtTrkBagHasItems(res) {
+      return !!(res && res.lists && res.lists.some(
+        function (l) { return l && l.items && l.items.length; }));
+    }
+    function cbtTrkIdEq(a, b) {
+      return String(a == null ? '' : a).trim().toUpperCase() ===
+        String(b == null ? '' : b).trim().toUpperCase() &&
+        String(a == null ? '' : a).trim() !== '';
+    }
+    function cbtTrkNormTimeSec(t) {
+      var n = Number(t) || 0;
+      if (!n) return 0;
+      return n > 1e12 ? Math.floor(n / 1000) : Math.floor(n);
+    }
     var bagLoading = {};
     var cbtTrkBagFailAt = {}; /* v349: preload backoff */
     /* v23.9.348: persistent lookup cache in GM
@@ -18445,7 +18467,10 @@
         cbtTrkPersistTimer = null;
         try {
           if (typeof gmSet !== 'function') return;
-          var ids = Object.keys(bagCache).sort(
+          var ids = Object.keys(bagCache).filter(
+            function (id) {
+              return cbtTrkBagHasItems(bagCache[id]);
+            }).sort(
             function (a, b) {
               return (bagCacheAt[b] || 0) -
                 (bagCacheAt[a] || 0);
@@ -18533,9 +18558,12 @@
           Object.keys(blob.bags).forEach(
             function (id) {
               var e = blob.bags[id];
+              /* v350: found bags persist 7 days
+                 (old package found once = instant
+                 after refresh); empty never loads. */
               if (e && e.res && e.at &&
-                  now - e.at <
-                    CBT_TRK_PERSIST_TTL_MS &&
+                  cbtTrkBagHasItems(e.res) &&
+                  now - e.at < 7 * 24 * 60 * 60 * 1000 &&
                   !bagCache[id]) {
                 bagCache[id] = e.res;
                 bagCacheAt[id] = e.at;
@@ -18545,7 +18573,7 @@
       } catch (eLoad) {}
     }
     function cbtTrkCachedBag(trackingId) {
-      if (!bagCache[trackingId]) return null;
+      if (!cbtTrkBagHasItems(bagCache[trackingId])) return null;
       if (Date.now() - (bagCacheAt[trackingId] || 0) >=
           BAG_CACHE_MS) return null;
       return bagCache[trackingId];
@@ -18553,7 +18581,8 @@
     /* v347: expired entry kept for instant stale
        paint (bounded by the 64-entry cap). */
     function cbtTrkStaleBag(trackingId) {
-      return bagCache[trackingId] || null;
+      return cbtTrkBagHasItems(bagCache[trackingId])
+        ? bagCache[trackingId] : null;
     }
     /* v23.9.311: warm the browser image cache for
        every bag item photo (grid SX160 + popup
@@ -18646,125 +18675,302 @@
         });
       cbtTrkPreloadPump();
     }
-    function cbtTrkGetBag(trackingId, prio, onProgress, forceRefresh) {
+    /* v23.9.350: old-package fallback chain.
+       Package scannable ID != always the bag
+       tracking code HWMS indexed, and HWMS
+       details only allows a 7-day window, so
+       an old list can return HTTP 200 empty.
+       Clicked lookups try, in order: trackingId
+       case variants, other filter keys, order
+       ID, then scannable IDs from the COMO job
+       payload. Details retry windowed on empty
+       (not only on error), stepped wider for
+       clicked. Empty is never cached. */
+    function cbtTrkPkgForId(id) {
+      var list = (cache && cache.list) || [];
+      for (var i = 0; i < list.length; i++) {
+        if (list[i] && cbtTrkIdEq(list[i].scannableId, id)) {
+          return list[i];
+        }
+      }
+      return null;
+    }
+    function cbtTrkExtractIds(root) {
+      var out = [], seen = {};
+      function walk(v, depth) {
+        if (v == null || depth > 9 || out.length >= 20) return;
+        if (Array.isArray(v)) {
+          for (var i = 0; i < v.length && i < 4000; i++) {
+            walk(v[i], depth + 1);
+          }
+          return;
+        }
+        if (typeof v !== 'object') return;
+        for (var k in v) {
+          var val = v[k];
+          if (typeof val === 'string' &&
+              /(scannable|tracking|container).*id/i.test(k)) {
+            var s = val.trim();
+            if (s.length >= 8 && !seen[s.toUpperCase()]) {
+              seen[s.toUpperCase()] = true;
+              out.push(s);
+            }
+          } else if (val && typeof val === 'object') {
+            walk(val, depth + 1);
+          }
+        }
+      }
+      walk(root, 0);
+      out.sort(function (a, b) {
+        return (/^sp/i.test(b) ? 1 : 0) -
+          (/^sp/i.test(a) ? 1 : 0);
+      });
+      return out;
+    }
+    function cbtTrkGetBag(trackingId, prio, onProgress, forceRefresh, _depth) {
       prio = prio == null ? 2 : prio;
+      _depth = _depth || 0;
       if (!forceRefresh) {
         var hit = cbtTrkCachedBag(trackingId);
         if (hit) return Promise.resolve(hit);
       }
       if (bagLoading[trackingId]) {
-        /* Clicked a bag already warming: its queued
-           HWMS calls jump the preload queue. */
         if (prio >= 2) cbtTrkHwmsBoost(trackingId);
         return bagLoading[trackingId];
       }
-      var f = encodeURIComponent('trackingId:' + trackingId);
-      var src = 'active';
-      var req = cbtTrkHwmsSummaries(f, prio, trackingId)
-        .then(function (got) {
-          src = got.src;
-          return got.sums;
-        })
-        .then(function (sums) {
-          /* v23.9.311: details for up to 5 lists in
-             parallel (was sequential), order kept.
-             v347: each landed list paints
-             progressively (onProgress) instead of
-             waiting for the slowest list. */
-          var _landed = [], _landedCount = 0;
-          var _totalLists = Math.min(sums.length, 5);
-          return Promise.all(sums.slice(0, 5).map(function (s, _li) {
-              var plId = s.procurementListId;
-              return cbtTrkHwmsGet('/api/v1/searchprocurementlistdetails/' + storeId +
-                  '/search?procurementListId=' + encodeURIComponent(plId),
-                  prio, trackingId)
-                .catch(function () {
-                  /* details API only allows a 7-day window — retry centred
-                     on when the list was active */
-                  var t = s.modifiedOn || s.lastActivityTime ||
-                    s.procurementListCreatedTime || Math.floor(Date.now() / 1000);
-                  return cbtTrkHwmsGet('/api/v1/searchprocurementlistdetails/' + storeId +
-                    '/search?procurementListId=' + encodeURIComponent(plId) +
-                    '&startTime=' + (t - 3 * 86400) +
-                    '&endTime=' + Math.min(t + 3 * 86400, Math.floor(Date.now() / 1000)),
-                    prio, trackingId);
-                })
-                .then(function (det) {
-                  var d = det.procurementListDetails || {};
-                  var meta = (d.procurementLists || {})[plId] || {};
-                  var titles = d.asins || {};
-                  var all = (d.items || []).map(function (it) {
-                    return {
-                      asin: it.asin,
-                      title: (titles[it.asin] || {}).title || '(no title)',
-                      picked: it.itemsPicked, requested: it.requestedQuantity,
-                      total: it.totalItems, shorted: it.itemsShorted,
-                      toPick: it.itemsToPick, uom: it.unitOfMeasure,
-                      bins: (it.locations || []).map(function (l) { return l.locationId; }),
-                      containers: it.containers || [],
-                      inBag: (it.trackingCodes || []).indexOf(trackingId) !== -1 ||
-                        (it.containers || []).some(function (c) {
-                          return c.trackingId === trackingId;
-                        })
-                    };
-                  });
-                  var bag = (s.containers || []).filter(function (c) {
-                        return c.trackingId === trackingId;
-                      })[0] ||
-                    all.reduce(function (acc, i) { return acc.concat(i.containers); }, [])
-                      .filter(function (c) { return c.trackingId === trackingId; })[0] || {};
-                  var otherBags = [];
-                  all.forEach(function (i) {
-                    i.containers.forEach(function (c) {
-                      if (c.trackingId && c.trackingId !== trackingId &&
-                          otherBags.indexOf(c.trackingId) === -1) {
-                        otherBags.push(c.trackingId);
-                      }
-                    });
-                  });
-                  return {
-                    plId: plId, src: src, bag: bag,
-                    status: meta.status || s.status,
-                    zone: String(meta.pickZone || s.pickZone || '').toUpperCase(),
-                    picker: (meta.associateInfo || s.associateInfo || {}).associateId ||
-                      bag.slamAssociateId,
-                    orderIds: meta.orderIds || s.orderIds || [s.orderId],
-                    deliveryType: meta.deliveryType || s.deliveryType,
-                    window: meta.deliveryWindow || s.deliveryWindow,
-                    items: all.filter(function (i) { return i.inBag; }),
-                    otherItems: all.filter(function (i) { return !i.inBag; }),
-                    otherBags: otherBags
-                  };
-                }).then(function (listRes) {
-                  _landed[_li] = listRes;
-                  _landedCount++;
-                  if (onProgress &&
-                      _landedCount < _totalLists) {
-                    try {
-                      onProgress({
-                        trackingId: trackingId,
-                        lists: _landed.filter(Boolean),
-                        partial: true
-                      });
-                    } catch (eProg) {}
-                  }
-                  return listRes;
-                });
-          })).then(function (lists) {
-            var res = { trackingId: trackingId, lists: lists };
-            bagCache[trackingId] = res; var _bk = Object.keys(bagCache); if (_bk.length > 64) { _bk.sort(function(a,b){return (bagCacheAt[a]||0)-(bagCacheAt[b]||0);}); for (var _bi=0;_bi<_bk.length-64;_bi++){ delete bagCache[_bk[_bi]]; delete bagCacheAt[_bk[_bi]]; } }
-            bagCacheAt[trackingId] = Date.now();
-            cbtTrkPersistSave(); /* v348 */
-            cbtTrkPreloadPhotos(res);
-            return res;
+      var tried = [];
+      function status(text) {
+        if (onProgress && prio >= 2) {
+          try {
+            onProgress({ trackingId: trackingId,
+              lists: [], statusText: text });
+          } catch (eStatus) {}
+        }
+      }
+      function parseList(s, det, src) {
+        var plId = s.procurementListId;
+        var d = (det && det.procurementListDetails) || {};
+        var meta = (d.procurementLists || {})[plId] || {};
+        var titles = d.asins || {};
+        var all = (d.items || []).map(function (it) {
+          return {
+            asin: it.asin,
+            title: (titles[it.asin] || {}).title || '(no title)',
+            picked: it.itemsPicked, requested: it.requestedQuantity,
+            total: it.totalItems, shorted: it.itemsShorted,
+            toPick: it.itemsToPick, uom: it.unitOfMeasure,
+            bins: (it.locations || []).map(function (l) { return l.locationId; }),
+            containers: it.containers || [],
+            inBag: (it.trackingCodes || []).some(function (c) {
+                return cbtTrkIdEq(c, trackingId);
+              }) || (it.containers || []).some(function (c) {
+                return cbtTrkIdEq(c.trackingId, trackingId) ||
+                  cbtTrkIdEq(c.scannableId, trackingId) ||
+                  cbtTrkIdEq(c.containerId, trackingId);
+              })
+          };
+        });
+        var bag = (s.containers || []).filter(function (c) {
+              return cbtTrkIdEq(c.trackingId, trackingId) ||
+                cbtTrkIdEq(c.scannableId, trackingId);
+            })[0] ||
+          all.reduce(function (acc, i) { return acc.concat(i.containers); }, [])
+            .filter(function (c) {
+              return cbtTrkIdEq(c.trackingId, trackingId) ||
+                cbtTrkIdEq(c.scannableId, trackingId);
+            })[0] || {};
+        var otherBags = [];
+        all.forEach(function (i) {
+          i.containers.forEach(function (c) {
+            if (c.trackingId && !cbtTrkIdEq(c.trackingId, trackingId) &&
+                otherBags.indexOf(c.trackingId) === -1) {
+              otherBags.push(c.trackingId);
+            }
           });
         });
+        var items = all.filter(function (i) { return i.inBag; });
+        var other = all.filter(function (i) { return !i.inBag; });
+        var note = '';
+        if (!items.length && other.length) {
+          /* List was found by this code but HWMS
+             did not link items to the bag code:
+             show the list items instead of 0. */
+          items = other; other = [];
+          note = 'HWMS did not link items to this bag code; ' +
+            'showing this procurement list\u2019s items.';
+        }
+        return {
+          plId: plId, src: src, bag: bag, note: note,
+          status: meta.status || s.status,
+          zone: String(meta.pickZone || s.pickZone || '').toUpperCase(),
+          picker: (meta.associateInfo || s.associateInfo || {}).associateId ||
+            bag.slamAssociateId,
+          orderIds: meta.orderIds || s.orderIds || [s.orderId],
+          deliveryType: meta.deliveryType || s.deliveryType,
+          window: meta.deliveryWindow || s.deliveryWindow,
+          items: items, otherItems: other, otherBags: otherBags
+        };
+      }
+      function detailsFor(s, src) {
+        var plId = s.procurementListId;
+        var base = '/api/v1/searchprocurementlistdetails/' + storeId +
+          '/search?procurementListId=' + encodeURIComponent(plId);
+        var t = cbtTrkNormTimeSec(s.modifiedOn ||
+          s.lastActivityTime || s.procurementListCreatedTime) ||
+          Math.floor(Date.now() / 1000);
+        var now = Math.floor(Date.now() / 1000);
+        var windows = [null, t];
+        if (prio >= 2) {
+          windows = windows.concat(
+            [t - 7 * 86400, t + 7 * 86400,
+             t - 30 * 86400, t + 30 * 86400,
+             now - 3 * 86400]);
+        }
+        var best = null;
+        function attempt(i) {
+          if (i >= windows.length) return Promise.resolve(best);
+          var w = windows[i];
+          var path = w == null ? base
+            : base + '&startTime=' + (w - 3 * 86400) +
+              '&endTime=' + Math.min(w + 3 * 86400, now);
+          return cbtTrkHwmsGet(path, prio, trackingId)
+            .then(function (det) {
+              var lr = parseList(s, det, src);
+              if (!best || lr.items.length > best.items.length) {
+                best = lr;
+              }
+              return lr.items.length ? lr : attempt(i + 1);
+            }, function () { return attempt(i + 1); });
+        }
+        return attempt(0).then(function (lr) {
+          return lr || parseList(s, {}, src);
+        });
+      }
+      function lookupFilter(key, val) {
+        tried.push(key + ':' + val);
+        var f = encodeURIComponent(key + ':' + val);
+        return cbtTrkHwmsSummaries(f, prio, trackingId)
+          .then(function (got) {
+            var sums = (got.sums || []).slice(0, 5);
+            if (!sums.length) return null;
+            var landed = [], count = 0;
+            return Promise.all(sums.map(function (s, li) {
+              return detailsFor(s, got.src).then(function (lr) {
+                landed[li] = lr; count++;
+                if (onProgress && count < sums.length &&
+                    lr.items.length) {
+                  try {
+                    onProgress({ trackingId: trackingId,
+                      lists: landed.filter(Boolean),
+                      partial: true });
+                  } catch (eProg) {}
+                }
+                return lr;
+              });
+            })).then(function (lists) {
+              var res = { trackingId: trackingId, lists: lists };
+              return cbtTrkBagHasItems(res) ? res : null;
+            });
+          }, function () { return null; });
+      }
+      function chain(steps, i) {
+        if (i >= steps.length) return Promise.resolve(null);
+        return steps[i]().then(function (res) {
+          return res || chain(steps, i + 1);
+        }, function () { return chain(steps, i + 1); });
+      }
+      var steps = [];
+      var seenVal = {};
+      [trackingId, String(trackingId).toLowerCase(),
+       String(trackingId).toUpperCase()].forEach(function (v) {
+        if (v && !seenVal[v]) {
+          seenVal[v] = true;
+          steps.push(function () {
+            return lookupFilter('trackingId', v);
+          });
+        }
+      });
+      if (prio >= 2 && !_depth) {
+        ['containerId', 'scannableId', 'trackingCode',
+         'packageId'].forEach(function (key) {
+          steps.push(function () {
+            status('Checking HWMS by ' + key + '\u2026');
+            return lookupFilter(key, trackingId);
+          });
+        });
+        var pkg = cbtTrkPkgForId(trackingId);
+        var orderIds = pkg
+          ? (pkg.orderIds && pkg.orderIds.length
+              ? pkg.orderIds : [pkg.orderId]) : [];
+        orderIds.filter(Boolean).slice(0, 2).forEach(
+          function (oid) {
+            steps.push(function () {
+              status('Checking HWMS by order ID\u2026');
+              return lookupFilter('orderId', oid);
+            });
+          });
+        if (pkg && pkg.lastKnownBatchId &&
+            typeof afaFetchJobInfo === 'function') {
+          steps.push(function () {
+            status('Checking the COMO job for its bag code\u2026');
+            return Promise.resolve(
+              afaFetchJobInfo(pkg.lastKnownBatchId))
+              .then(function (payload) {
+                var alts = cbtTrkExtractIds(payload)
+                  .filter(function (id) {
+                    return !cbtTrkIdEq(id, trackingId);
+                  }).slice(0, 3);
+                return chain(alts.map(function (alt) {
+                  return function () {
+                    tried.push('job bag:' + alt);
+                    return cbtTrkGetBag(alt, prio, null,
+                      false, 1).then(function (res) {
+                        if (!cbtTrkBagHasItems(res)) return null;
+                        res.trackingId = trackingId;
+                        res.altId = alt;
+                        return res;
+                      });
+                  };
+                }), 0);
+              }, function () { return null; });
+          });
+        }
+      }
+      var req = chain(steps, 0).then(function (res) {
+        if (!res) {
+          res = { trackingId: trackingId, lists: [],
+            tried: tried.slice() };
+          var stale = cbtTrkStaleBag(trackingId);
+          if (stale) return stale;
+          return res; /* empty: never cached */
+        }
+        res.tried = tried.slice();
+        bagCache[trackingId] = res;
+        var bk = Object.keys(bagCache);
+        if (bk.length > 64) {
+          bk.sort(function (a, b) {
+            return (bagCacheAt[a] || 0) - (bagCacheAt[b] || 0);
+          });
+          for (var bi = 0; bi < bk.length - 64; bi++) {
+            delete bagCache[bk[bi]];
+            delete bagCacheAt[bk[bi]];
+          }
+        }
+        bagCacheAt[trackingId] = Date.now();
+        cbtTrkPersistSave();
+        cbtTrkPreloadPhotos(res);
+        return res;
+      });
       bagLoading[trackingId] = req;
       var clearLoading = function () {
         if (bagLoading[trackingId] === req) delete bagLoading[trackingId];
       };
-      req.then(function () {
-        delete cbtTrkBagFailAt[trackingId];
+      req.then(function (res) {
+        if (cbtTrkBagHasItems(res)) {
+          delete cbtTrkBagFailAt[trackingId];
+        } else {
+          cbtTrkBagFailAt[trackingId] = Date.now();
+        }
         clearLoading();
       }, function () {
         cbtTrkBagFailAt[trackingId] = Date.now();
@@ -18851,8 +19057,12 @@
       var gridStyle = ' style="grid-template-columns:repeat(' +
         tier.cols + ',1fr)"';
       if (!res.lists.length) {
-        return '<div class="cbt-trk-msg warn">HWMS has no procurement list for this ' +
-          'tracking code (it may be older than HWMS history, or not a picked bag).</div>';
+        return '<div class="cbt-trk-msg warn">No items found for this code in ' +
+          'HWMS active or historical search' +
+          (res.tried && res.tried.length
+            ? ' (tried ' + cbtTrkEsc(res.tried.join(', ')) + ')' : '') +
+          '. HWMS may have purged this old bag’s history, or it was ' +
+          'not a picked bag.</div>';
       }
       return res.lists.map(function (l, li) {
         var units = l.items.reduce(function (a, i) { return a + (Number(i.picked) || 0); }, 0);
@@ -18922,7 +19132,8 @@
                 ' &nbsp; <span>Slammed by:</span> ' +
                 cbtTrkEsc(l.bag.slamAssociateId || l.picker || '—') + '<br>' +
               '<span>Last bag location:</span> ' + cbtTrkEsc(l.bag.location || '—') +
-                ' &nbsp; <span>' + cbtTrkEsc(l.deliveryType || '') + '</span> ' + win) +
+                ' &nbsp; <span>' + cbtTrkEsc(l.deliveryType || '') + '</span> ' + win +
+              (l.note ? '<br><span>' + cbtTrkEsc(l.note) + '</span>' : '')) +
           '</div>' +
           (l.items.length
             ? '<div class="' + itemsCls + '"' + gridStyle + '>' +
@@ -21502,6 +21713,11 @@
       function paint(res) {
         if (seq !== cbtTrkBagSeq) return;
         if (cbtTrkView !== 'detail' && cbtTrkView !== 'items') return;
+        if (res && res.statusText && !(res.lists || []).length) {
+          wrap.innerHTML = '<div class="cbt-trk-msg">' +
+            cbtTrkEsc(res.statusText) + '</div>';
+          return;
+        }
         cbtTrkBagRes = res;
         wrap.innerHTML = cbtTrkBagHtml(res, cbtTrkView);
         var countEl = body.querySelector('.cbt-trk-items-count');
@@ -21540,6 +21756,7 @@
           paint(partial);
         }
       }, !!staleBag).then(function (res) {
+        if (staleBag && !cbtTrkBagHasItems(res)) return;
         if (staleBag) {
           var sig = '';
           try {
