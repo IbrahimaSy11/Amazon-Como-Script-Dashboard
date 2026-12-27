@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.348
+// @version      23.9.349
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399DH'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399DI'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399DH', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.348');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399DI', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.349');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -18073,9 +18073,12 @@
     /* v23.9.348: preload top 16, 6 at a time
        (still low priority under the HWMS gate,
        paused while the tab is hidden). */
-    var BAG_CACHE_MS = 10 * 60 * 1000;
-    var PRELOAD_MAX = 16;
-    var PRELOAD_CONCURRENCY = 6;
+    /* v23.9.349: instant pass - preload top 25
+       (every rendered row), 8 at a time, bag
+       cache 20min; stale still paints + SWR. */
+    var BAG_CACHE_MS = 20 * 60 * 1000;
+    var PRELOAD_MAX = 25;
+    var PRELOAD_CONCURRENCY = 8;
     var PANEL_ID = 'cbt-trk-panel';
     var HWMS = 'https://na.store-management.f3.amazon.dev';
 
@@ -18407,6 +18410,7 @@
     var bagCache = {};
     var bagCacheAt = {};
     var bagLoading = {};
+    var cbtTrkBagFailAt = {}; /* v349: preload backoff */
     /* v23.9.348: persistent lookup cache in GM
        storage (already-granted GM_get/setValue),
        so repeat lookups paint instantly even
@@ -18418,7 +18422,7 @@
        Painted stale, refreshed behind the paint
        by the existing SWR paths. */
     var CBT_TRK_PERSIST_KEY = 'cbt_trk_lookup_v1';
-    var CBT_TRK_PERSIST_TTL_MS = 30 * 60 * 1000;
+    var CBT_TRK_PERSIST_TTL_MS = 60 * 60 * 1000; /* v349 */
     var cbtTrkPersistTimer = null;
     var cbtTrkPersistLoaded = false;
     function cbtTrkSlimPkg(p) {
@@ -18445,7 +18449,7 @@
             function (a, b) {
               return (bagCacheAt[b] || 0) -
                 (bagCacheAt[a] || 0);
-            }).slice(0, 24);
+            }).slice(0, 40); /* v349: newest 40 bags */
           var bags = {};
           ids.forEach(function (id) {
             bags[id] = { at: bagCacheAt[id] || 0,
@@ -18454,16 +18458,32 @@
           var pkgs = (cache.list || [])
             .slice(0, 12000).map(cbtTrkSlimPkg)
             .filter(Boolean);
+          /* v349: persist P-1-H proof too, so
+             associate rows/QR paint instantly
+             after refresh (stale paint + recheck). */
+          var p1h = {};
+          try {
+            Object.keys(cbtTrkP1hCache || {})
+              .sort(function (a, b) {
+                return ((cbtTrkP1hCache[b] || {}).at || 0) -
+                  ((cbtTrkP1hCache[a] || {}).at || 0);
+              }).slice(0, 40).forEach(function (jobId) {
+                var e = cbtTrkP1hCache[jobId];
+                if (e && !e.error && e.items) {
+                  p1h[jobId] = { at: e.at, items: e.items };
+                }
+              });
+          } catch (eP1hSave) {}
           var blob = { store: storeId,
             at: cache.at || 0, pkgs: pkgs,
-            bags: bags };
+            bags: bags, p1h: p1h };
           var json = JSON.stringify(blob);
-          while (json.length > 1800000 &&
+          while (json.length > 2400000 &&
               ids.length) {
             delete bags[ids.pop()];
             json = JSON.stringify(blob);
           }
-          if (json.length <= 1800000) {
+          if (json.length <= 2400000) { /* v349 */
             gmSet(CBT_TRK_PERSIST_KEY, json);
           }
         } catch (ePersist) {}
@@ -18493,6 +18513,21 @@
             loading: null, hasLoaded: true,
             upper: upper, suffix3: sfx.suffix3,
             suffix4: sfx.suffix4 };
+        }
+        if (blob.p1h) {
+          try {
+            Object.keys(blob.p1h).forEach(
+              function (jobId) {
+                var e = blob.p1h[jobId];
+                if (e && e.items && e.at &&
+                    now - e.at <
+                      CBT_TRK_PERSIST_TTL_MS &&
+                    !cbtTrkP1hCache[jobId]) {
+                  cbtTrkP1hCache[jobId] = {
+                    items: e.items, at: e.at };
+                }
+              });
+          } catch (eP1hLoad) {}
         }
         if (blob.bags) {
           Object.keys(blob.bags).forEach(
@@ -18560,9 +18595,17 @@
     var cbtTrkPreloadGen = 0;
     function cbtTrkPreloadPump() {
       /* v348: preloads pause while hidden;
-         visibilitychange in init resumes. */
+         visibilitychange in init resumes.
+         v349: also yield while a cart action
+         runs (clicked lookups are prio 2 and
+         never wait on this queue). */
       if (typeof document !== 'undefined' &&
           document.hidden) return;
+      if (typeof _afaRunning !== 'undefined' &&
+          _afaRunning) {
+        setTimeout(cbtTrkPreloadPump, 3000);
+        return;
+      }
       while (cbtTrkPreloadActive < PRELOAD_CONCURRENCY &&
              cbtTrkPreloadQueue.length) {
         var item = cbtTrkPreloadQueue.shift();
@@ -18570,6 +18613,10 @@
         if (item.gen !== cbtTrkPreloadGen) continue;
         if (cbtTrkCachedBag(item.id) ||
             bagLoading[item.id]) continue;
+        /* v349: a bag that just failed is not
+           re-hammered by preloads for 60s. */
+        if (Date.now() - (cbtTrkBagFailAt[item.id] || 0) <
+            60 * 1000) continue;
         cbtTrkPreloadActive++;
         cbtTrkGetBag(item.id, 0).catch(function () {})
           .then(function () {
@@ -18589,6 +18636,9 @@
           var id = p && p.scannableId;
           if (!id || seen[id]) return;
           seen[id] = true;
+          /* v349: QR SVG precomputed idle-side so
+             detail/heading paint is pure DOM. */
+          try { cbtTrkQrSvg(id); } catch (eQrWarm) {}
           if (cbtTrkCachedBag(id) || bagLoading[id]) return;
           cbtTrkPreloadQueued[id] = true;
           cbtTrkPreloadQueue.push(
@@ -18713,7 +18763,13 @@
       var clearLoading = function () {
         if (bagLoading[trackingId] === req) delete bagLoading[trackingId];
       };
-      req.then(clearLoading, clearLoading);
+      req.then(function () {
+        delete cbtTrkBagFailAt[trackingId];
+        clearLoading();
+      }, function () {
+        cbtTrkBagFailAt[trackingId] = Date.now();
+        clearLoading();
+      });
       return req;
     }
 
@@ -18945,7 +19001,7 @@
         var svg = qr.createSvgTag({ cellSize: 5, margin: 2, scalable: true });
         /* v343: bounded QR cache (progressive grid
            regenerated every QR per bag). */
-        if (cbtTrkQrCache.size >= 256) cbtTrkQrCache.delete(cbtTrkQrCache.keys().next().value);
+        if (cbtTrkQrCache.size >= 512) cbtTrkQrCache.delete(cbtTrkQrCache.keys().next().value); /* v349 */
         cbtTrkQrCache.set(text, svg);
         return svg;
       } catch (e) { return '<div class="cbt-trk-noqr">QR error</div>'; }
@@ -19695,7 +19751,7 @@
     var cbtTrkAssocShowAll = false;
     var cbtTrkPkgSuggest = false;
     var CBT_TRK_ASSOC_CACHE_MS = 5 * 60 * 1000; /* v347: collected items 5min (entries key guards change) */
-    var CBT_TRK_ASSOC_PRELOAD_MAX = 8;
+    var CBT_TRK_ASSOC_PRELOAD_MAX = 12; /* v349 */
     var CBT_TRK_ASSOC_CONCURRENCY = 4;
     var styleEl = null;
     var runSeq = 0;
@@ -19724,7 +19780,7 @@
        clamped at both ends - never wraps). */
     var cbtTrkItemPopFlat = [];
     var cbtTrkItemPopIdx = -1;
-    var AUTO_SEARCH_MS = 60;  /* v348: typing debounce, Enter instant */
+    var AUTO_SEARCH_MS = 25;  /* v349: cold-list debounce; cached typing paints same frame */
     var cbtTrkAutoTimer = null;
     function cbtTrkCancelAutoSearch() {
       if (cbtTrkAutoTimer) {
@@ -19806,6 +19862,19 @@
       return !!entry && (Date.now() - entry.at <
         (entry.error ? CBT_TRK_P1H_ERR_MS
           : CBT_TRK_P1H_TTL_MS));
+    }
+    /* v349: proof up to 10min old still paints
+       rows/QR instantly; cbtTrkP1hEnsure queues
+       the recheck behind the paint and the
+       completion re-render corrects any change.
+       Rows only ever come from associates
+       batching right now, so a stale proof can
+       only overstate P-1-H briefly, never invent
+       a person. */
+    var CBT_TRK_P1H_STALE_MS = 10 * 60 * 1000;
+    function cbtTrkP1hStaleOk(entry) {
+      return !!entry && !entry.error &&
+        Date.now() - entry.at < CBT_TRK_P1H_STALE_MS;
     }
     function cbtTrkP1hLocText(value, depth) {
       if (value == null || depth > 2) return '';
@@ -19933,6 +20002,7 @@
         };
         cbtTrkP1hCache[jobId] = entry;
         cbtTrkP1hSyncHighlight(jobId, entry.items);
+        try { cbtTrkPersistSave(); } catch (eP1hPersist) {} /* v349 */
         return entry;
       }).catch(function () {
         var entry = { items: null, error: true,
@@ -20037,7 +20107,8 @@
     function cbtTrkP1hState(r) {
       if (!r.jobId) return { state: 'error' };
       var entry = cbtTrkP1hCache[r.jobId];
-      if (!cbtTrkP1hFresh(entry)) {
+      if (!cbtTrkP1hFresh(entry) &&
+          !cbtTrkP1hStaleOk(entry)) {
         return { state: 'checking' };
       }
       if (entry.error) return { state: 'error' };
@@ -20330,6 +20401,21 @@
         /* Proven entries paint in the click
            itself, like v306. */
         paint(cached);
+      } else if (cbtTrkP1hStaleOk(cached)) {
+        /* v349: stale proof paints QR instantly;
+           recheck behind, repaint only if the
+           entries actually changed. */
+        paint(cached);
+        var _staleSig = (cached.items || []).map(
+          function (en) { return en.scannableId; }
+        ).join(',');
+        cbtTrkP1hFetch(jobId).then(function (entry) {
+          if (!alive() || !entry || entry.error) return;
+          var _sig = (entry.items || []).map(
+            function (en) { return en.scannableId; }
+          ).join(',');
+          if (_sig !== _staleSig) paint(entry);
+        }).catch(function () {});
       } else {
         cbtTrkP1hFetch(jobId).then(paint)
           .catch(function () { paint(null); });
@@ -20506,7 +20592,7 @@
     var _cbtTrkAssocPreloadActive = 0;
     var _cbtTrkAssocPreloadQueue = [];
     function cbtTrkAssocPreloadPump() {
-      while (_cbtTrkAssocPreloadActive < 3 && _cbtTrkAssocPreloadQueue.length) { /* v348 */
+      while (_cbtTrkAssocPreloadActive < 4 && _cbtTrkAssocPreloadQueue.length) { /* v349 */
         var r = _cbtTrkAssocPreloadQueue.shift();
         var entry = cbtTrkAssocLoad(r.jobId, r.p1hItems, null, 0);
         if (!entry || entry.result || !entry.promise) continue;
@@ -20629,7 +20715,8 @@
         }
       }
       var entry = cbtTrkP1hCache[jobId];
-      var ready = cbtTrkP1hFresh(entry) && !entry.error
+      var ready = (cbtTrkP1hFresh(entry) ||
+          cbtTrkP1hStaleOk(entry)) && !entry.error
         ? Promise.resolve(entry)
         : cbtTrkP1hFetch(jobId);
       function process(e2) {
@@ -20659,7 +20746,8 @@
       /* Fresh P-1-H proof (the usual click after
          preload) processes synchronously, so the
          grid paints in the click itself. */
-      if (cbtTrkP1hFresh(entry) && !entry.error) {
+      if ((cbtTrkP1hFresh(entry) ||
+          cbtTrkP1hStaleOk(entry)) && !entry.error) {
         process(entry);
       } else {
         ready.then(process).catch(function () {
@@ -20932,10 +21020,15 @@
           if (!input.value) cbtTrkShowPkgSuggestions();
           return;
         }
-        /* Automatic search: no Enter press needed.
-           One debounce timeout, reset per keystroke; the
-           run reads the input when it fires, so fast
-           typing searches only the final query. */
+        /* v349: list cached (the normal case after
+           idle warm) = search + paint + speculative
+           bag warm in this same frame, no debounce.
+           Cold list keeps a 25ms debounce so fast
+           typing does not stack fetches. */
+        if (cache.hasLoaded) {
+          cbtTrkRun();
+          return;
+        }
         cbtTrkAutoTimer = setTimeout(function () {
           cbtTrkAutoTimer = null;
           cbtTrkRun();
@@ -20981,10 +21074,9 @@
             cbtTrkClearPackageSearch();
           }
           cbtTrkCancelAssocSearch();
-          cbtTrkAssocTimer = setTimeout(function () {
-            cbtTrkAssocTimer = null;
-            cbtTrkRenderAssoc();
-          }, AUTO_SEARCH_MS);
+          /* v349: associate render is local +
+             proof-cache; paint same frame. */
+          cbtTrkRenderAssoc();
         });
       }
     }
@@ -22043,6 +22135,61 @@
             exact: cbtTrkSuggestions(list),
             partial: [], suggest: true });
         }).catch(function () {});
+        /* v349: also warm batching associates'
+           P-1-H proof + items + QRs on idle, so
+           the first associate click is instant.
+           Bounded queues, low priority; yields
+           while a cart action is running and
+           while hidden (visibilitychange retries
+           the whole warm once visible). */
+        var _warmAssoc = function (tries) {
+          if (document.hidden) return;
+          if (typeof _afaRunning !== 'undefined' &&
+              _afaRunning && tries < 6) {
+            setTimeout(function () {
+              _warmAssoc(tries + 1);
+            }, 5000);
+            return;
+          }
+          try {
+            var rows = cbtTrkBatchingAssociates();
+            if (!rows.length && tries < 6) {
+              setTimeout(function () {
+                _warmAssoc(tries + 1);
+              }, 5000);
+              return;
+            }
+            cbtTrkP1hEnsure(rows, '');
+            var confirmed = rows.filter(function (r) {
+              var st = cbtTrkP1hState(r);
+              if (st.state === 'confirmed') {
+                r.p1hItems = st.items;
+                (st.items || []).forEach(function (en) {
+                  try {
+                    cbtTrkQrSvg(en.scannableId);
+                  } catch (eQrAssoc) {}
+                });
+                return true;
+              }
+              return false;
+            });
+            cbtTrkAssocPreload(confirmed);
+            /* Second pass: proofs landing after
+               this pass get their items warmed. */
+            if (tries < 2) {
+              setTimeout(function () {
+                _warmAssoc(tries + 1);
+              }, 6000);
+            }
+          } catch (eWarmAssoc) {}
+        };
+        if (typeof requestIdleCallback === 'function') {
+          requestIdleCallback(function () {
+            _warmAssoc(0);
+          }, { timeout: 8000 });
+        } else {
+          setTimeout(function () { _warmAssoc(0); }, 2500);
+        }
       };
       if (typeof requestIdleCallback === 'function') {
         requestIdleCallback(_cbtTrkWarm,
