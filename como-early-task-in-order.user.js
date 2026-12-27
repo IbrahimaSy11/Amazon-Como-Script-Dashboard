@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.354
+// @version      23.9.355
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399DN'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399DO'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399DN', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.354');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399DO', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.355');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -18267,17 +18267,28 @@
        already waiting for a clicked bag. */
     var CBT_TRK_HWMS_MAX = 10; /* v348: clicked lookups overlap more */
     var cbtTrkHwmsActive = 0;
+    /* v355: background HWMS (preload/hover, prio<2)
+       capped at 2 in flight, so warming can never
+       fill the gate and make a clicked lookup wait
+       behind it (lag + speed). */
+    var cbtTrkHwmsActiveLow = 0;
     var cbtTrkHwmsQueue = [];
     function cbtTrkHwmsPump() {
       while (cbtTrkHwmsActive < CBT_TRK_HWMS_MAX &&
           cbtTrkHwmsQueue.length) {
-        var best = 0;
-        for (var i = 1; i < cbtTrkHwmsQueue.length; i++) {
-          if (cbtTrkHwmsQueue[i].prio >
+        var best = -1;
+        for (var i = 0; i < cbtTrkHwmsQueue.length; i++) {
+          var q = cbtTrkHwmsQueue[i];
+          if (q.prio < 2 && cbtTrkHwmsActiveLow >= 2) {
+            continue;
+          }
+          if (best < 0 || q.prio >
               cbtTrkHwmsQueue[best].prio) best = i;
         }
+        if (best < 0) return;
         var job = cbtTrkHwmsQueue.splice(best, 1)[0];
         cbtTrkHwmsActive++;
+        if (job.prio < 2) cbtTrkHwmsActiveLow++;
         job.run();
       }
     }
@@ -18289,6 +18300,10 @@
             var done = function () {
               cbtTrkHwmsActive = Math.max(0,
                 cbtTrkHwmsActive - 1);
+              if ((prio || 0) < 2) {
+                cbtTrkHwmsActiveLow = Math.max(0,
+                  cbtTrkHwmsActiveLow - 1);
+              }
               cbtTrkHwmsPump();
             };
             var out;
@@ -18309,8 +18324,12 @@
       });
     }
     function cbtTrkHwmsGet(path, prio, tag) {
+      /* v355: clicked calls time out at 8s,
+         background at 12s (was 20s for all), so a
+         hung HWMS call cannot stall the lookup. */
       return cbtTrkHwmsGate(prio, tag, function () {
-        return cbtTrkHwmsGetRaw(path);
+        return cbtTrkHwmsGetRaw(path,
+          prio >= 2 ? 8000 : 12000);
       });
     }
     /* v23.9.347: hedged summaries. Active search
@@ -18362,6 +18381,12 @@
             prio, tag).then(function (hist) {
               histResult = cbtTrkSumsFrom(hist); /* v354 */
               histDone = true;
+              /* v355: historical with lists wins at
+                 once; do not wait for active. */
+              if (histResult.length) {
+                finish(histResult, 'historical');
+                return;
+              }
               maybeHist();
             }, function () {
               histResult = [];
@@ -18394,19 +18419,39 @@
           });
       });
     }
-    function cbtTrkHwmsGetRaw(path) {
+    function cbtTrkHwmsGetRaw(path, timeoutMs) {
       var url = HWMS + path;
       return new Promise(function (resolve, reject) {
         if (typeof GM_xmlhttpRequest !== 'function') {
+          var raced = false;
+          var timer = setTimeout(function () {
+            if (!raced) {
+              raced = true;
+              reject(new Error('HWMS timed out'));
+            }
+          }, timeoutMs || 12000);
           fetch(url, { credentials: 'include' })
             .then(function (r) {
               return r.ok ? r.json() : Promise.reject(new Error('HWMS ' + r.status));
             })
-            .then(resolve, reject);
+            .then(function (v) {
+              if (!raced) {
+                raced = true;
+                clearTimeout(timer);
+                resolve(v);
+              }
+            }, function (e) {
+              if (!raced) {
+                raced = true;
+                clearTimeout(timer);
+                reject(e);
+              }
+            });
           return;
         }
         GM_xmlhttpRequest({
-          method: 'GET', url: url, anonymous: false, timeout: 20000,
+          method: 'GET', url: url, anonymous: false,
+          timeout: timeoutMs || 12000,
           headers: { Accept: 'application/json' },
           onload: function (r) {
             if (r.status === 401 || r.status === 403 ||
@@ -18440,12 +18485,12 @@
        the already-connected HWMS host with
        credentials (redirects followed by
        GM_xmlhttpRequest), deduped, kept warm
-       10 minutes. No new grant/connect: host
+       30 minutes (v355). No new grant/connect: host
        na.store-management.f3.amazon.dev is
        already @connect. */
     var cbtTrkHwmsPrimedAt = 0;
     var cbtTrkHwmsPrimePromise = null;
-    var CBT_TRK_HWMS_PRIME_MS = 10 * 60 * 1000;
+    var CBT_TRK_HWMS_PRIME_MS = 30 * 60 * 1000; /* v355: warm longer */
     function cbtTrkHwmsPrime(trackingId, force) {
       if (!force &&
           Date.now() - cbtTrkHwmsPrimedAt <
@@ -18466,11 +18511,18 @@
         return ok;
       };
       if (typeof GM_xmlhttpRequest !== 'function') {
-        var fp = fetch(url, {
-          credentials: 'include', redirect: 'follow'
-        }).then(function (r) {
-          return done(!!r && r.status < 400);
-        }, function () { return done(false); });
+        /* v355: prime capped at 6s (was 20s). */
+        var fp = Promise.race([
+          fetch(url, {
+            credentials: 'include', redirect: 'follow'
+          }).then(function (r) {
+            return !!r && r.status < 400;
+          }, function () { return false; }),
+          new Promise(function (resolve) {
+            setTimeout(function () { resolve(false); },
+              6000);
+          })
+        ]).then(done);
         cbtTrkHwmsPrimePromise = fp;
         fp.then(function () {
           if (cbtTrkHwmsPrimePromise === fp) {
@@ -18484,7 +18536,7 @@
           try {
             GM_xmlhttpRequest({
               method: 'GET', url: url,
-              anonymous: false, timeout: 20000,
+              anonymous: false, timeout: 6000, /* v355 */
               headers: { Accept: 'text/html' },
               onload: function (r) {
                 resolve(done(r.status >= 200 &&
@@ -18840,7 +18892,12 @@
         cbtTrkPreloadPump();
       }, 900);
     }
-    /* v23.9.350: old-package fallback chain.
+    /* v23.9.355: lookup speed - prime parallel
+       (never blocking), clicked steps parallel
+       first-wins, details windows batched,
+       historical first-wins, shorter timeouts,
+       background gate capped.
+       v23.9.350: old-package fallback chain.
        Package scannable ID != always the bag
        tracking code HWMS indexed, and HWMS
        details only allows a 7-day window, so
@@ -18995,23 +19052,52 @@
              now - 3 * 86400]);
         }
         var best = null;
-        function attempt(i) {
-          if (i >= windows.length) return Promise.resolve(best);
-          var w = windows[i];
+        function attemptOne(w) {
           var path = w == null ? base
             : base + '&startTime=' + (w - 3 * 86400) +
               '&endTime=' + Math.min(w + 3 * 86400, now);
           return cbtTrkHwmsGet(path, prio, trackingId)
             .then(function (det) {
               var lr = parseList(s, det, src);
-              if (!best || lr.items.length > best.items.length) {
+              if (!best ||
+                  lr.items.length > best.items.length) {
                 best = lr;
               }
-              return lr.items.length ? lr : attempt(i + 1);
-            }, function () { return attempt(i + 1); });
+              return lr;
+            }, function () { return null; });
         }
-        return attempt(0).then(function (lr) {
-          return lr || parseList(s, {}, src);
+        /* v355: clicked details windows run as
+           parallel batches (first two, then the
+           wider set) instead of up to 7 sequential
+           round trips. Background stays sequential
+           (lag-safe). */
+        function attemptBatch(list) {
+          return Promise.all(list.map(attemptOne))
+            .then(function () {
+              return best && best.items.length
+                ? best : null;
+            });
+        }
+        function attemptSeq(i) {
+          if (i >= windows.length) {
+            return Promise.resolve(best);
+          }
+          return attemptOne(windows[i]).then(
+            function (lr) {
+              return lr && lr.items.length
+                ? lr : attemptSeq(i + 1);
+            });
+        }
+        var detailsRun = prio >= 2
+          ? attemptBatch(windows.slice(0, 2))
+              .then(function (lr) {
+                return lr || (windows.length > 2
+                  ? attemptBatch(windows.slice(2))
+                  : null);
+              })
+          : attemptSeq(0);
+        return detailsRun.then(function (lr) {
+          return lr || best || parseList(s, {}, src);
         });
       }
       function lookupFilter(key, val) {
@@ -19047,6 +19133,45 @@
           return res || chain(steps, i + 1);
         }, function () { return chain(steps, i + 1); });
       }
+      /* v355: clicked fallback steps in parallel
+         (bounded), first result with items wins;
+         no new step starts after a win, in-flight
+         losers are ignored. Was: every variant/key
+         waited for the one before it. */
+      function parallelChain(steps, width) {
+        return new Promise(function (resolve) {
+          var idx = 0, running = 0, settled = false;
+          function pump() {
+            if (settled) return;
+            if (idx >= steps.length && !running) {
+              settled = true;
+              resolve(null);
+              return;
+            }
+            while (!settled && running < width &&
+                idx < steps.length) {
+              var step = steps[idx++];
+              running++;
+              Promise.resolve()
+                .then(step)
+                .then(function (res) {
+                  running--;
+                  if (settled) return;
+                  if (res) {
+                    settled = true;
+                    resolve(res);
+                    return;
+                  }
+                  pump();
+                }, function () {
+                  running--;
+                  pump();
+                });
+            }
+          }
+          pump();
+        });
+      }
       var steps = [];
       var seenVal = {};
       [trackingId, String(trackingId).toLowerCase(),
@@ -19058,11 +19183,11 @@
           });
         }
       });
+      var jobStep = null; /* v355: runs last */
       if (prio >= 2 && !_depth) {
         ['containerId', 'scannableId', 'trackingCode',
          'packageId'].forEach(function (key) {
           steps.push(function () {
-            status('Checking HWMS by ' + key + '\u2026');
             return lookupFilter(key, trackingId);
           });
         });
@@ -19073,13 +19198,12 @@
         orderIds.filter(Boolean).slice(0, 2).forEach(
           function (oid) {
             steps.push(function () {
-              status('Checking HWMS by order ID\u2026');
               return lookupFilter('orderId', oid);
             });
           });
         if (pkg && pkg.lastKnownBatchId &&
             typeof afaFetchJobInfo === 'function') {
-          steps.push(function () {
+          jobStep = function () {
             status('Checking the COMO job for its bag code\u2026');
             return Promise.resolve(
               afaFetchJobInfo(pkg.lastKnownBatchId))
@@ -19101,32 +19225,46 @@
                   };
                 }), 0);
               }, function () { return null; });
-          });
+          };
         }
       }
-      /* v23.9.354: prime HWMS session before a
-         clicked lookup when stale, and if it
-         still returns empty, force-prime with
-         this tracking code (the exact Search
-         Historical page) and retry once. The
-         user never has to open HWMS manually. */
+      /* v23.9.354: prime HWMS session so the user
+         never has to open HWMS manually; force-
+         prime retry only on empty.
+         v23.9.355 speed: prime NEVER blocks the
+         clicked lookup. Cold session primes in
+         parallel with the first chain; only if
+         that chain returns empty do we wait for
+         the prime and retry once. Warm session:
+         no prime before the chain at all. */
       var runChain = function () {
+        if (prio >= 2 && !_depth) {
+          return parallelChain(steps, 4)
+            .then(function (res) {
+              return res || (jobStep
+                ? jobStep() : null);
+            });
+        }
         return chain(steps, 0);
       };
-      var startChain = (prio >= 2 && !_depth)
-        ? (Date.now() - cbtTrkHwmsPrimedAt >=
-              CBT_TRK_HWMS_PRIME_MS
-            ? (status('Opening HWMS session\u2026'),
-              cbtTrkHwmsPrime(trackingId, false))
-            : Promise.resolve(true))
-          .then(runChain)
-          .then(function (res) {
-            if (res) return res;
-            status('Checking HWMS session\u2026');
-            return cbtTrkHwmsPrime(trackingId, true)
-              .then(runChain);
-          })
-        : runChain();
+      var startChain;
+      if (prio >= 2 && !_depth) {
+        var cold = Date.now() - cbtTrkHwmsPrimedAt >=
+          CBT_TRK_HWMS_PRIME_MS;
+        var primeP = cold
+          ? cbtTrkHwmsPrime(trackingId, false)
+          : null;
+        startChain = runChain().then(function (res) {
+          if (res) return res;
+          status('Checking HWMS session\u2026');
+          tried.length = 0;
+          return (primeP ||
+              cbtTrkHwmsPrime(trackingId, true))
+            .then(runChain);
+        });
+      } else {
+        startChain = runChain();
+      }
       var req = startChain.then(function (res) {
         if (!res) {
           res = { trackingId: trackingId, lists: [],
