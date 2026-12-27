@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.356
+// @version      23.9.357
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399DP'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399DQ'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399DP', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.356');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399DQ', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.357');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -963,33 +963,6 @@
     }
     #cbt-stat-delta.need-more { display: inline-block; color: #ff3d3d; }
     #cbt-stat-delta.extra     { display: inline-block; color: #3fb950; }
-
-    /* v23.9.356: Forwardlooking live strip */
-    #cbt-fwd-strip { position: sticky; top: 0; z-index: 2; background: #eef4fb;
-      border-bottom: 1px solid var(--cb-border); padding: 6px 8px 5px; }
-    .cbt-fwd-tiles { display: flex; gap: 6px; }
-    .cbt-fwd-tile { flex: 1 1 0; min-width: 0; text-align: center; background: var(--cb-surface);
-      border: 1px solid var(--cb-border); border-radius: 8px; padding: 5px 2px 4px; }
-    .cbt-fwd-tile .cbt-fwd-lab { font-size: 9px; font-weight: 800; letter-spacing: .05em;
-      text-transform: uppercase; color: #3a5068; white-space: nowrap; overflow: hidden; }
-    .cbt-fwd-tile .cbt-fwd-val { font-size: 19px; font-weight: 900; line-height: 1.15;
-      color: var(--cb-navy); font-family: var(--cb-mono); white-space: nowrap; overflow: hidden; }
-    .cbt-fwd-tile .cbt-fwd-sub { font-size: 9px; color: #3a5068; white-space: nowrap; overflow: hidden; }
-    .cbt-fwd-tile.cbt-fwd-late { border-color: #f85149; }
-    .cbt-fwd-tile.cbt-fwd-late .cbt-fwd-val { color: #d1242f; }
-    .cbt-fwd-tile.cbt-fwd-add { border-color: #e3b341; }
-    .cbt-fwd-tile.cbt-fwd-add .cbt-fwd-val { color: #9a6700; }
-    .cbt-fwd-tile.cbt-fwd-ok .cbt-fwd-val { color: #1a7f37; }
-    .cbt-fwd-line { font-size: 10px; color: #3a5068; text-align: center; padding-top: 4px;
-      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    #cbt-panel.dark #cbt-fwd-strip { background: #161b22 !important; border-bottom-color: #21262d !important; }
-    #cbt-panel.dark .cbt-fwd-tile { background: #0d1117 !important; border-color: #21262d !important; }
-    #cbt-panel.dark .cbt-fwd-lab, #cbt-panel.dark .cbt-fwd-sub,
-    #cbt-panel.dark .cbt-fwd-line { color: #c8d8ea !important; }
-    #cbt-panel.dark .cbt-fwd-val { color: #ffffff !important; }
-    #cbt-panel.dark .cbt-fwd-late .cbt-fwd-val { color: #ff7b72 !important; }
-    #cbt-panel.dark .cbt-fwd-add .cbt-fwd-val { color: #e3b341 !important; }
-    #cbt-panel.dark .cbt-fwd-ok .cbt-fwd-val { color: #3fb950 !important; }
 
     /* ── Tabs ── */
     #cbt-tabs {
@@ -4704,7 +4677,6 @@
        (activeJobSummary) and these writes run — no Live clock, no full
        Live polling, no tab renders. */
     updateStats.apply(null,_cbtStatsCurrent.args);
-    try { cbtFwdUpdate(data); } catch(eFwd) {}
     cbtUpdateTaskCounts();
     /* v23.9.229: persist the last-known stats (plus the Tasks/Unassigned
        counts just written) so a reload while collapsed can paint them
@@ -9766,7 +9738,6 @@
         '</div>' +
       '</div>' +
       '<div id="cbt-body">' +
-        '<div id="cbt-fwd-strip" title="Forwardlooking estimate"></div>' +
         '<div id="cbt-live-view">' +
           '<table id="cbt-table" style="table-layout:fixed;width:100%;"><thead><tr>' +
             '<th class="cbt-sortable-live" data-sort="assoc" style="width:40%;text-align:left;">Associate</th>' +
@@ -11602,281 +11573,6 @@
     });
   }
 
-
-
-  /* ── v23.9.356: Forwardlooking live strip ──
-     Own implementation inspired by Batch Forwardlooking: window staffing
-     estimate from COMO job summaries already flowing into stats, plus
-     STORM Find People (2-min throttle) and COMO LBOC metrics (10-min).
-     Read-only GETs, fail-soft, signature-skipped render, no new timers.
-     Helm units/rush are NOT included (SigV4 capacity service). */
-  var CBT_FWD_BAGS_PER_MIN = 2; /* site plan rate; estimate only */
-  var CBT_FWD_STORM_MS = 2 * 60 * 1000;
-  var CBT_FWD_LBOC_MS = 10 * 60 * 1000;
-  var _cbtFwdStorm = null, _cbtFwdStormAt = 0, _cbtFwdStormBusy = false;
-  var _cbtFwdLboc = null, _cbtFwdLbocAt = 0, _cbtFwdLbocBusy = false;
-  var _cbtFwdLastJobs = null, _cbtFwdLastAt = 0;
-
-  function cbtFwdEsc(s) {
-    return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  }
-  function cbtFwdPad(n) { return (n < 10 ? '0' : '') + n; }
-  function cbtFwdTimeLabel(ms) {
-    if (!ms) return '—';
-    var d = new Date(ms);
-    return cbtFwdPad(d.getHours()) + ':' + cbtFwdPad(d.getMinutes());
-  }
-  /* Window H = batch targets in (H-1:00, H:00]; the window being batched
-     now ends at the next whole hour. */
-  function cbtFwdWindowEnd(nowMs) {
-    var d = new Date(nowMs);
-    d.setMinutes(0, 0, 0);
-    return d.getTime() + 3600000;
-  }
-  function cbtFwdJobTarget(job) {
-    var fields = ['jobBatchTarget', 'batchTarget', 'batchTargetTime',
-      'plannedPickupTime', 'targetTime', 'targetTimestamp', 'deadline'];
-    for (var i = 0; i < fields.length; i++) {
-      var ms = cbtNormalizeEpochMs(job[fields[i]]);
-      if (ms) return ms;
-    }
-    return null;
-  }
-  function cbtFwdRemaining(job) {
-    var exp = Number(job.totalExpectedPackages), done = Number(job.packagesBatched);
-    if (!isFinite(done) || done < 0) done = 0;
-    if (isFinite(exp) && exp > 0) return Math.max(0, exp - done);
-    return 20; /* unknown-size batch: disclosed fallback in tooltip */
-  }
-  function cbtFwdStormParse(payload, liveKeys) {
-    var list = payload && Array.isArray(payload.associates) ? payload.associates : null;
-    if (!list) return null;
-    var onsite = 0, stormBatching = 0, trainedFree = 0, sawTrainedFlag = false;
-    list.forEach(function(a) {
-      if (!a || typeof a !== 'object') return;
-      var fn = String(a.function || '') + ' ' + String(a.processPath || a.process_path || '') +
-        ' ' + String(a.subProcessPath || a.sub_process_path || '');
-      if (/punch ?out|\beos\b/i.test(fn)) return; /* left the building */
-      onsite++;
-      var isBatchingFn = /batch/i.test(fn);
-      if (isBatchingFn) stormBatching++;
-      var trained = a.trained != null ? a.trained :
-        (a.isTrained != null ? a.isTrained : a.trainedForBatching);
-      if (trained != null) {
-        sawTrainedFlag = true;
-        var id = a.associateId || a.associate || a.login || '';
-        var key = id ? cbtAssociateKey(String(id)) : '';
-        if ((trained === true || trained === 'true' || trained === 1) &&
-            !isBatchingFn && !(key && liveKeys && liveKeys.has(key))) trainedFree++;
-      }
-    });
-    return { onsite: onsite, stormBatching: stormBatching,
-      trainedFree: sawTrainedFlag ? trainedFree : null };
-  }
-  function cbtFwdCompute(jobs, nowMs, rate, storm, lboc) {
-    nowMs = Number(nowMs) || Date.now();
-    rate = Number(rate) > 0 ? Number(rate) : CBT_FWD_BAGS_PER_MIN;
-    var winEnd = cbtFwdWindowEnd(nowMs), nextEnd = winEnd + 3600000;
-    var seen = new Map();
-    (Array.isArray(jobs) ? jobs : []).forEach(function(job, i) {
-      if (!job || typeof job !== 'object' || !cbtRecIsBatchingWork(job)) return;
-      var key = job.jobId || job.id || job.shortClientRef || ('fwd-' + i);
-      if (!seen.has(key)) seen.set(key, job);
-    });
-    var pastDue = [], current = [], next = [], future = 0, lateNow = 0;
-    var liveKeys = new Set(), batchingNow = 0;
-    seen.forEach(function(job) {
-      var target = cbtFwdJobTarget(job);
-      var live = cbtIsLiveBatch(job);
-      if (job.late || job.lboc) lateNow++;
-      if (live) {
-        var name = job.associateId || job.associate || job.driverAssignment;
-        var k = name ? cbtAssociateKey(String(name)) : '';
-        if (k && !liveKeys.has(k)) { liveKeys.add(k); batchingNow++; }
-        else if (!k) batchingNow++;
-      }
-      if (target && target <= nowMs) pastDue.push(job);
-      else if (!target || target <= winEnd) current.push(job);
-      else if (target <= nextEnd) next.push(job);
-      else future++;
-    });
-    var focus = pastDue.concat(current);
-    var activeDur = [], waiting = [];
-    focus.forEach(function(job) {
-      var dur = cbtFwdRemaining(job) / rate + 0.75;
-      if (cbtIsLiveBatch(job)) activeDur.push(dur);
-      else {
-        var t = cbtFwdJobTarget(job);
-        var mins = t ? (t - nowMs) / 60000 : (winEnd - nowMs) / 60000;
-        waiting.push({ dur: dur, deadline: Math.max(5, mins <= 0 ? 15 : mins) });
-      }
-    });
-    waiting.sort(function(a, b) { return a.deadline - b.deadline; });
-    function feasible(n) {
-      if (!waiting.length) return true;
-      if (n <= 0) return false;
-      var avail = [];
-      for (var i = 0; i < n; i++) avail.push(i < activeDur.length ? activeDur[i] : 0);
-      for (var w = 0; w < waiting.length; w++) {
-        var idx = 0;
-        for (var j = 1; j < avail.length; j++) if (avail[j] < avail[idx]) idx = j;
-        avail[idx] += waiting[w].dur;
-        if (avail[idx] > waiting[w].deadline + 0.001) return false;
-      }
-      return true;
-    }
-    var needed = 0, lateRisk = false;
-    if (focus.length) {
-      needed = focus.length;
-      for (var n = 0; n <= focus.length; n++) {
-        if (feasible(n)) { needed = n; break; }
-        if (n === focus.length) lateRisk = true;
-      }
-      if (waiting.length && !feasible(focus.length)) lateRisk = true;
-    }
-    var nextWork = next.reduce(function(s, j) { return s + cbtFwdRemaining(j) / rate; }, 0);
-    var nextNeeded = next.length ? Math.min(next.length, Math.max(1, Math.ceil(nextWork / 60))) : 0;
-    var earliest = null;
-    focus.forEach(function(job) {
-      var t = cbtFwdJobTarget(job);
-      if (t && (earliest == null || t < earliest)) earliest = t;
-    });
-    var action, actionN = 0, cls = 'cbt-fwd-ok';
-    if (!focus.length && !next.length) { action = 'OK'; }
-    else if (pastDue.length && needed > batchingNow) {
-      action = 'LATE'; actionN = needed - batchingNow; cls = 'cbt-fwd-late';
-    } else if (needed > batchingNow) {
-      action = 'ADD'; actionN = needed - batchingNow; cls = 'cbt-fwd-add';
-    } else if (batchingNow > needed && nextNeeded > needed) {
-      action = 'MOVE'; actionN = Math.min(batchingNow - needed, nextNeeded - needed);
-      cls = 'cbt-fwd-add';
-    } else if (batchingNow > needed && needed >= 0 && focus.length) {
-      action = 'RELEASE'; actionN = batchingNow - needed;
-    } else if (pastDue.length || lateRisk) { action = 'LATE'; cls = 'cbt-fwd-late'; }
-    else action = 'OK';
-    var between = storm && storm.stormBatching != null ?
-      Math.max(0, storm.stormBatching - batchingNow) : null;
-    return {
-      windowEnd: winEnd, nextEnd: nextEnd, needed: needed,
-      batchingNow: batchingNow, action: action, actionN: actionN, cls: cls,
-      deadline: earliest, nextNeeded: nextNeeded, nextCount: next.length,
-      pastDue: pastDue.length, current: current.length, future: future,
-      lateNow: lateNow, lateToday: lboc && lboc.day ? lboc.day.lboc : null,
-      onsite: storm ? storm.onsite : null,
-      stormBatching: storm ? storm.stormBatching : null,
-      trainedFree: storm ? storm.trainedFree : null,
-      between: between, rate: rate, lateRisk: lateRisk
-    };
-  }
-  function cbtFwdStripHtml(m) {
-    var doVal = m.action + (m.actionN ? ' ' + m.actionN : '');
-    var doSub = m.action === 'ADD' || m.action === 'LATE' ?
-      'by ' + cbtFwdTimeLabel(m.deadline) :
-      (m.action === 'MOVE' ? 'to ' + cbtFwdTimeLabel(m.nextEnd) : 'est. ' + m.rate + ' bags/min');
-    var line = 'Left: ' + m.current + ' now' +
-      (m.pastDue ? ' + ' + m.pastDue + ' past due' : '') +
-      ' · ' + m.nextCount + ' next · ' + m.future + ' later' +
-      ' · Late ' + m.lateNow + (m.lateToday != null ? ' / ' + m.lateToday + ' today' : '') +
-      ' · Trained free ' + (m.trainedFree != null ? m.trainedFree : '—') +
-      ' · On site ' + (m.onsite != null ? m.onsite : '—') +
-      (m.between != null ? ' · Between ' + m.between : '');
-    function tile(lab, val, sub, cls) {
-      return '<div class="cbt-fwd-tile' + (cls ? ' ' + cls : '') + '">' +
-        '<div class="cbt-fwd-lab">' + lab + '</div>' +
-        '<div class="cbt-fwd-val">' + cbtFwdEsc(val) + '</div>' +
-        '<div class="cbt-fwd-sub">' + cbtFwdEsc(sub) + '</div></div>';
-    }
-    return '<div class="cbt-fwd-tiles">' +
-      tile('Needed', m.needed, cbtFwdTimeLabel(m.windowEnd) + ' window', '') +
-      tile('Batching now', m.batchingNow,
-        m.stormBatching != null ? 'STORM ' + m.stormBatching : 'COMO live', '') +
-      tile('Do this now', doVal, doSub, m.cls) +
-      tile('Next window', m.nextCount ? m.nextNeeded : '—',
-        cbtFwdTimeLabel(m.nextEnd) + (m.nextCount ? ' · ' + m.nextCount + ' batches' : ' · none yet'), '') +
-      '</div><div class="cbt-fwd-line" title="Estimate from COMO batches/targets at ' +
-      m.rate + ' bags/min, one person per batch. Helm rush units not included.">' +
-      cbtFwdEsc(line) + '</div>';
-  }
-  function cbtFwdRender(el, model) {
-    if (!el || !model) return false;
-    var sig = JSON.stringify(model);
-    if (el._cbtFwdSig === sig) return false;
-    el._cbtFwdSig = sig;
-    el.innerHTML = cbtFwdStripHtml(model);
-    return true;
-  }
-  function cbtFwdLiveKeys(jobs) {
-    var keys = new Set();
-    (jobs || []).forEach(function(job) {
-      if (job && cbtIsLiveBatch(job)) {
-        var name = job.associateId || job.associate || job.driverAssignment;
-        if (name) keys.add(cbtAssociateKey(String(name)));
-      }
-    });
-    return keys;
-  }
-  function cbtFwdMaybeStorm(jobs) {
-    var now = Date.now();
-    if (_cbtFwdStormBusy || document.hidden || !STORE_ID) return;
-    if (now - _cbtFwdStormAt < CBT_FWD_STORM_MS) return;
-    _cbtFwdStormAt = now; _cbtFwdStormBusy = true;
-    var store = STORE_ID;
-    try {
-      cbtGmRequest({
-        method: 'GET', anonymous: false, timeout: 10000,
-        url: 'https://na.store-management.f3.amazon.dev/api/v1/labortracking/findpeople/' +
-          encodeURIComponent(store),
-        onload: function(res) {
-          _cbtFwdStormBusy = false;
-          if (STORE_ID !== store) return;
-          try {
-            var parsed = cbtFwdStormParse(JSON.parse(res.responseText),
-              cbtFwdLiveKeys(_cbtFwdLastJobs));
-            if (parsed) _cbtFwdStorm = parsed;
-          } catch (e) { /* fail-soft: keep last / dash */ }
-          cbtFwdUpdate(null, true);
-        },
-        onerror: function() { _cbtFwdStormBusy = false; }
-      });
-    } catch (e) { _cbtFwdStormBusy = false; }
-  }
-  function cbtFwdMaybeLboc() {
-    var now = Date.now();
-    if (_cbtFwdLbocBusy || document.hidden || !STORE_ID) return;
-    if (now - _cbtFwdLbocAt < CBT_FWD_LBOC_MS) return;
-    _cbtFwdLbocAt = now; _cbtFwdLbocBusy = true;
-    var store = STORE_ID, winEnd = cbtFwdWindowEnd(now);
-    var mid = new Date(now); mid.setHours(0, 0, 0, 0);
-    var url = COMO_BASE + '/api/store/' + encodeURIComponent(store) +
-      '/lbocMetrics/' + (mid.getTime() + 1) + '/' + winEnd;
-    cbtFetchJson(url).then(function(r) {
-      _cbtFwdLbocBusy = false;
-      if (STORE_ID !== store) return;
-      var d = r && r.data;
-      if (d && typeof d.lbocBatches === 'number')
-        _cbtFwdLboc = { day: { lboc: d.lbocBatches, total: d.totalBatches } };
-      cbtFwdUpdate(null, true);
-    }).catch(function() { _cbtFwdLbocBusy = false; });
-  }
-  function cbtFwdUpdate(data, force) {
-    try {
-      if (document.hidden || !isDashboardView() || cbtIsPanelCollapsed()) return;
-      var el = document.getElementById('cbt-fwd-strip');
-      if (!el) return;
-      var now = Date.now();
-      if (!force && !data && now - _cbtFwdLastAt < 15000) return;
-      var jobs = Array.isArray(data) && data.length ? data : _cbtFwdLastJobs;
-      if ((!jobs || !jobs.length) && typeof taskCache !== 'undefined' && taskCache.size)
-        jobs = Array.from(taskCache.values());
-      if (!jobs) jobs = [];
-      _cbtFwdLastJobs = jobs; _cbtFwdLastAt = now;
-      cbtFwdRender(el, cbtFwdCompute(jobs, now, CBT_FWD_BAGS_PER_MIN,
-        _cbtFwdStorm, _cbtFwdLboc));
-      cbtFwdMaybeStorm(jobs);
-      cbtFwdMaybeLboc();
-    } catch (e) { /* strip must never break dashboard/Search/actions */ }
-  }
 
   /* ── Task Detail Panel ── */
   var _tpRef = null, _tpLiveTerm = '';
