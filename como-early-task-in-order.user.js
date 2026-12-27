@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.347
+// @version      23.9.348
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399DG'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399DH'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399DG', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.347');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399DH', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.348');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -18070,9 +18070,12 @@
        still paint instantly, then refresh behind
        the paint); preload top 12, 4 at a time,
        all low priority under the HWMS gate. */
+    /* v23.9.348: preload top 16, 6 at a time
+       (still low priority under the HWMS gate,
+       paused while the tab is hidden). */
     var BAG_CACHE_MS = 10 * 60 * 1000;
-    var PRELOAD_MAX = 12;
-    var PRELOAD_CONCURRENCY = 4;
+    var PRELOAD_MAX = 16;
+    var PRELOAD_CONCURRENCY = 6;
     var PANEL_ID = 'cbt-trk-panel';
     var HWMS = 'https://na.store-management.f3.amazon.dev';
 
@@ -18131,6 +18134,7 @@
           var _sfx = cbtTrkBuildSuffixIndex(_upper);
           cache = { at: Date.now(), list: arr, loading: null, hasLoaded: true,
             upper: _upper, suffix3: _sfx.suffix3, suffix4: _sfx.suffix4 };
+          cbtTrkPersistSave(); /* v348 */
           return arr;
         })
         .catch(function (e) { cache.loading = null; throw e; });
@@ -18254,7 +18258,7 @@
        background warming can never delay the bag
        he just clicked. Boost raises queued calls
        already waiting for a clicked bag. */
-    var CBT_TRK_HWMS_MAX = 6;
+    var CBT_TRK_HWMS_MAX = 10; /* v348: clicked lookups overlap more */
     var cbtTrkHwmsActive = 0;
     var cbtTrkHwmsQueue = [];
     function cbtTrkHwmsPump() {
@@ -18340,7 +18344,12 @@
               maybeHist();
             });
         }
-        var hedge = setTimeout(startHist, 300);
+        /* v348: clicked (prio 2) runs active +
+           historical in parallel right now;
+           preloads hedge after 100ms. */
+        var hedge = null;
+        if (prio >= 2) startHist();
+        else hedge = setTimeout(startHist, 100);
         cbtTrkHwmsGet(
           '/api/v1/searchactiveprocurementlistsummaries/' +
           storeId + '/search?searchFilters=' + f +
@@ -18398,6 +18407,108 @@
     var bagCache = {};
     var bagCacheAt = {};
     var bagLoading = {};
+    /* v23.9.348: persistent lookup cache in GM
+       storage (already-granted GM_get/setValue),
+       so repeat lookups paint instantly even
+       after a page refresh: slim package snapshot
+       (fields the cards use, capped) + newest 24
+       bag results, total JSON capped, 30min TTL,
+       store-checked, every access try/catch so
+       quota/parse failure can never break lookup.
+       Painted stale, refreshed behind the paint
+       by the existing SWR paths. */
+    var CBT_TRK_PERSIST_KEY = 'cbt_trk_lookup_v1';
+    var CBT_TRK_PERSIST_TTL_MS = 30 * 60 * 1000;
+    var cbtTrkPersistTimer = null;
+    var cbtTrkPersistLoaded = false;
+    function cbtTrkSlimPkg(p) {
+      if (!p || !p.scannableId) return null;
+      return { scannableId: p.scannableId,
+        status: p.status, missing: p.missing,
+        active: p.active, locationId: p.locationId,
+        lastKnownLocation: p.lastKnownLocation,
+        locationClass: p.locationClass,
+        temperatureZone: p.temperatureZone,
+        clientId: p.clientId, orderIds: p.orderIds,
+        orderId: p.orderId,
+        lastKnownBatchId: p.lastKnownBatchId,
+        lastModified: p.lastModified,
+        deliveryStartTime: p.deliveryStartTime };
+    }
+    function cbtTrkPersistSave() {
+      if (cbtTrkPersistTimer) return;
+      cbtTrkPersistTimer = setTimeout(function () {
+        cbtTrkPersistTimer = null;
+        try {
+          if (typeof gmSet !== 'function') return;
+          var ids = Object.keys(bagCache).sort(
+            function (a, b) {
+              return (bagCacheAt[b] || 0) -
+                (bagCacheAt[a] || 0);
+            }).slice(0, 24);
+          var bags = {};
+          ids.forEach(function (id) {
+            bags[id] = { at: bagCacheAt[id] || 0,
+              res: bagCache[id] };
+          });
+          var pkgs = (cache.list || [])
+            .slice(0, 12000).map(cbtTrkSlimPkg)
+            .filter(Boolean);
+          var blob = { store: storeId,
+            at: cache.at || 0, pkgs: pkgs,
+            bags: bags };
+          var json = JSON.stringify(blob);
+          while (json.length > 1800000 &&
+              ids.length) {
+            delete bags[ids.pop()];
+            json = JSON.stringify(blob);
+          }
+          if (json.length <= 1800000) {
+            gmSet(CBT_TRK_PERSIST_KEY, json);
+          }
+        } catch (ePersist) {}
+      }, 1200);
+    }
+    function cbtTrkPersistLoad() {
+      if (cbtTrkPersistLoaded) return;
+      cbtTrkPersistLoaded = true;
+      try {
+        if (typeof gmGet !== 'function') return;
+        var raw = gmGet(CBT_TRK_PERSIST_KEY, null);
+        if (!raw) return;
+        var blob = typeof raw === 'string'
+          ? JSON.parse(raw) : raw;
+        if (!blob || blob.store !== storeId) return;
+        var now = Date.now();
+        if (blob.pkgs && blob.pkgs.length &&
+            blob.at &&
+            now - blob.at < CBT_TRK_PERSIST_TTL_MS &&
+            !cache.hasLoaded) {
+          var upper = blob.pkgs.map(function (p) {
+            return String(p.scannableId || '')
+              .toUpperCase();
+          });
+          var sfx = cbtTrkBuildSuffixIndex(upper);
+          cache = { at: blob.at, list: blob.pkgs,
+            loading: null, hasLoaded: true,
+            upper: upper, suffix3: sfx.suffix3,
+            suffix4: sfx.suffix4 };
+        }
+        if (blob.bags) {
+          Object.keys(blob.bags).forEach(
+            function (id) {
+              var e = blob.bags[id];
+              if (e && e.res && e.at &&
+                  now - e.at <
+                    CBT_TRK_PERSIST_TTL_MS &&
+                  !bagCache[id]) {
+                bagCache[id] = e.res;
+                bagCacheAt[id] = e.at;
+              }
+            });
+        }
+      } catch (eLoad) {}
+    }
     function cbtTrkCachedBag(trackingId) {
       if (!bagCache[trackingId]) return null;
       if (Date.now() - (bagCacheAt[trackingId] || 0) >=
@@ -18448,6 +18559,10 @@
     var cbtTrkPreloadActive = 0;
     var cbtTrkPreloadGen = 0;
     function cbtTrkPreloadPump() {
+      /* v348: preloads pause while hidden;
+         visibilitychange in init resumes. */
+      if (typeof document !== 'undefined' &&
+          document.hidden) return;
       while (cbtTrkPreloadActive < PRELOAD_CONCURRENCY &&
              cbtTrkPreloadQueue.length) {
         var item = cbtTrkPreloadQueue.shift();
@@ -18589,6 +18704,7 @@
             var res = { trackingId: trackingId, lists: lists };
             bagCache[trackingId] = res; var _bk = Object.keys(bagCache); if (_bk.length > 64) { _bk.sort(function(a,b){return (bagCacheAt[a]||0)-(bagCacheAt[b]||0);}); for (var _bi=0;_bi<_bk.length-64;_bi++){ delete bagCache[_bk[_bi]]; delete bagCacheAt[_bk[_bi]]; } }
             bagCacheAt[trackingId] = Date.now();
+            cbtTrkPersistSave(); /* v348 */
             cbtTrkPreloadPhotos(res);
             return res;
           });
@@ -18606,6 +18722,15 @@
        every item fits on one screen for a full
        photo, no scrolling. QR/photo/text sizes
        per tier live in the .cbt-trk-tier-* CSS. */
+    /* v348: instant skeleton boxes paint in the
+       click itself while items stream in. */
+    function cbtTrkSkeletonHtml() {
+      var out = '<div class="cbt-trk-skelwrap">';
+      for (var i = 0; i < 6; i++) {
+        out += '<div class="cbt-trk-skel"></div>';
+      }
+      return out + '</div>';
+    }
     function cbtTrkItemTier(n) {
       if (n <= 1) return { name: 't1', cols: 1 };
       if (n === 2) return { name: 't2', cols: 2 };
@@ -19116,6 +19241,8 @@
     '#' + PANEL_ID + ' .cbt-trk-body{flex:1;min-height:0;' +
       'display:flex;flex-direction:column;overflow:hidden;' +
       'padding:12px 16px;background:var(--trk-bg)}' +
+    '#' + PANEL_ID + ' .cbt-trk-skelwrap{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:10px}' +
+    '#' + PANEL_ID + ' .cbt-trk-skel{height:150px;border-radius:10px;background:var(--trk-surface);opacity:.55}' +
     '#' + PANEL_ID + ' .cbt-trk-msg{padding:14px;border-radius:8px;background:var(--trk-surface);' +
       'border:1px solid var(--trk-border);color:var(--trk-text2);font-size:14px}' +
     '#' + PANEL_ID + ' .cbt-trk-msg.warn{background:var(--trk-warn-bg);border-color:var(--trk-warn-border);color:var(--trk-warn-text)}' +
@@ -19597,7 +19724,7 @@
        clamped at both ends - never wraps). */
     var cbtTrkItemPopFlat = [];
     var cbtTrkItemPopIdx = -1;
-    var AUTO_SEARCH_MS = 120;  /* v347: typing debounce (local search), no Enter needed */
+    var AUTO_SEARCH_MS = 60;  /* v348: typing debounce, Enter instant */
     var cbtTrkAutoTimer = null;
     function cbtTrkCancelAutoSearch() {
       if (cbtTrkAutoTimer) {
@@ -19673,7 +19800,7 @@
        exactly like the user's P-1-H script table
        scrape (Last Known Location + Scannable
        columns). Deduped, sorted location then ID. */
-    var CBT_TRK_P1H_TTL_MS = 60 * 1000; /* v347: proven P-1-H kept 60s */
+    var CBT_TRK_P1H_TTL_MS = 120 * 1000; /* v348: proven P-1-H kept 120s */
     var CBT_TRK_P1H_ERR_MS = 15 * 1000;
     function cbtTrkP1hFresh(entry) {
       return !!entry && (Date.now() - entry.at <
@@ -19832,7 +19959,7 @@
       if (cbtTrkP1hPumpTimer !== null) return;
       cbtTrkP1hPumpTimer = setTimeout(function () {
         cbtTrkP1hPumpTimer = null;
-        while (cbtTrkP1hActive < 2 &&
+        while (cbtTrkP1hActive < 4 && /* v348: 4 checks parallel */
             cbtTrkP1hQueue.length) {
           var jobId = cbtTrkP1hQueue.shift();
           delete cbtTrkP1hQueued[jobId];
@@ -20379,7 +20506,7 @@
     var _cbtTrkAssocPreloadActive = 0;
     var _cbtTrkAssocPreloadQueue = [];
     function cbtTrkAssocPreloadPump() {
-      while (_cbtTrkAssocPreloadActive < 2 && _cbtTrkAssocPreloadQueue.length) {
+      while (_cbtTrkAssocPreloadActive < 3 && _cbtTrkAssocPreloadQueue.length) { /* v348 */
         var r = _cbtTrkAssocPreloadQueue.shift();
         var entry = cbtTrkAssocLoad(r.jobId, r.p1hItems, null, 0);
         if (!entry || entry.result || !entry.promise) continue;
@@ -20442,7 +20569,8 @@
         '</div>' +
         '<div class="cbt-trk-bagwrap">' +
           '<div class="cbt-trk-msg">Loading P-1-H ' +
-          'items…</div></div>';
+          'items…</div>' + cbtTrkSkeletonHtml() +
+          '</div>';
       body.scrollTop = 0;
       function alive() {
         return seq === cbtTrkBagSeq &&
@@ -21692,7 +21820,8 @@
         '</div>' +
         '<div class="cbt-trk-bagwrap">' +
           '<div class="cbt-trk-msg">Looking up ' + cbtTrkEsc(id) +
-          ' on HWMS…</div></div>';
+          ' on HWMS…</div>' + cbtTrkSkeletonHtml() +
+          '</div>';
       body.scrollTop = 0;
       cbtTrkLoadBag(id);
     }
@@ -21899,6 +22028,35 @@
         }
       });
       cbtTrkRemoveStaleTab();
+      /* v348: warm every lookup before Search is
+         opened - persistent cache paints first,
+         package list + suffix index fetch on idle,
+         top suggestions' HWMS bags preload low
+         priority. Hidden tab waits for visible. */
+      cbtTrkPersistLoad();
+      var _cbtTrkWarmed = false;
+      var _cbtTrkWarm = function () {
+        if (_cbtTrkWarmed || document.hidden) return;
+        _cbtTrkWarmed = true;
+        cbtTrkGetPackages(false).then(function (list) {
+          cbtTrkPreloadResults({ q: '',
+            exact: cbtTrkSuggestions(list),
+            partial: [], suggest: true });
+        }).catch(function () {});
+      };
+      if (typeof requestIdleCallback === 'function') {
+        requestIdleCallback(_cbtTrkWarm,
+          { timeout: 3000 });
+      } else {
+        setTimeout(_cbtTrkWarm, 800);
+      }
+      document.addEventListener('visibilitychange',
+        function () {
+          if (!document.hidden) {
+            _cbtTrkWarm();
+            cbtTrkPreloadPump();
+          }
+        });
       cbtTrkFillPackagesFilter();
       window.addEventListener('hashchange', cbtTrkFillPackagesFilter);
       document.addEventListener('keydown', function (e) {
@@ -21969,6 +22127,9 @@
         loadBag: cbtTrkLoadBag,
         getBag: cbtTrkGetBag,
         staleBag: cbtTrkStaleBag,
+        persistLoad: cbtTrkPersistLoad,
+        persistSave: cbtTrkPersistSave,
+        skeletonHtml: cbtTrkSkeletonHtml,
         buildSuffixIndex: cbtTrkBuildSuffixIndex,
         hwmsGate: cbtTrkHwmsGate,
         hwmsBoost: cbtTrkHwmsBoost,
