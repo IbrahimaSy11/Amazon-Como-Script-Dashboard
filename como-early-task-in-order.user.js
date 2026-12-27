@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.351
+// @version      23.9.352
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399DK'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399DL'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399DK', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.351');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399DL', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.352');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -19803,14 +19803,28 @@
     '#' + PANEL_ID + ' .cbt-trk-qty{font:700 24px var(--cb-mono,Consolas,monospace);' +
       'color:var(--trk-accent);white-space:nowrap}' +
     '#' + PANEL_ID + ' .cbt-trk-qty small{font-size:14px;color:var(--trk-muted)}' +
+    /* v23.9.352: every popup menu the SAME fixed
+       size no matter what (user Dec 26, 2026
+       10:45pm): 540x640 logical, same viewport
+       formula on item popup, bag/heading QR
+       popup and QR zoom, so short/narrow
+       screens scale all of them identically. */
     '#cbt-trk-zoom{position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:100000;' +
-      'display:flex;align-items:center;justify-content:center;flex-direction:column;' +
-      'gap:12px;cursor:zoom-out}' +
-    '#cbt-trk-zoom .z{background:#fff;padding:14px;border-radius:10px;' +
-      'width:min(70vh,90vw);height:min(70vh,90vw)}' +
+      'display:flex;align-items:center;justify-content:center;' +
+      'cursor:zoom-out}' +
+    '#cbt-trk-zoom .card{' + 'width:min(540px,calc(100vw - 140px));height:min(640px,94vh);flex:0 0 auto;' +
+      'box-sizing:border-box;display:flex;flex-direction:column;' +
+      'align-items:center;justify-content:center;gap:16px;' +
+      'background:#161b22;border:2px solid #30363d;border-radius:18px;' +
+      'padding:26px;overflow:hidden}' +
+    '#cbt-trk-zoom .z{background:#fff;padding:14px;border-radius:12px;' +
+      'width:min(380px,52vh);height:min(380px,52vh);flex:0 0 auto;' +
+      'box-sizing:border-box}' +
     '#cbt-trk-zoom .z svg{width:100%;height:100%}' +
-    '#cbt-trk-zoom .t{color:#e6edf3;font:700 28px var(--cb-mono,Consolas,monospace);' +
-      'letter-spacing:2px}' +
+    '#cbt-trk-zoom .t{color:#e6edf3;font:700 24px var(--cb-mono,Consolas,monospace);' +
+      'letter-spacing:1px;height:30px;line-height:30px;max-width:100%;' +
+      'white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+    '#cbt-trk-zoom .h{color:#8b99aa;font-size:13px;height:16px}' +
     /* v23.9.286: clicked item pops up BIG in the
        middle of the screen - centered overlay
        above the modal, inside the panel so the
@@ -19826,8 +19840,8 @@
        + top highlight, surface gradient (brightness
        variables both modes), never scrolls. */
     '#' + PANEL_ID + ' .cbt-trk-itempop-card{position:relative;' +
-      'width:min(540px,calc(94vw - 120px));max-height:94vh;' +
-      'overflow:hidden;' +
+      'width:min(540px,calc(100vw - 140px));height:min(640px,94vh);flex:0 0 auto;' +
+      'overflow:hidden;display:flex;flex-direction:column;' +
       'box-sizing:border-box;' +
       'background:linear-gradient(180deg,var(--trk-surface),var(--trk-bg) 140px);' +
       'color:var(--trk-text);border:2px solid var(--trk-border2);' +
@@ -19854,37 +19868,48 @@
     '#' + PANEL_ID + ' .cbt-trk-itempop-nav .cbt-trk-popicon{' +
       'width:26px;height:26px}' +
     '#' + PANEL_ID + ' .cbt-trk-itempop-top{display:flex;gap:18px;' +
-      'align-items:center;flex-wrap:wrap}' +
+      'align-items:center;flex-wrap:nowrap;flex:0 0 auto;' +
+      'height:min(260px,36vh)}' +
     '#' + PANEL_ID + ' .cbt-trk-itempop-qr{width:min(260px,36vh);' +
-      'min-width:min(260px,36vh);height:min(260px,36vh);' +
+      'min-width:min(260px,36vh);height:min(260px,36vh);flex:0 0 auto;' +
       'background:#fff;border:1.5px solid var(--trk-border2);' +
       'border-radius:12px;padding:8px;box-sizing:border-box;' +
       'box-shadow:0 6px 20px rgba(0,0,0,.35)}' +
     '#' + PANEL_ID + ' .cbt-trk-itempop-qr svg{width:100%;height:100%}' +
     '#' + PANEL_ID + ' .cbt-trk-itempop-card img{width:min(160px,22vh);' +
-      'min-width:min(160px,22vh);height:min(160px,22vh);object-fit:contain;' +
+      'min-width:min(160px,22vh);height:min(160px,22vh);flex:0 0 auto;' +
+      'object-fit:contain;' +
       'background:#fff;border:1.5px solid var(--trk-border2);' +
       'border-radius:12px;box-sizing:border-box;' +
       'box-shadow:0 6px 20px rgba(0,0,0,.35)}' +
+    /* v23.9.352: fixed-height sections - name
+       always 3 lines (clip), ASIN/Bin/qty/meta
+       pinned, switching items never jumps. */
     '#' + PANEL_ID + ' .cbt-trk-itempop-nm{font-size:20px;' +
       'font-weight:700;line-height:1.35;margin-top:18px;' +
+      'height:81px;flex:0 0 auto;' +
       'display:-webkit-box;-webkit-box-orient:vertical;' +
       '-webkit-line-clamp:3;line-clamp:3;overflow:hidden}' +
     '#' + PANEL_ID + ' .cbt-trk-itempop-sub{font-size:15px;' +
-      'line-height:1.5;margin-top:6px;color:var(--trk-muted)}' +
+      'line-height:1.5;margin-top:6px;height:23px;flex:0 0 auto;' +
+      'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;' +
+      'color:var(--trk-muted)}' +
     '#' + PANEL_ID + ' .cbt-trk-itempop-sub a{color:var(--trk-accent)}' +
     '#' + PANEL_ID + ' .cbt-trk-itempop-sub .asin{color:var(--trk-text);' +
       'font-family:var(--cb-mono,Consolas,monospace)}' +
     '#' + PANEL_ID + ' .cbt-trk-itempop-bin{font-size:18px;' +
-      'font-weight:800;letter-spacing:.2px;' +
+      'font-weight:800;letter-spacing:.2px;height:25px;flex:0 0 auto;' +
+      'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;' +
       'color:var(--trk-bincol,#ffffff);margin-top:2px}' +
     '#' + PANEL_ID + ' .cbt-trk-itempop-qty{font:700 34px ' +
       'var(--cb-mono,Consolas,monospace);color:var(--trk-accent);' +
-      'margin-top:8px}' +
+      'height:42px;line-height:42px;flex:0 0 auto;margin-top:8px}' +
     '#' + PANEL_ID + ' .cbt-trk-itempop-qty small{font-size:18px;' +
       'color:var(--trk-muted)}' +
     '#' + PANEL_ID + ' .cbt-trk-itempop-kv{font-size:14px;' +
-      'color:var(--trk-text2);margin-top:14px;padding-top:12px;' +
+      'color:var(--trk-text2);margin-top:auto;padding-top:12px;' +
+      'height:84px;flex:0 0 auto;overflow:hidden;' +
+      'white-space:nowrap;text-overflow:ellipsis;' +
       'border-top:1px solid var(--trk-border);line-height:1.55}' +
     '#' + PANEL_ID + ' .cbt-trk-itempop-kv span{color:var(--trk-muted)}' +
     /* v23.9.292: left/right arrows beside the popup
@@ -19946,27 +19971,41 @@
        Dec 26, 2026 5:54pm): one big QR at a
        time like v306, arrows beside it, no
        wrap; centered narrow menu like detail. */
-    '#' + PANEL_ID + ' .cbt-trk-assocqr{text-align:center}' +
+    /* v23.9.352: associate QR content fixed
+       sections filling its fixed menu - same
+       places every associate/entry/state. */
+    '#' + PANEL_ID + ' .cbt-trk-assocqr{text-align:center;' +
+      'height:100%;box-sizing:border-box;display:flex;' +
+      'flex-direction:column;align-items:center;' +
+      'justify-content:center}' +
     '#' + PANEL_ID + ' .cbt-trk-assocqr-hd{font-size:20px;' +
-      'font-weight:700;margin-bottom:4px}' +
+      'font-weight:700;margin-bottom:4px;height:27px;line-height:27px;' +
+      'max-width:100%;white-space:nowrap;overflow:hidden;' +
+      'text-overflow:ellipsis;flex:0 0 auto}' +
     '#' + PANEL_ID + ' .cbt-trk-assocqr-sub{font-size:13px;' +
-      'color:var(--trk-muted);margin-bottom:12px}' +
+      'color:var(--trk-muted);margin-bottom:12px;height:18px;' +
+      'line-height:18px;flex:0 0 auto}' +
     '#' + PANEL_ID + ' .cbt-trk-assocqr-row{display:flex;' +
-      'align-items:center;justify-content:center;gap:14px}' +
+      'align-items:center;justify-content:center;gap:14px;flex:0 0 auto}' +
     '#' + PANEL_ID + ' .cbt-trk-assocqr-qr{width:min(300px,44vh);' +
-      'height:min(300px,44vh);background:#fff;' +
+      'height:min(300px,44vh);flex:0 0 auto;background:#fff;' +
       'border:1.5px solid var(--trk-border2);' +
       'border-radius:12px;padding:10px;box-sizing:border-box}' +
     '#' + PANEL_ID + ' .cbt-trk-assocqr-qr svg{width:100%;height:100%}' +
     '#' + PANEL_ID + ' .cbt-trk-assocqr-id{font:700 20px ' +
       'var(--cb-mono,Consolas,monospace);letter-spacing:1px;' +
-      'margin-top:14px}' +
+      'margin-top:14px;height:27px;line-height:27px;flex:0 0 auto;' +
+      'max-width:100%;white-space:nowrap;overflow:hidden;' +
+      'text-overflow:ellipsis}' +
     '#' + PANEL_ID + ' .cbt-trk-assocqr-loc{font-size:15px;' +
-      'color:var(--trk-text2);margin-top:4px}' +
+      'color:var(--trk-text2);margin-top:4px;height:21px;' +
+      'line-height:21px;flex:0 0 auto}' +
     '#' + PANEL_ID + ' .cbt-trk-assocqr-pos{font-size:14px;' +
-      'font-weight:700;color:var(--trk-muted);margin-top:8px}' +
+      'font-weight:700;color:var(--trk-muted);margin-top:8px;' +
+      'height:20px;line-height:20px;flex:0 0 auto}' +
     '#' + PANEL_ID + ' .cbt-trk-assocqr-btns{display:flex;' +
-      'justify-content:center;gap:8px;margin-top:12px}' +
+      'justify-content:center;gap:8px;margin-top:12px;height:38px;' +
+      'flex:0 0 auto}' +
     '#' + PANEL_ID + ' .cbt-trk-assocqr-copy{margin-top:0}' +
     '#' + PANEL_ID + ' .cbt-trk-bagqrpop{position:fixed;' +
       'inset:0;z-index:100002;display:flex;' +
@@ -19974,6 +20013,9 @@
       'padding:16px;background:var(--trk-backdrop)}' +
     '#' + PANEL_ID + ' .cbt-trk-bagqrpop-card{' +
       'position:relative;text-align:center;' +
+      'width:min(540px,calc(100vw - 140px));height:min(640px,94vh);flex:0 0 auto;' +
+      'box-sizing:border-box;display:flex;flex-direction:column;' +
+      'align-items:center;justify-content:center;overflow:hidden;' +
       'background:linear-gradient(180deg,' +
       'var(--trk-surface),var(--trk-bg) 140px);' +
       'color:var(--trk-text);' +
@@ -19983,9 +20025,11 @@
       '0 4px 18px rgba(0,0,0,.45)}' +
     '#' + PANEL_ID + ' .cbt-trk-bagqrpop-id{' +
       'font:700 20px var(--cb-mono,Consolas,monospace);' +
-      'letter-spacing:1px;margin:0 28px 14px}' +
+      'letter-spacing:1px;margin:0 28px 14px;height:27px;' +
+      'line-height:27px;flex:0 0 auto;max-width:calc(100% - 56px);' +
+      'white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
     '#' + PANEL_ID + ' .cbt-trk-bagqrpop-qr{' +
-      'width:min(300px,44vh);height:min(300px,44vh);' +
+      'width:min(320px,48vh);height:min(320px,48vh);flex:0 0 auto;' +
       'margin:0 auto;background:#fff;' +
       'border:1.5px solid var(--trk-border2);' +
       'border-radius:12px;padding:10px;' +
@@ -19993,7 +20037,7 @@
     '#' + PANEL_ID + ' .cbt-trk-bagqrpop-qr svg{' +
       'width:100%;height:100%}' +
     '#' + PANEL_ID + ' .cbt-trk-bagqrpop-copy{' +
-      'margin-top:14px}' +
+      'margin-top:14px;flex:0 0 auto}' +
 '';
 
     /* ---------------- panel ---------------- */
@@ -22050,9 +22094,10 @@
       cbtTrkCloseZoom();
       var z = document.createElement('div');
       z.id = 'cbt-trk-zoom';
-      z.innerHTML = '<div class="z">' + cbtTrkQrSvg(id) + '</div>' +
+      z.innerHTML = '<div class="card"><div class="z">' +
+        cbtTrkQrSvg(id) + '</div>' +
         '<div class="t">' + cbtTrkEsc(id) + '</div>' +
-        '<div style="color:#8b99aa;font-size:13px">Click anywhere / Esc to close</div>';
+        '<div class="h">Click anywhere / Esc to close</div></div>';
       z.onclick = function () { cbtTrkCloseZoom(); };
       _cbtTrkZoomKey = function (ev) {
         if (ev.key === 'Escape') cbtTrkCloseZoom();
