@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.350
+// @version      23.9.351
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399DJ'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399DK'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399DJ', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.350');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399DK', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.351');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -18077,8 +18077,12 @@
        (every rendered row), 8 at a time, bag
        cache 20min; stale still paints + SWR. */
     var BAG_CACHE_MS = 20 * 60 * 1000;
-    var PRELOAD_MAX = 25;
-    var PRELOAD_CONCURRENCY = 8;
+    /* v23.9.351 lag fix: background warming was
+       top 25 bags x 8 HWMS lookups at once and
+       lagged the dashboard. Warm only the top 8,
+       2 at a time. Clicked lookups unchanged. */
+    var PRELOAD_MAX = 8;
+    var PRELOAD_CONCURRENCY = 2;
     var PANEL_ID = 'cbt-trk-panel';
     var HWMS = 'https://na.store-management.f3.amazon.dev';
 
@@ -18447,6 +18451,7 @@
     var CBT_TRK_PERSIST_TTL_MS = 60 * 60 * 1000; /* v349 */
     var cbtTrkPersistTimer = null;
     var cbtTrkPersistLoaded = false;
+    var cbtTrkPersistSig = ''; /* v351 dirty check */
     function cbtTrkSlimPkg(p) {
       if (!p || !p.scannableId) return null;
       return { scannableId: p.scannableId,
@@ -18462,9 +18467,19 @@
         deliveryStartTime: p.deliveryStartTime };
     }
     function cbtTrkPersistSave() {
-      if (cbtTrkPersistTimer) return;
+      /* v23.9.351 lag fix: was stringify up to
+         2.4MB every ~1.2s during preload storms.
+         Now: true debounce (timer resets, 6s
+         quiet), dirty-signature skip, idle-time
+         write, caps 16 bags / 20 proof / 6000
+         packages / 1MB JSON, shrink by halves
+         (no repeated full stringify loop). */
+      if (cbtTrkPersistTimer) {
+        clearTimeout(cbtTrkPersistTimer);
+      }
       cbtTrkPersistTimer = setTimeout(function () {
         cbtTrkPersistTimer = null;
+        var write = function () {
         try {
           if (typeof gmSet !== 'function') return;
           var ids = Object.keys(bagCache).filter(
@@ -18474,45 +18489,67 @@
             function (a, b) {
               return (bagCacheAt[b] || 0) -
                 (bagCacheAt[a] || 0);
-            }).slice(0, 40); /* v349: newest 40 bags */
+            }).slice(0, 16);
+          var p1hIds = [];
+          try {
+            p1hIds = Object.keys(cbtTrkP1hCache || {})
+              .filter(function (jobId) {
+                var e = cbtTrkP1hCache[jobId];
+                return e && !e.error && e.items;
+              }).sort(function (a, b) {
+                return ((cbtTrkP1hCache[b] || {}).at || 0) -
+                  ((cbtTrkP1hCache[a] || {}).at || 0);
+              }).slice(0, 20);
+          } catch (eP1hIds) {}
+          var sig = (cache.at || 0) + '|' +
+            ids.map(function (id) {
+              return id + '@' + (bagCacheAt[id] || 0);
+            }).join(',') + '|' +
+            p1hIds.map(function (jobId) {
+              return jobId + '@' +
+                ((cbtTrkP1hCache[jobId] || {}).at || 0);
+            }).join(',');
+          if (sig === cbtTrkPersistSig) return;
           var bags = {};
           ids.forEach(function (id) {
             bags[id] = { at: bagCacheAt[id] || 0,
               res: bagCache[id] };
           });
-          var pkgs = (cache.list || [])
-            .slice(0, 12000).map(cbtTrkSlimPkg)
-            .filter(Boolean);
-          /* v349: persist P-1-H proof too, so
-             associate rows/QR paint instantly
-             after refresh (stale paint + recheck). */
           var p1h = {};
-          try {
-            Object.keys(cbtTrkP1hCache || {})
-              .sort(function (a, b) {
-                return ((cbtTrkP1hCache[b] || {}).at || 0) -
-                  ((cbtTrkP1hCache[a] || {}).at || 0);
-              }).slice(0, 40).forEach(function (jobId) {
-                var e = cbtTrkP1hCache[jobId];
-                if (e && !e.error && e.items) {
-                  p1h[jobId] = { at: e.at, items: e.items };
-                }
-              });
-          } catch (eP1hSave) {}
+          p1hIds.forEach(function (jobId) {
+            var e = cbtTrkP1hCache[jobId];
+            p1h[jobId] = { at: e.at, items: e.items };
+          });
+          var pkgs = (cache.list || [])
+            .slice(0, 6000).map(cbtTrkSlimPkg)
+            .filter(Boolean);
           var blob = { store: storeId,
             at: cache.at || 0, pkgs: pkgs,
             bags: bags, p1h: p1h };
           var json = JSON.stringify(blob);
-          while (json.length > 2400000 &&
-              ids.length) {
-            delete bags[ids.pop()];
+          while (json.length > 1000000) {
+            if (ids.length > 1) {
+              ids.splice(Math.ceil(ids.length / 2))
+                .forEach(function (id) {
+                  delete bags[id];
+                });
+            } else if (pkgs.length > 100) {
+              pkgs = pkgs.slice(0,
+                Math.floor(pkgs.length / 2));
+              blob.pkgs = pkgs;
+            } else break;
             json = JSON.stringify(blob);
           }
-          if (json.length <= 2400000) { /* v349 */
+          if (json.length <= 1000000) {
             gmSet(CBT_TRK_PERSIST_KEY, json);
+            cbtTrkPersistSig = sig;
           }
         } catch (ePersist) {}
-      }, 1200);
+        };
+        if (typeof requestIdleCallback === 'function') {
+          requestIdleCallback(write, { timeout: 10000 });
+        } else write();
+      }, 6000);
     }
     function cbtTrkPersistLoad() {
       if (cbtTrkPersistLoaded) return;
@@ -18593,14 +18630,20 @@
     var cbtTrkPhotoRefs = [];
     function cbtTrkPreloadPhotos(res) {
       if (typeof Image !== 'function' || !res) return;
+      /* v23.9.351 lag fix: warm only the grid
+         size, capped per bag (was 2 sizes x
+         every item x every preloaded bag).
+         Popup size loads on demand. */
+      var _photoBudget = 16;
       (res.lists || []).forEach(function (l) {
         (l.items || []).forEach(function (i) {
-          if (!i.asin) return;
-          ['_SX160_', '_SX320_'].forEach(function (sz) {
+          if (!i.asin || _photoBudget <= 0) return;
+          ['_SX160_'].forEach(function (sz) {
             var url = 'https://m.media-amazon.com/images/P/' +
               i.asin + '.01._SCLZZZZZZZ' + sz + '.jpg';
             if (cbtTrkPhotoWarm[url]) return;
             cbtTrkPhotoWarm[url] = true;
+            _photoBudget--;
             try {
               var img = new Image();
               /* v343: release ref on load/error, cap warm set. */
@@ -18622,6 +18665,17 @@
     var cbtTrkPreloadQueued = {};
     var cbtTrkPreloadActive = 0;
     var cbtTrkPreloadGen = 0;
+    /* v23.9.351: background warming yields while
+       the user is interacting (typing/clicking/
+       scrolling). Clicked lookups never wait. */
+    var cbtTrkLastInteract = 0;
+    var cbtTrkPreloadTimer = null;
+    function cbtTrkNoteInteract() {
+      cbtTrkLastInteract = Date.now();
+    }
+    function cbtTrkUserBusy() {
+      return Date.now() - cbtTrkLastInteract < 1500;
+    }
     function cbtTrkPreloadPump() {
       /* v348: preloads pause while hidden;
          visibilitychange in init resumes.
@@ -18633,6 +18687,10 @@
       if (typeof _afaRunning !== 'undefined' &&
           _afaRunning) {
         setTimeout(cbtTrkPreloadPump, 3000);
+        return;
+      }
+      if (cbtTrkUserBusy()) {
+        setTimeout(cbtTrkPreloadPump, 1600);
         return;
       }
       while (cbtTrkPreloadActive < PRELOAD_CONCURRENCY &&
@@ -18655,25 +18713,37 @@
       }
     }
     function cbtTrkPreloadResults(res) {
+      /* v23.9.351 lag fix: debounce 900ms so
+         typing / auto-refresh renders do not
+         re-queue a preload storm per keystroke,
+         and drop the synchronous QR precompute
+         (25 SVGs per render). Hover/clicked
+         lookups bypass this queue entirely. */
       cbtTrkPreloadGen++;
+      var gen = cbtTrkPreloadGen;
       cbtTrkPreloadQueue = [];
       cbtTrkPreloadQueued = {};
+      if (cbtTrkPreloadTimer) {
+        clearTimeout(cbtTrkPreloadTimer);
+        cbtTrkPreloadTimer = null;
+      }
       if (!res) return;
-      var seen = {};
-      (res.exact || []).concat(res.partial || [])
-        .slice(0, PRELOAD_MAX).forEach(function (p) {
-          var id = p && p.scannableId;
-          if (!id || seen[id]) return;
-          seen[id] = true;
-          /* v349: QR SVG precomputed idle-side so
-             detail/heading paint is pure DOM. */
-          try { cbtTrkQrSvg(id); } catch (eQrWarm) {}
-          if (cbtTrkCachedBag(id) || bagLoading[id]) return;
-          cbtTrkPreloadQueued[id] = true;
-          cbtTrkPreloadQueue.push(
-            { id: id, gen: cbtTrkPreloadGen });
-        });
-      cbtTrkPreloadPump();
+      cbtTrkPreloadTimer = setTimeout(function () {
+        cbtTrkPreloadTimer = null;
+        if (gen !== cbtTrkPreloadGen) return;
+        var seen = {};
+        (res.exact || []).concat(res.partial || [])
+          .slice(0, PRELOAD_MAX).forEach(function (p) {
+            var id = p && p.scannableId;
+            if (!id || seen[id]) return;
+            seen[id] = true;
+            if (cbtTrkCachedBag(id) || bagLoading[id]) return;
+            cbtTrkPreloadQueued[id] = true;
+            cbtTrkPreloadQueue.push(
+              { id: id, gen: gen });
+          });
+        cbtTrkPreloadPump();
+      }, 900);
     }
     /* v23.9.350: old-package fallback chain.
        Package scannable ID != always the bag
@@ -19962,8 +20032,8 @@
     var cbtTrkAssocShowAll = false;
     var cbtTrkPkgSuggest = false;
     var CBT_TRK_ASSOC_CACHE_MS = 5 * 60 * 1000; /* v347: collected items 5min (entries key guards change) */
-    var CBT_TRK_ASSOC_PRELOAD_MAX = 12; /* v349 */
-    var CBT_TRK_ASSOC_CONCURRENCY = 4;
+    var CBT_TRK_ASSOC_PRELOAD_MAX = 4; /* v351 lag fix: was 12 */
+    var CBT_TRK_ASSOC_CONCURRENCY = 1; /* v351 lag fix: was 4 */
     var styleEl = null;
     var runSeq = 0;
     /* v23.9.277: 'list' (ID rows) or 'detail'
@@ -20240,7 +20310,7 @@
       if (cbtTrkP1hPumpTimer !== null) return;
       cbtTrkP1hPumpTimer = setTimeout(function () {
         cbtTrkP1hPumpTimer = null;
-        while (cbtTrkP1hActive < 4 && /* v348: 4 checks parallel */
+        while (cbtTrkP1hActive < 2 && /* v351 lag fix: 2 checks parallel */
             cbtTrkP1hQueue.length) {
           var jobId = cbtTrkP1hQueue.shift();
           delete cbtTrkP1hQueued[jobId];
@@ -20803,7 +20873,20 @@
     var _cbtTrkAssocPreloadActive = 0;
     var _cbtTrkAssocPreloadQueue = [];
     function cbtTrkAssocPreloadPump() {
-      while (_cbtTrkAssocPreloadActive < 4 && _cbtTrkAssocPreloadQueue.length) { /* v349 */
+      /* v351 lag fix: 1-wide, yields hidden /
+         cart action / user interacting. */
+      if ((typeof document !== 'undefined' &&
+            document.hidden) ||
+          (typeof _afaRunning !== 'undefined' &&
+            _afaRunning) ||
+          (typeof cbtTrkUserBusy === 'function' &&
+            cbtTrkUserBusy())) {
+        if (_cbtTrkAssocPreloadQueue.length) {
+          setTimeout(cbtTrkAssocPreloadPump, 3000);
+        }
+        return;
+      }
+      while (_cbtTrkAssocPreloadActive < CBT_TRK_ASSOC_CONCURRENCY && _cbtTrkAssocPreloadQueue.length) {
         var r = _cbtTrkAssocPreloadQueue.shift();
         var entry = cbtTrkAssocLoad(r.jobId, r.p1hItems, null, 0);
         if (!entry || entry.result || !entry.promise) continue;
@@ -22396,24 +22479,31 @@
             if (tries < 2) {
               setTimeout(function () {
                 _warmAssoc(tries + 1);
-              }, 6000);
+              }, 15000); /* v351 */
             }
           } catch (eWarmAssoc) {}
         };
         if (typeof requestIdleCallback === 'function') {
           requestIdleCallback(function () {
             _warmAssoc(0);
-          }, { timeout: 8000 });
+          }, { timeout: 20000 }); /* v351: late idle */
         } else {
-          setTimeout(function () { _warmAssoc(0); }, 2500);
+          setTimeout(function () { _warmAssoc(0); }, 10000);
         }
       };
+      /* v351 lag fix: warm late on idle, never
+         competing with dashboard load. */
       if (typeof requestIdleCallback === 'function') {
         requestIdleCallback(_cbtTrkWarm,
-          { timeout: 3000 });
+          { timeout: 15000 });
       } else {
-        setTimeout(_cbtTrkWarm, 800);
+        setTimeout(_cbtTrkWarm, 8000);
       }
+      ['pointerdown', 'keydown', 'wheel',
+        'touchstart'].forEach(function (ev) {
+        document.addEventListener(ev,
+          cbtTrkNoteInteract, { passive: true });
+      });
       document.addEventListener('visibilitychange',
         function () {
           if (!document.hidden) {
