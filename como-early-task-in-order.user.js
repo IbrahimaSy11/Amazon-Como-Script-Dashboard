@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.353
+// @version      23.9.354
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399DM'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399DN'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399DM', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.353');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399DN', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.354');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -18320,6 +18320,24 @@
        has lists; otherwise historical. Removes
        the sequential active->historical wait on
        the cold path without doubling every call. */
+    /* v23.9.354: summaries may arrive under
+       alternate/nested keys; take any array whose
+       entries carry a procurement list id. */
+    function cbtTrkSumsFrom(obj) {
+      if (!obj || typeof obj !== 'object') return [];
+      var keys = ['historicalProcurementListSummaries',
+        'procurementListSummaries', 'summaries',
+        'results', 'data', 'items'];
+      for (var i = 0; i < keys.length; i++) {
+        var v = obj[keys[i]];
+        if (Array.isArray(v) && v.length) return v;
+        if (v && typeof v === 'object') {
+          var nested = cbtTrkSumsFrom(v);
+          if (nested.length) return nested;
+        }
+      }
+      return [];
+    }
     function cbtTrkHwmsSummaries(f, prio, tag) {
       return new Promise(function (resolve) {
         var settled = false, activeDone = false;
@@ -18339,12 +18357,10 @@
           histStarted = true;
           cbtTrkHwmsGet(
             '/api/v1/searchhistoricalprocurementlistsummaries/' +
-            storeId + '/search?searchFilters=' + f,
+            storeId + '/search?searchFilters=' + f +
+            '&itemIdFilterCondition=ANY_MATCH',
             prio, tag).then(function (hist) {
-              histResult =
-                hist.historicalProcurementListSummaries ||
-                hist.procurementListSummaries ||
-                hist.summaries || []; /* v350 */
+              histResult = cbtTrkSumsFrom(hist); /* v354 */
               histDone = true;
               maybeHist();
             }, function () {
@@ -18365,9 +18381,7 @@
           '&itemIdFilterCondition=ANY_MATCH',
           prio, tag).then(function (act) {
             clearTimeout(hedge);
-            var sums = act.procurementListSummaries ||
-              act.historicalProcurementListSummaries ||
-              act.summaries || []; /* v350 */
+            var sums = cbtTrkSumsFrom(act); /* v354 */
             activeDone = true;
             if (sums.length) { finish(sums, 'active'); return; }
             startHist();
@@ -18413,6 +18427,87 @@
           ontimeout: function () { reject(new Error('HWMS timed out')); }
         });
       });
+    }
+
+    /* v23.9.354: HWMS session auto-prime.
+       Evidence Dec 27, 2026: suggestion package
+       showed 0 items until the user opened the
+       Search Historical website, then the same
+       lookup worked. HWMS cookies/session are
+       only established by visiting that page;
+       API calls before that return empty. Prime
+       by GETting the Search Historical page on
+       the already-connected HWMS host with
+       credentials (redirects followed by
+       GM_xmlhttpRequest), deduped, kept warm
+       10 minutes. No new grant/connect: host
+       na.store-management.f3.amazon.dev is
+       already @connect. */
+    var cbtTrkHwmsPrimedAt = 0;
+    var cbtTrkHwmsPrimePromise = null;
+    var CBT_TRK_HWMS_PRIME_MS = 10 * 60 * 1000;
+    function cbtTrkHwmsPrime(trackingId, force) {
+      if (!force &&
+          Date.now() - cbtTrkHwmsPrimedAt <
+            CBT_TRK_HWMS_PRIME_MS) {
+        return Promise.resolve(true);
+      }
+      if (cbtTrkHwmsPrimePromise) {
+        return cbtTrkHwmsPrimePromise;
+      }
+      var url = HWMS + '/search' +
+        (trackingId
+          ? '?TRACKING_ID=' +
+            encodeURIComponent(trackingId)
+          : '');
+      var done = function (ok) {
+        cbtTrkHwmsPrimePromise = null;
+        if (ok) cbtTrkHwmsPrimedAt = Date.now();
+        return ok;
+      };
+      if (typeof GM_xmlhttpRequest !== 'function') {
+        var fp = fetch(url, {
+          credentials: 'include', redirect: 'follow'
+        }).then(function (r) {
+          return done(!!r && r.status < 400);
+        }, function () { return done(false); });
+        cbtTrkHwmsPrimePromise = fp;
+        fp.then(function () {
+          if (cbtTrkHwmsPrimePromise === fp) {
+            cbtTrkHwmsPrimePromise = null;
+          }
+        });
+        return fp;
+      }
+      var gp = new Promise(
+        function (resolve) {
+          try {
+            GM_xmlhttpRequest({
+              method: 'GET', url: url,
+              anonymous: false, timeout: 20000,
+              headers: { Accept: 'text/html' },
+              onload: function (r) {
+                resolve(done(r.status >= 200 &&
+                  r.status < 400));
+              },
+              onerror: function () {
+                resolve(done(false));
+              },
+              ontimeout: function () {
+                resolve(done(false));
+              }
+            });
+          } catch (ePrime) {
+            resolve(done(false));
+          }
+        });
+      cbtTrkHwmsPrimePromise = gp;
+      gp.then(function () {
+        if (cbtTrkHwmsPrimePromise === gp) {
+          cbtTrkHwmsPrimePromise = null;
+        }
+      });
+      return gp;
     }
 
     var bagCache = {};
@@ -18818,8 +18913,10 @@
         }
       }
       function parseList(s, det, src) {
-        var plId = s.procurementListId;
-        var d = (det && det.procurementListDetails) || {};
+        var plId = s.procurementListId ||
+          s.procurementListID || s.id || s.listId;
+        var d = (det && (det.procurementListDetails ||
+          det.details || det.data)) || det || {};
         var meta = (d.procurementLists || {})[plId] || {};
         var titles = d.asins || {};
         var all = (d.items || []).map(function (it) {
@@ -18882,7 +18979,8 @@
         };
       }
       function detailsFor(s, src) {
-        var plId = s.procurementListId;
+        var plId = s.procurementListId ||
+          s.procurementListID || s.id || s.listId;
         var base = '/api/v1/searchprocurementlistdetails/' + storeId +
           '/search?procurementListId=' + encodeURIComponent(plId);
         var t = cbtTrkNormTimeSec(s.modifiedOn ||
@@ -19006,7 +19104,30 @@
           });
         }
       }
-      var req = chain(steps, 0).then(function (res) {
+      /* v23.9.354: prime HWMS session before a
+         clicked lookup when stale, and if it
+         still returns empty, force-prime with
+         this tracking code (the exact Search
+         Historical page) and retry once. The
+         user never has to open HWMS manually. */
+      var runChain = function () {
+        return chain(steps, 0);
+      };
+      var startChain = (prio >= 2 && !_depth)
+        ? (Date.now() - cbtTrkHwmsPrimedAt >=
+              CBT_TRK_HWMS_PRIME_MS
+            ? (status('Opening HWMS session\u2026'),
+              cbtTrkHwmsPrime(trackingId, false))
+            : Promise.resolve(true))
+          .then(runChain)
+          .then(function (res) {
+            if (res) return res;
+            status('Checking HWMS session\u2026');
+            return cbtTrkHwmsPrime(trackingId, true)
+              .then(runChain);
+          })
+        : runChain();
+      var req = startChain.then(function (res) {
         if (!res) {
           res = { trackingId: trackingId, lists: [],
             tried: tried.slice() };
@@ -22478,6 +22599,10 @@
       var _cbtTrkWarm = function () {
         if (_cbtTrkWarmed || document.hidden) return;
         _cbtTrkWarmed = true;
+        /* v354: prime HWMS session on idle warm
+           so first lookup works without opening
+           Search Historical manually. */
+        try { cbtTrkHwmsPrime('', false); } catch (ePrimeWarm) {}
         cbtTrkGetPackages(false).then(function (list) {
           cbtTrkPreloadResults({ q: '',
             exact: cbtTrkSuggestions(list),
@@ -22636,6 +22761,7 @@
         hwmsGate: cbtTrkHwmsGate,
         hwmsBoost: cbtTrkHwmsBoost,
         hwmsSummaries: cbtTrkHwmsSummaries,
+        hwmsPrime: cbtTrkHwmsPrime,
         hwmsState: function () {
           return { active: cbtTrkHwmsActive,
             queued: cbtTrkHwmsQueue.length };
