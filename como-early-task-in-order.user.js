@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.357
+// @version      23.9.358
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399DQ'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399DR'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399DQ', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.357');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399DR', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.358');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -19755,6 +19755,18 @@
        with query intact on Back to list. */
     '#' + PANEL_ID + '.cbt-trk-notlist .cbt-trk-in,' +
       '#' + PANEL_ID + '.cbt-trk-notlist .cbt-trk-ares{display:none}' +
+    /* v23.9.358: package LAST 4 bar back on the
+       detail menu only (user Dec 27, 2026
+       7:05pm "Package bar only, detail menu").
+       Same bar/meta as list; associate bar +
+       results stay hidden here and in items.
+       Detail modal fixed height, centered, so
+       bar + QR/details/buttons/Back never jump. */
+    '#' + PANEL_ID + '.cbt-trk-detailview .cbt-trk-in{display:block}' +
+    '#' + PANEL_ID + '.cbt-trk-detailview .cbt-trk-arow,' +
+      '#' + PANEL_ID + '.cbt-trk-detailview .cbt-trk-ares{display:none}' +
+    '#' + PANEL_ID + '.cbt-trk-detailview .cbt-trk-modal{' +
+      'height:min(560px,94vh);max-height:min(560px,94vh)}' +
     '#' + PANEL_ID + ' .cbt-trk-ares:empty{display:none}' +
     /* v23.9.321: associate suggestions look exactly
        like package suggestions (user Dec 26, 2026
@@ -21414,6 +21426,10 @@
           cbtTrkView === 'list' ||
           cbtTrkView === 'detail' ||
           cbtTrkView === 'assocqr');
+        /* v23.9.358: detail menu carries the
+           package bar only (CSS above). */
+        panel.classList.toggle('cbt-trk-detailview',
+          cbtTrkView === 'detail');
       }
     }
 
@@ -21585,12 +21601,17 @@
          programmatic focus on open counts too -
          opening Search lands on this bar, so
          suggestions show right away. */
-      input.addEventListener('focus', function () {
+      /* v23.9.358: focusing/clicking the package
+         bar on the detail menu goes to the search
+         list (suggestions when empty, prior
+         results when a query is intact); typing
+         routes there too via the input handler. */
+      var cbtTrkPkgBarFocus = function () {
+        if (cbtTrkView === 'detail') cbtTrkShowList();
         if (!input.value) cbtTrkShowPkgSuggestions();
-      });
-      input.addEventListener('click', function () {
-        if (!input.value) cbtTrkShowPkgSuggestions();
-      });
+      };
+      input.addEventListener('focus', cbtTrkPkgBarFocus);
+      input.addEventListener('click', cbtTrkPkgBarFocus);
       input.addEventListener('input', function () {
         input.value = input.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
         /* v23.9.312: typed here = package search
@@ -22469,8 +22490,15 @@
     }
     function cbtTrkShowDetail() {
       if (!cbtTrkDetail || !body) return;
-      /* v23.9.315: bars hidden here - blur so typing
-         cannot auto-search away; query intact. */
+      /* v23.9.358: package bar shows here, but
+         blur on entry so typing cannot auto-search
+         away until he clicks it; query intact.
+         Associate bar stays hidden (CSS). */
+      if (cache.hasLoaded) {
+        cbtTrkSetMeta(cache.list.length.toLocaleString() +
+          ' packages loaded \u00b7 ' +
+          new Date(cache.at).toLocaleTimeString());
+      }
       if (input && typeof input.blur === 'function') input.blur();
       if (aInput && typeof aInput.blur === 'function') aInput.blur();
       cbtTrkStopAutoRefresh();
