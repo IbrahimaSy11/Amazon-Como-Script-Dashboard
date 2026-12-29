@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.385
+// @version      23.9.386
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399F2'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399F3'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399F2', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.385');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399F3', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.386');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -918,6 +918,26 @@
       overflow: visible; white-space: nowrap;
     }
     html:has(div.container-fluid.job-cards) { scrollbar-gutter: stable; }
+    /* v23.9.386: own Time Left + Actual Due titles (user
+       Dec 29, 2026 5:21pm: titles still not showing).
+       Native-header injection does not render live, so
+       these are OUR fixed overlay cells aligned above
+       the value columns, each own fixed 140px reserved
+       space, centered, always visible, never move the
+       page (fixed + pointer-events none). */
+    #cbt-own-titles {
+      position: fixed; left: 0; top: 0; width: 0; height: 0;
+      pointer-events: none; z-index: 900;
+    }
+    .cbt-own-title {
+      position: fixed; width: 140px; box-sizing: border-box;
+      display: flex; align-items: center; justify-content: center;
+      text-align: center; white-space: nowrap; overflow: visible;
+      visibility: visible !important; opacity: 1 !important;
+      color: #333; font-weight: 400;
+      font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+      transition: none !important; animation: none !important;
+    }
     /* v23.9.384: native titles/columns left exactly how
        COMO had them (user Dec 29, 2026 5:11pm: titles not
        showing, "leave the title how it was"). v381/v382
@@ -3366,7 +3386,7 @@
      itself. Otherwise every timer/stat/table update can wake another observer,
      which creates needless feedback work on the Amazon page. */
   var CBT_OWN_UI_SELECTOR =
-    '#cbt-panel,#cbt-tp,#cbt-profile-overlay,#cbt-qr-overlay,#cbt-afa-overlay,#cbt-ac-drop,#cbt-trk-panel,#cbt-trk-zoom,#cbt-park-host,.etf-col-cell,.etf-due-cell,.cbt-missing-probe-frame';
+    '#cbt-panel,#cbt-tp,#cbt-profile-overlay,#cbt-qr-overlay,#cbt-afa-overlay,#cbt-ac-drop,#cbt-trk-panel,#cbt-trk-zoom,#cbt-park-host,.etf-col-cell,.etf-due-cell,.cbt-missing-probe-frame,#cbt-own-titles';
 
   function cbtIsOwnUiNode(node) {
     if (!node) return false;
@@ -4538,6 +4558,142 @@
     } catch(eHeaderTitle) {}
   }
 
+  /* v23.9.386: own Time Left + Actual Due titles.
+     v385 forced visibility on spans injected into the
+     native Angular header row and live they still did
+     not show (Dec 29, 2026 5:21pm photo: blank gap over
+     showing values) — that header injection is replaced
+     or clipped by Angular re-render. Bypass it: OUR
+     fixed overlay cells, aligned by rect to the reserved
+     Time Left / Actual Due columns, each own fixed
+     140px space, exact text, native style sampled from
+     Batch Target, centered, recreated if removed,
+     repositioned only when geometry changes. Native
+     titles untouched. Steady state: zero writes. */
+  var _cbtOwnTitles = null;
+  var _cbtOwnTitlesSig = '';
+  var _cbtOwnTitlesListening = false;
+  function cbtHideOwnTitles() {
+    if (_cbtOwnTitles && _cbtOwnTitles.style &&
+        _cbtOwnTitles.style.display !== 'none') {
+      _cbtOwnTitles.style.display = 'none';
+    }
+    _cbtOwnTitlesSig = '';
+  }
+  function cbtEnsureOwnTitles() {
+    try {
+      if (!isDashboardView() || document.hidden || !document.body) {
+        cbtHideOwnTitles();
+        return;
+      }
+      var header = document.querySelector('div.row.job-card-header');
+      if (!header || !header.getBoundingClientRect) {
+        cbtHideOwnTitles();
+        return;
+      }
+      var tlCell = header.querySelector(':scope > .etf-col-cell');
+      var dueCell = header.querySelector(':scope > .etf-due-cell');
+      if (!tlCell || !dueCell) {
+        /* Header cells eaten by a re-render: align to the
+           first task row's value columns instead. */
+        var cards = document.querySelectorAll('job-card');
+        for (var ci = 0; ci < cards.length && (!tlCell || !dueCell); ci++) {
+          var crow = cards[ci].querySelector
+            ? cards[ci].querySelector('div.row') : null;
+          if (!crow) continue;
+          tlCell = tlCell || crow.querySelector(':scope > .etf-col-cell');
+          dueCell = dueCell || crow.querySelector(':scope > .etf-due-cell');
+        }
+      }
+      if (!tlCell || !dueCell ||
+          !tlCell.getBoundingClientRect || !dueCell.getBoundingClientRect) {
+        cbtHideOwnTitles();
+        return;
+      }
+      var hr = header.getBoundingClientRect();
+      var tr = tlCell.getBoundingClientRect();
+      var dr = dueCell.getBoundingClientRect();
+      if (!hr.height || !tr.width || !dr.width ||
+          hr.bottom < 0 ||
+          (window.innerHeight && hr.top > window.innerHeight)) {
+        cbtHideOwnTitles();
+        return;
+      }
+      /* Native title style sampled from Batch Target. */
+      var fontSize = '', fontWeight = '', fontFamily = '', bg = '';
+      try {
+        var native = Array.from(
+          header.querySelectorAll(':scope > div[class*="col-"]'))
+          .filter(function(col){
+            return !col.classList.contains('etf-col-cell') &&
+                   !col.classList.contains('etf-due-cell');
+          });
+        var bt = native.find(function(col){
+          return /batch\s*target/i.test(col.textContent || '');
+        }) || native[0] || header;
+        var cs = window.getComputedStyle ? window.getComputedStyle(bt) : null;
+        if (cs) {
+          fontSize = cs.fontSize || '';
+          fontWeight = cs.fontWeight || '';
+          fontFamily = cs.fontFamily || '';
+        }
+        var hs = window.getComputedStyle ? window.getComputedStyle(header) : null;
+        if (hs && hs.backgroundColor &&
+            hs.backgroundColor !== 'rgba(0, 0, 0, 0)' &&
+            hs.backgroundColor !== 'transparent') {
+          bg = hs.backgroundColor;
+        }
+      } catch(eOwnStyle) {}
+      var sig = [Math.round(hr.top), Math.round(hr.height),
+        Math.round(tr.left), Math.round(tr.width),
+        Math.round(dr.left), Math.round(dr.width),
+        fontSize, fontWeight, fontFamily, bg].join('|');
+      if (_cbtOwnTitles && _cbtOwnTitles.isConnected &&
+          sig === _cbtOwnTitlesSig) return;
+      if (!_cbtOwnTitles || !_cbtOwnTitles.isConnected) {
+        _cbtOwnTitles = document.createElement('div');
+        _cbtOwnTitles.id = 'cbt-own-titles';
+        ['Time Left', 'Actual Due'].forEach(function(title){
+          var el = document.createElement('div');
+          el.className = 'cbt-own-title';
+          el.textContent = title;
+          _cbtOwnTitles.appendChild(el);
+        });
+        document.body.appendChild(_cbtOwnTitles);
+      }
+      var titles = _cbtOwnTitles.children;
+      var rects = [tr, dr];
+      for (var ti = 0; ti < 2; ti++) {
+        var tel = titles[ti];
+        if (!tel) continue;
+        if (tel.textContent !== (ti === 0 ? 'Time Left' : 'Actual Due')) {
+          tel.textContent = ti === 0 ? 'Time Left' : 'Actual Due';
+        }
+        tel.style.left = Math.round(rects[ti].left) + 'px';
+        tel.style.top = Math.round(hr.top) + 'px';
+        tel.style.width = Math.round(rects[ti].width) + 'px';
+        tel.style.height = Math.round(hr.height) + 'px';
+        if (fontSize) tel.style.fontSize = fontSize;
+        if (fontWeight) tel.style.fontWeight = fontWeight;
+        if (fontFamily) tel.style.fontFamily = fontFamily;
+        tel.style.background = bg || 'transparent';
+        tel.style.visibility = 'visible';
+        tel.style.opacity = '1';
+      }
+      if (_cbtOwnTitles.style.display === 'none') {
+        _cbtOwnTitles.style.display = '';
+      }
+      _cbtOwnTitlesSig = sig;
+      if (!_cbtOwnTitlesListening && window.addEventListener) {
+        _cbtOwnTitlesListening = true;
+        window.addEventListener('scroll', cbtEnsureOwnTitles,
+          { passive: true, capture: true });
+        window.addEventListener('resize', cbtEnsureOwnTitles,
+          { passive: true });
+      }
+    } catch(eOwnTitles) {}
+  }
+
   function injectRowTimer(row) {
     /* v23.9.379: cells hidden in place while the row sat in
        an excluded section come back by unhiding — same
@@ -4759,6 +4915,8 @@
         try { refreshTimerHost(host); } catch (eHost) {}
       });
     } finally { _cbtSectionMemo = null; _cbtSiblingMemo = null; }
+    /* v23.9.386: own titles aligned over the columns. */
+    try { cbtEnsureOwnTitles(); } catch(eOwnInject) {}
     /* v23.9.377: cells just injected/re-anchored — heal-sort
        the attached container in the same pass. */
     try { if (_attached && _attached.isConnected) sortNow(_attached); } catch(eInjectSort) {}
@@ -4820,6 +4978,8 @@
   function tickTimers() {
     if (document.hidden || !isDashboardView()) return;
     try { cbtTimerHostPass(true); } catch(eTick) {}
+    /* v23.9.386: own titles heal/realign on the 1s tick. */
+    try { cbtEnsureOwnTitles(); } catch(eOwnTick) {}
     /* v23.9.377: heal-sort on the existing 1s tick — if any
        reload mutation was missed (container replaced, heading
        outside, placeholder fill), order is Batch Target
@@ -4901,6 +5061,8 @@
     _cbtSiblingMemo = new WeakMap();
     try { for (var i = 0; i < hosts.length; i++) { try { refreshTimerHost(hosts[i]); } catch (eFlushHost) {} } }
     finally { _cbtSectionMemo = null; _cbtSiblingMemo = null; }
+    /* v23.9.386: own titles heal after header replacement. */
+    try { cbtEnsureOwnTitles(); } catch(eOwnFlush) {}
     try { afaScheduleStaleCycleAutoComplete(700); } catch(e2) {}
   }
 
