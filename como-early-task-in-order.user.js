@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.375
+// @version      23.9.376
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399E8'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399E9'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399E8', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.375');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399E9', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.376');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -852,10 +852,15 @@
        appearing can never move the screen. No col- class: the
        Batch Target column finders must never mistake it. */
     .etf-due-cell {
-      flex: 0 0 118px; width: 118px; min-width: 118px; max-width: 118px;
+      flex: 0 0 140px !important; width: 140px !important;
+      min-width: 140px !important; max-width: 140px !important;
+      float: left; position: relative; z-index: 1; overflow: visible;
       display: flex; align-items: center; justify-content: center;
-      text-align: center; padding-left: 5px; padding-right: 5px;
+      text-align: center; padding-left: 8px; padding-right: 8px;
       box-sizing: border-box;
+    }
+    .etf-due-cell .etf-col-header {
+      overflow: visible; text-overflow: clip; letter-spacing: normal;
     }
     .etf-col-header {
       font-size: inherit; font-weight: 400; color: #333;
@@ -3818,9 +3823,15 @@
         ? host : host.querySelector('div.row');
       if (!row) return;
       var timeCol = row.querySelector(':scope > .etf-col-cell');
+      var dueCol = row.querySelector(':scope > .etf-due-cell');
       var found = findBatchTargetCol(row);
-      if (timeCol && found) syncTimeLeftTypography(found.col, timeCol,
+      if (found && timeCol) syncTimeLeftTypography(found.col, timeCol,
         row.classList.contains('job-card-header'));
+      if (found && dueCol) {
+        syncTimeLeftTypography(found.col, dueCol,
+          row.classList.contains('job-card-header'));
+        cbtSyncDueWidth(found.col, dueCol);
+      }
     });
   }
 
@@ -4222,11 +4233,30 @@
     if (span.textContent !== text) span.textContent = text;
   }
 
-  /* v23.9.374: reserved Actual Due cell, anchored immediately
-     before Batch Target (between Task Assignment and Batch
-     Target). Always present at fixed width — blank on
-     correct-time carts — so a time appearing moves nothing. */
-  function cbtEnsureDueCell(row, btCol, isHeader) {
+  /* v23.9.376: reserved Actual Due cell, anchored immediately
+     after Batch Target (between Batch Target and Time Left —
+     user Dec 29, 2026 4:17pm; was before Batch Target in
+     v374/v375). Always present at fixed width — blank on
+     correct-time carts — so a time appearing moves nothing.
+     A reused old-layout row is re-ordered in place, no dup. */
+  function cbtSyncDueWidth(btCol, dueCol) {
+    if (!btCol || !dueCol || !dueCol.style) return;
+    try {
+      var w = btCol.getBoundingClientRect
+        ? btCol.getBoundingClientRect().width : 0;
+      if (!(w > 60)) w = btCol.offsetWidth || 0;
+      if (!(w > 60)) return;
+      var px = Math.round(w) + 'px';
+      if (dueCol.style.getPropertyValue &&
+          dueCol.style.getPropertyValue('width') === px) return;
+      dueCol.style.setProperty('flex', '0 0 ' + px, 'important');
+      dueCol.style.setProperty('width', px, 'important');
+      dueCol.style.setProperty('min-width', px, 'important');
+      dueCol.style.setProperty('max-width', px, 'important');
+    } catch(eDueW) {}
+  }
+
+  function cbtEnsureDueCell(row, btCol, isHeader, beforeCol) {
     var cols = row.querySelectorAll(':scope > .etf-due-cell');
     var cell = cols.length ? cols[0] : null;
     for (var dup = 1; dup < cols.length; dup++) cols[dup].remove();
@@ -4235,7 +4265,15 @@
       cell.className = 'etf-due-cell';
     }
     if (btCol && btCol.parentNode) {
-      if (cell.nextElementSibling !== btCol) btCol.parentNode.insertBefore(cell, btCol);
+      if (btCol.nextElementSibling !== cell) {
+        btCol.parentNode.insertBefore(cell, btCol.nextSibling);
+      }
+    } else if (beforeCol && beforeCol.parentNode) {
+      /* Batch Target not readable yet: keep Actual Due directly
+         before Time Left so the relative order never flips. */
+      if (cell.nextElementSibling !== beforeCol) {
+        beforeCol.parentNode.insertBefore(cell, beforeCol);
+      }
     } else if (!cell.parentNode) {
       row.appendChild(cell);
     }
@@ -4274,7 +4312,7 @@
          every live re-render. The cell is appended to the row now and
          the next pass that finds the Batch Target re-anchors it after
          that column; until then it shows the "—" placeholder. */
-      cbtEnsureDueCell(row, null, isHeader);
+      cbtEnsureDueCell(row, null, isHeader, existingCol);
       if (!existingCol) {
         existingCol = document.createElement('div');
         existingCol.className = 'col-lg-2 etf-col-cell';
@@ -4310,15 +4348,17 @@
     }
     var btCol  = found.col;
     var dueCol = cbtEnsureDueCell(row, btCol, isHeader);
+    cbtSyncDueWidth(btCol, dueCol);
     if (existingCol) {
-      if (btCol.nextElementSibling !== existingCol && btCol.parentNode) {
-        btCol.parentNode.insertBefore(existingCol, btCol.nextSibling);
+      if (dueCol.nextElementSibling !== existingCol && dueCol.parentNode) {
+        dueCol.parentNode.insertBefore(existingCol, dueCol.nextSibling);
       }
       if (isHeader) {
         if (!existingCol.querySelector('.etf-col-title-wrap')) {
           existingCol.innerHTML = '<span class="etf-col-header"><span class="etf-col-title-wrap"><span class="etf-col-icon" aria-hidden="true">\u23F1</span>Time Left</span></span>';
         }
         syncTimeLeftTypography(btCol, existingCol, true);
+        syncTimeLeftTypography(btCol, dueCol, true);
         return;
       }
       var rawMatch = (btCol.textContent || '').match(/\d{1,2}:\d{2}\s*(?:AM|PM)/i);
@@ -4335,6 +4375,7 @@
       var cls = 'etf-timeleft ' + display.cls;
       if (timerEl.className !== cls) timerEl.className = cls;
       syncTimeLeftTypography(btCol, existingCol, false);
+      syncTimeLeftTypography(btCol, dueCol, false);
       cbtSyncDueSpan(row, dueCol, updatedTarget, true);
       return;
     }
@@ -4354,9 +4395,10 @@
         newCol.innerHTML = '<span class="etf-timeleft ok">\u2014</span>';
       }
     }
-    if (btCol.parentNode) btCol.parentNode.insertBefore(newCol, btCol.nextSibling);
+    if (dueCol.parentNode) dueCol.parentNode.insertBefore(newCol, dueCol.nextSibling);
     if (!isHeader) cbtSyncDueSpan(row, dueCol, btMs, true);
     syncTimeLeftTypography(btCol, newCol, isHeader);
+    syncTimeLeftTypography(btCol, dueCol, isHeader);
   }
 
   /* Hoisted: this was a literal inside a doubly-nested loop that runs for
