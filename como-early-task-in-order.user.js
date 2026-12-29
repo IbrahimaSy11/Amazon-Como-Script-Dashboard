@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.387
+// @version      23.9.388
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399F4'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399F5'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399F4', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.387');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399F5', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.388');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -944,6 +944,17 @@
     #cbt-own-titles {
       position: fixed; left: 0; top: 0; width: 0; height: 0;
       pointer-events: none; z-index: 900;
+    }
+    /* v23.9.388: all titles evenly spaced (user Dec 29,
+       2026 5:34pm). Overlay copies of all eight titles
+       at evenly spaced centers; this band in the header
+       background covers the uneven native titles under
+       them so nothing doubles or touches. Native
+       columns/values untouched — no native locking. */
+    .cbt-own-title-band {
+      position: fixed; box-sizing: border-box;
+      visibility: visible !important; opacity: 1 !important;
+      transition: none !important; animation: none !important;
     }
     .cbt-own-title {
       position: fixed; width: 175px; box-sizing: border-box;
@@ -4622,6 +4633,21 @@
     }
     _cbtOwnTitlesSig = '';
   }
+  /* v23.9.388: all titles evenly spaced in between,
+     perfect (user Dec 29, 2026 5:34pm photo: Actual
+     Due/Driver Assignment touching, Progress far
+     right). Overlay only — native columns/values are
+     never locked, moved, or resized (v381/v382 native
+     locking hid/squeezed titles, reverted v384).
+     Measure each column center, then place our copies
+     of all eight titles at evenly spaced centers
+     between the first (Id) and last (Progress)
+     centers, each own equal slot, centered, full
+     visible, no touching; an opaque band in the
+     sampled header background covers the uneven
+     native titles beneath so nothing doubles. Any
+     native title column unmeasurable: fall back to
+     the v387 Time Left + Actual Due overlay. */
   function cbtEnsureOwnTitles() {
     try {
       if (!isDashboardView() || document.hidden || !document.body) {
@@ -4663,8 +4689,9 @@
       }
       /* Native title style sampled from Batch Target. */
       var fontSize = '', fontWeight = '', fontFamily = '', bg = '';
+      var native = [];
       try {
-        var native = Array.from(
+        native = Array.from(
           header.querySelectorAll(':scope > div[class*="col-"]'))
           .filter(function(col){
             return !col.classList.contains('etf-col-cell') &&
@@ -4686,39 +4713,107 @@
           bg = hs.backgroundColor;
         }
       } catch(eOwnStyle) {}
-      var sig = [Math.round(hr.top), Math.round(hr.height),
-        Math.round(tr.left), Math.round(tr.width),
-        Math.round(dr.left), Math.round(dr.width),
-        fontSize, fontWeight, fontFamily, bg].join('|');
+      /* Measure every title column center. */
+      function nativeCol(re) {
+        return native.find(function(col){
+          return re.test((col.textContent || '').trim());
+        }) || null;
+      }
+      function centerOf(el) {
+        if (!el || !el.getBoundingClientRect) return null;
+        var r = el.getBoundingClientRect();
+        if (!r || !r.width) return null;
+        return r.left + r.width / 2;
+      }
+      var plan = [
+        ['Id', centerOf(nativeCol(/^id$/i))],
+        ['Destination Cart', centerOf(nativeCol(/destination/i))],
+        ['Task Assignment', centerOf(nativeCol(/task\s*assignment/i))],
+        ['Batch Target', centerOf(nativeCol(/batch\s*target/i))],
+        ['Time Left', tr.left + tr.width / 2],
+        ['Actual Due', dr.left + dr.width / 2],
+        ['Driver Assignment', centerOf(nativeCol(/driver\s*assignment/i))],
+        ['Progress', centerOf(nativeCol(/progress/i))]
+      ];
+      var even = plan.every(function(p){ return p[1] !== null; }) &&
+        plan[7][1] > plan[0][1];
+      var titles, centers, slot;
+      if (even) {
+        /* Evenly spaced centers between Id and Progress. */
+        slot = (plan[7][1] - plan[0][1]) / 7;
+        titles = plan.map(function(p){ return p[0]; });
+        centers = plan.map(function(p, i){ return plan[0][1] + i * slot; });
+      } else {
+        titles = ['Time Left', 'Actual Due'];
+        centers = [plan[4][1], plan[5][1]];
+        slot = 0;
+      }
+      var sig = [even ? 'even' : 'two',
+        Math.round(hr.left || 0), Math.round(hr.top),
+        Math.round(hr.width || 0), Math.round(hr.height),
+        centers.map(function(c){ return Math.round(c); }).join(','),
+        Math.round(slot), fontSize, fontWeight, fontFamily, bg].join('|');
+      var wantChildren = titles.length + (even ? 1 : 0);
       if (_cbtOwnTitles && _cbtOwnTitles.isConnected &&
+          _cbtOwnTitles.children.length === wantChildren &&
           sig === _cbtOwnTitlesSig) return;
       if (!_cbtOwnTitles || !_cbtOwnTitles.isConnected) {
         _cbtOwnTitles = document.createElement('div');
         _cbtOwnTitles.id = 'cbt-own-titles';
-        ['Time Left', 'Actual Due'].forEach(function(title){
+        document.body.appendChild(_cbtOwnTitles);
+      }
+      if (_cbtOwnTitles.children.length !== wantChildren) {
+        _cbtOwnTitles.innerHTML = '';
+        if (even) {
+          var band = document.createElement('div');
+          band.className = 'cbt-own-title-band';
+          _cbtOwnTitles.appendChild(band);
+        }
+        titles.forEach(function(title){
           var el = document.createElement('div');
           el.className = 'cbt-own-title';
           el.textContent = title;
           _cbtOwnTitles.appendChild(el);
         });
-        document.body.appendChild(_cbtOwnTitles);
       }
-      var titles = _cbtOwnTitles.children;
+      var kids = _cbtOwnTitles.children;
+      var ki = 0;
+      if (even) {
+        var bandEl = kids[ki++];
+        bandEl.style.left = Math.round(hr.left || 0) + 'px';
+        bandEl.style.top = Math.round(hr.top) + 'px';
+        bandEl.style.width = Math.round(hr.width || 0) + 'px';
+        bandEl.style.height = Math.round(hr.height) + 'px';
+        bandEl.style.background = bg || '#ffffff';
+        bandEl.style.visibility = 'visible';
+        bandEl.style.opacity = '1';
+      }
+      /* Narrow slots: shrink title text a little so
+         full titles never touch their neighbours. */
+      var fsPx = parseFloat(fontSize) || 13;
+      if (even && slot < 140) {
+        fsPx = Math.max(10, Math.floor(fsPx * slot / 140));
+      }
       var rects = [tr, dr];
-      for (var ti = 0; ti < 2; ti++) {
-        var tel = titles[ti];
+      for (var ti = 0; ti < titles.length; ti++) {
+        var tel = kids[ki++];
         if (!tel) continue;
-        if (tel.textContent !== (ti === 0 ? 'Time Left' : 'Actual Due')) {
-          tel.textContent = ti === 0 ? 'Time Left' : 'Actual Due';
+        if (tel.textContent !== titles[ti]) {
+          tel.textContent = titles[ti];
         }
-        tel.style.left = Math.round(rects[ti].left) + 'px';
+        if (even) {
+          tel.style.left = Math.round(centers[ti] - slot / 2) + 'px';
+          tel.style.width = Math.round(slot) + 'px';
+        } else {
+          tel.style.left = Math.round(rects[ti].left) + 'px';
+          tel.style.width = Math.round(rects[ti].width) + 'px';
+        }
         tel.style.top = Math.round(hr.top) + 'px';
-        tel.style.width = Math.round(rects[ti].width) + 'px';
         tel.style.height = Math.round(hr.height) + 'px';
-        if (fontSize) tel.style.fontSize = fontSize;
+        tel.style.fontSize = fsPx + 'px';
         if (fontWeight) tel.style.fontWeight = fontWeight;
         if (fontFamily) tel.style.fontFamily = fontFamily;
-        tel.style.background = bg || 'transparent';
+        tel.style.background = even ? (bg || '#ffffff') : (bg || 'transparent');
         tel.style.visibility = 'visible';
         tel.style.opacity = '1';
       }
