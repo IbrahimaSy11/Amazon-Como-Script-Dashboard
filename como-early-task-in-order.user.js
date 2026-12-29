@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.365
+// @version      23.9.366
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399DY'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399DZ'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399DY', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.365');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399DZ', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.366');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -20166,6 +20166,15 @@
       '#' + PANEL_ID + '.cbt-trk-detailview .cbt-trk-ares{display:none}' +
     '#' + PANEL_ID + '.cbt-trk-detailview .cbt-trk-modal{' +
       'height:min(560px,94vh);max-height:min(560px,94vh)}' +
+    /* v23.9.366: typing in the detail bar shows
+       results inside the SAME 560px menu - never
+       expands to the taller list menu (user
+       Dec 29, 2026 1:38pm). Associate bar stays
+       hidden, exactly like the detail menu. */
+    '#' + PANEL_ID + '.cbt-trk-detailsearch .cbt-trk-modal{' +
+      'height:min(560px,94vh);max-height:min(560px,94vh)}' +
+    '#' + PANEL_ID + '.cbt-trk-detailsearch .cbt-trk-arow,' +
+      '#' + PANEL_ID + '.cbt-trk-detailsearch .cbt-trk-ares{display:none}' +
     '#' + PANEL_ID + ' .cbt-trk-ares:empty{display:none}' +
     /* v23.9.321: associate suggestions look exactly
        like package suggestions (user Dec 26, 2026
@@ -20762,6 +20771,11 @@
     var cbtTrkView = 'list';
     var cbtTrkResults = null;
     var cbtTrkDetail = null;
+    /* v23.9.366: true while typing a new search
+       from the detail bar; cbtTrkDetail is kept
+       so clearing/Escape/Back returns to it and
+       the menu keeps the detail size. */
+    var cbtTrkDetailSearch = false;
     /* v23.9.281: bumped whenever the detail menu is
        left/replaced so an in-flight HWMS lookup can
        never paint stale items. */
@@ -21829,6 +21843,8 @@
            package bar only (CSS above). */
         panel.classList.toggle('cbt-trk-detailview',
           cbtTrkView === 'detail');
+        panel.classList.toggle('cbt-trk-detailsearch',
+          !!cbtTrkDetailSearch && cbtTrkView === 'list');
       }
     }
 
@@ -21991,6 +22007,11 @@
         if (e.key === 'Escape') {
           if (cbtTrkBagQrPop) cbtTrkCloseBagQr();
           else if (cbtTrkItemPop) cbtTrkCloseItemPop();
+          else if (cbtTrkDetailSearch && cbtTrkDetail) {
+            /* v366: Escape returns to the detail
+               that was showing, same size. */
+            cbtTrkShowDetail(true);
+          }
           else cbtTrkClosePanel();
         }
       });
@@ -22000,19 +22021,27 @@
          programmatic focus on open counts too -
          opening Search lands on this bar, so
          suggestions show right away. */
-      /* v23.9.358: focusing/clicking the package
-         bar on the detail menu goes to the search
-         list (suggestions when empty, prior
-         results when a query is intact); typing
-         routes there too via the input handler. */
+      /* v23.9.366: click/focus the package bar on
+         the detail menu does NOT expand the menu
+         or leave the detail (user Dec 29, 2026
+         1:38pm) - bag/package QR, info and buttons
+         stay showing exactly as they are. Only
+         typing searches, inside the same size. */
       var cbtTrkPkgBarFocus = function () {
-        if (cbtTrkView === 'detail') cbtTrkShowList();
+        if (cbtTrkView === 'detail' ||
+            cbtTrkDetailSearch) return;
         if (!input.value) cbtTrkShowPkgSuggestions();
       };
       input.addEventListener('focus', cbtTrkPkgBarFocus);
       input.addEventListener('click', cbtTrkPkgBarFocus);
       input.addEventListener('input', function () {
         input.value = input.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+        /* v366: typing from the detail menu keeps
+           the detail (for clearing/Escape/Back)
+           and the detail menu size. */
+        if (cbtTrkView === 'detail' && cbtTrkDetail) {
+          cbtTrkDetailSearch = true;
+        }
         /* v23.9.312: typed here = package search
            only; associate text/results clear. */
         if (input.value) {
@@ -22021,6 +22050,14 @@
         }
         cbtTrkCancelAutoSearch();
         if (input.value.length < 3) {
+          /* v366: cleared/short while searching
+             from detail = current detail shows
+             again, same menu, focus kept. */
+          if (cbtTrkDetailSearch && cbtTrkDetail) {
+            runSeq++;
+            cbtTrkShowDetail(true);
+            return;
+          }
           /* No letters (or under 3): nothing shows up.
              Clear stale results at once and bump runSeq so
              a search already in flight cannot repaint. */
@@ -22316,6 +22353,7 @@
       cbtTrkAssocItems = null;
       cbtTrkAssocShowAll = false;
       cbtTrkPkgSuggest = false;
+      cbtTrkDetailSearch = false;
       var last4 = packageId.slice(-4).toUpperCase();
       if (input) input.value = last4;
       if (aInput) aInput.value = '';
@@ -22433,6 +22471,7 @@
       if (_hd365) _hd365.textContent = 'Search Package';
       cbtTrkAssocShowAll = false;
       cbtTrkPkgSuggest = false;
+      cbtTrkDetailSearch = false;
       input.value = '';
       if (aInput) aInput.value = '';
       cbtTrkView = 'list';
@@ -22476,6 +22515,7 @@
       cbtTrkAssocItems = null;
       cbtTrkAssocShowAll = false;
       cbtTrkPkgSuggest = false;
+      cbtTrkDetailSearch = false;
       runSeq++;
       cbtTrkBagSeq++;
       cbtTrkView = 'list';
@@ -22563,7 +22603,12 @@
            (Cart Actions) at the user's request
            (Dec 24, 2026); X/Esc/backdrop still close
            to the dashboard only. */
-        if (cbtTrkView === 'associtems') cbtTrkShowAssocQr();
+        if (cbtTrkDetailSearch && cbtTrkDetail) {
+          /* v366: Back from detail-bar results
+             returns to the detail that was showing. */
+          cbtTrkShowDetail(true);
+        }
+        else if (cbtTrkView === 'associtems') cbtTrkShowAssocQr();
         else if (cbtTrkView === 'assocqr') cbtTrkShowList();
         else if (cbtTrkView === 'items') cbtTrkShowDetail();
         else if (cbtTrkView === 'detail') cbtTrkShowList();
@@ -22965,6 +23010,7 @@
       return html;
     }
     function cbtTrkShowList() {
+      cbtTrkDetailSearch = false;
       cbtTrkCloseItemPop();
       cbtTrkAssocQr = null;
       cbtTrkAssocItems = null;
@@ -23006,7 +23052,7 @@
       cbtTrkDetail = { p: p, q: cbtTrkResults.q };
       cbtTrkShowDetail();
     }
-    function cbtTrkShowDetail() {
+    function cbtTrkShowDetail(keepFocus) {
       if (!cbtTrkDetail || !body) return;
       /* v23.9.358: package bar shows here, but
          blur on entry so typing cannot auto-search
@@ -23017,8 +23063,14 @@
           ' packages loaded \u00b7 ' +
           new Date(cache.at).toLocaleTimeString());
       }
-      if (input && typeof input.blur === 'function') input.blur();
+      /* v366: restoring the detail after a
+         detail-bar search keeps focus in the bar
+         (clearing/Escape); fresh detail entry
+         still blurs as before. */
+      if (!keepFocus && input &&
+          typeof input.blur === 'function') input.blur();
       if (aInput && typeof aInput.blur === 'function') aInput.blur();
+      cbtTrkDetailSearch = false;
       cbtTrkStopAutoRefresh();
       cbtTrkCloseItemPop();
       cbtTrkBagSeq++;
@@ -23134,6 +23186,10 @@
         return Promise.resolve();
       }
       if (q.length < 3) {
+        if (cbtTrkDetailSearch && cbtTrkDetail) {
+          cbtTrkShowDetail(true);
+          return Promise.resolve();
+        }
         /* No letters / under 3: results area stays empty,
            no hint, no stale cards. Refresh (force) still
            reloads the package list and meta line only. */
@@ -23154,10 +23210,12 @@
           return null;
         });
       }
-      /* Typing a new search returns to the list view. */
+      /* Typing a new search returns to the list view.
+         v366: from detail, results replace only the
+         content area - detail kept, size kept. */
       cbtTrkView = 'list';
       cbtTrkSyncAssocVisibility();
-      cbtTrkDetail = null;
+      if (!cbtTrkDetailSearch) cbtTrkDetail = null;
       /* v347: search the last good list instantly
          (suffix index), refresh behind the paint
          when stale; only a cold list waits. */
