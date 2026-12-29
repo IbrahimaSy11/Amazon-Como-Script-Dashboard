@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.377
+// @version      23.9.378
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399EA'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399EB'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399EA', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.377');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399EB', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.378');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -4301,12 +4301,14 @@
     if (span.textContent !== text) span.textContent = text;
   }
 
-  /* v23.9.376: reserved Actual Due cell, anchored immediately
-     after Batch Target (between Batch Target and Time Left —
-     user Dec 29, 2026 4:17pm; was before Batch Target in
-     v374/v375). Always present at fixed width — blank on
-     correct-time carts — so a time appearing moves nothing.
-     A reused old-layout row is re-ordered in place, no dup. */
+  /* v23.9.378: reserved Actual Due cell, anchored after
+     Time Left and directly before Driver Assignment (order
+     Batch Target -> Time Left -> Actual Due -> Driver
+     Assignment — user Dec 29, 2026 4:24pm; was between
+     Batch Target and Time Left in v376/v377). Always present
+     at fixed width — blank on correct-time carts — so a
+     time appearing moves nothing. A reused old-layout row
+     is re-ordered in place, no dup. */
   function cbtSyncDueWidth(btCol, dueCol) {
     if (!btCol || !dueCol || !dueCol.style) return;
     try {
@@ -4324,7 +4326,31 @@
     } catch(eDueW) {}
   }
 
-  function cbtEnsureDueCell(row, btCol, isHeader, beforeCol) {
+  /* Native Driver Assignment column: header row matches its
+     own label; task rows map the heading label index onto
+     their native columns (own Time Left/Actual Due cells
+     filtered out, exactly like the Batch Target mapping). */
+  function cbtDriverAssignmentCol(row, isHeader) {
+    try {
+      var native = Array.from(row.querySelectorAll(':scope > div[class*="col-"]'))
+        .filter(function(col){ return !col.classList.contains('etf-col-cell') && !col.classList.contains('etf-due-cell'); });
+      if (isHeader) {
+        return native.find(function(col){
+          return /driver\s*assignment/i.test(col.textContent || '');
+        }) || null;
+      }
+      var heading = document.querySelector('div.row.job-card-header');
+      if (!heading) return null;
+      var labels = Array.from(heading.querySelectorAll(':scope > div[class*="col-"]'))
+        .filter(function(col){ return !col.classList.contains('etf-col-cell') && !col.classList.contains('etf-due-cell'); });
+      var idx = labels.findIndex(function(col){
+        return /driver\s*assignment/i.test(col.textContent || '');
+      });
+      return idx >= 0 ? (native[idx] || null) : null;
+    } catch(eDriverCol) { return null; }
+  }
+
+  function cbtEnsureDueCell(row, afterCol, isHeader, beforeCol) {
     var cols = row.querySelectorAll(':scope > .etf-due-cell');
     var cell = cols.length ? cols[0] : null;
     for (var dup = 1; dup < cols.length; dup++) cols[dup].remove();
@@ -4332,15 +4358,16 @@
       cell = document.createElement('div');
       cell.className = 'etf-due-cell';
     }
-    if (btCol && btCol.parentNode) {
-      if (btCol.nextElementSibling !== cell) {
-        btCol.parentNode.insertBefore(cell, btCol.nextSibling);
-      }
-    } else if (beforeCol && beforeCol.parentNode) {
-      /* Batch Target not readable yet: keep Actual Due directly
-         before Time Left so the relative order never flips. */
+    if (beforeCol && beforeCol.parentNode && beforeCol !== cell) {
+      /* Directly before Driver Assignment. */
       if (cell.nextElementSibling !== beforeCol) {
         beforeCol.parentNode.insertBefore(cell, beforeCol);
+      }
+    } else if (afterCol && afterCol.parentNode) {
+      /* No Driver Assignment column readable: directly after
+         Time Left, so the relative order never flips. */
+      if (afterCol.nextElementSibling !== cell) {
+        afterCol.parentNode.insertBefore(cell, afterCol.nextSibling);
       }
     } else if (!cell.parentNode) {
       row.appendChild(cell);
@@ -4380,13 +4407,21 @@
          every live re-render. The cell is appended to the row now and
          the next pass that finds the Batch Target re-anchors it after
          that column; until then it shows the "—" placeholder. */
-      cbtEnsureDueCell(row, null, isHeader, existingCol);
       if (!existingCol) {
         existingCol = document.createElement('div');
         existingCol.className = 'col-lg-2 etf-col-cell';
         existingCol.style.cssText = 'padding-left:5px;padding-right:5px;';
         row.appendChild(existingCol);
       }
+      var phDriverCol = cbtDriverAssignmentCol(row, isHeader);
+      if (phDriverCol && phDriverCol.parentNode &&
+          existingCol.nextElementSibling !== phDriverCol &&
+          !(existingCol.nextElementSibling &&
+            existingCol.nextElementSibling.classList &&
+            existingCol.nextElementSibling.classList.contains('etf-due-cell'))) {
+        phDriverCol.parentNode.insertBefore(existingCol, phDriverCol);
+      }
+      cbtEnsureDueCell(row, existingCol, isHeader, phDriverCol);
       if (existingCol) {
         if (isHeader) {
           if (!existingCol.querySelector('.etf-col-title-wrap')) {
@@ -4415,12 +4450,13 @@
       return;
     }
     var btCol  = found.col;
-    var dueCol = cbtEnsureDueCell(row, btCol, isHeader);
-    cbtSyncDueWidth(btCol, dueCol);
     if (existingCol) {
-      if (dueCol.nextElementSibling !== existingCol && dueCol.parentNode) {
-        dueCol.parentNode.insertBefore(existingCol, dueCol.nextSibling);
+      if (btCol.nextElementSibling !== existingCol && btCol.parentNode) {
+        btCol.parentNode.insertBefore(existingCol, btCol.nextSibling);
       }
+      var dueCol = cbtEnsureDueCell(row, existingCol, isHeader,
+        cbtDriverAssignmentCol(row, isHeader));
+      cbtSyncDueWidth(btCol, dueCol);
       if (isHeader) {
         if (!existingCol.querySelector('.etf-col-title-wrap')) {
           existingCol.innerHTML = '<span class="etf-col-header"><span class="etf-col-title-wrap"><span class="etf-col-icon" aria-hidden="true">\u23F1</span>Time Left</span></span>';
@@ -4463,7 +4499,10 @@
         newCol.innerHTML = '<span class="etf-timeleft ok">\u2014</span>';
       }
     }
-    if (dueCol.parentNode) dueCol.parentNode.insertBefore(newCol, dueCol.nextSibling);
+    if (btCol.parentNode) btCol.parentNode.insertBefore(newCol, btCol.nextSibling);
+    var dueCol = cbtEnsureDueCell(row, newCol, isHeader,
+      cbtDriverAssignmentCol(row, isHeader));
+    cbtSyncDueWidth(btCol, dueCol);
     if (!isHeader) cbtSyncDueSpan(row, dueCol, btMs, true);
     syncTimeLeftTypography(btCol, newCol, isHeader);
     syncTimeLeftTypography(btCol, dueCol, isHeader);
