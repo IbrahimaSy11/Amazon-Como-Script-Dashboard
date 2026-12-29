@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.364
+// @version      23.9.365
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399DX'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399DY'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399DX', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.364');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399DY', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.365');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -14412,7 +14412,7 @@
     }
 
     var currentIndex = 0;
-    var missingBagPrefetched = {}; /* v23.9.363: one low-priority HWMS warm per package */
+    var missingBagPrefetched = {}; /* v365: one low-priority HWMS warm per package */
 
     afaShell(
       'Missing Package QR',
@@ -14455,18 +14455,21 @@
 
       var packageStatus = afaMissingText(entry.packageStatus).toUpperCase() || 'MISSING';
       var packageKind = packageStatus === 'DAMAGED' ? 'Damaged Package' : 'Missing Package';
-      /* v23.9.363: Missing Bag button below the missing package
-         QR; warm its HWMS bag lookup low-priority on menu open
-         so the press is fast (cache/prime/gate reused). */
+      /* v23.9.365: Missing Bag button below the missing
+         package QR; warm its HWMS item lookup low-priority
+         on menu open so Show item on the detail tab is
+         fast (cache/prime/gate reused). */
       if (!missingBagPrefetched[entry.missingId] &&
           typeof cbtTrk !== 'undefined' && cbtTrk &&
-          typeof cbtTrk.missingBagPrefetch === 'function') {
+          typeof cbtTrk.prefetchPackageItems === 'function') {
         missingBagPrefetched[entry.missingId] = true;
-        try { cbtTrk.missingBagPrefetch(entry.missingId); } catch(eBagWarm) {}
+        try { cbtTrk.prefetchPackageItems(entry.missingId); } catch(eBagWarm) {}
       }
       var tiles = afaMissingQrTile(packageKind, entry.missingId,
         '<button type="button" class="cbt-missing-bag-btn" data-afa="missing-bag" data-id="' +
-          afaEsc(entry.missingId) + '">Missing Bag</button>');
+          afaEsc(entry.missingId) + '" data-status="' +
+          afaEsc(packageStatus) + '" data-location="' +
+          afaEsc(entry.location || '') + '">Missing Bag</button>');
       /* v23.9.245: no verified cart yet — generate the cart QR from the
          package's Last Known Location when it IS a plain cart id
          (CART_152). A verified cart always wins; a slot, PB cart or other
@@ -14621,11 +14624,18 @@
       var action = b.getAttribute('data-afa');
 
       if (action === 'missing-bag') {
-        /* v23.9.363: bag QR view over this menu; Back there
-           closes it and this menu is exactly as left (same 1/2). */
-        if (typeof cbtTrk !== 'undefined' && cbtTrk &&
-            typeof cbtTrk.openMissingBag === 'function') {
-          cbtTrk.openMissingBag(b.getAttribute('data-id') || '');
+        /* v23.9.365 (user Dec 29, 2026 1:07pm): press
+           Missing Bag -> close this Missing Package QR
+           menu and open the existing Search Package
+           detail tab for that exact package. No other
+           tab/view is generated. */
+        var _mbId = b.getAttribute('data-id') || '';
+        var _mbHint = { status: b.getAttribute('data-status') || '',
+          location: b.getAttribute('data-location') || '' };
+        afaClose();
+        if (_mbId && typeof cbtTrk !== 'undefined' && cbtTrk &&
+            typeof cbtTrk.openPackageDetail === 'function') {
+          cbtTrk.openPackageDetail(_mbId, _mbHint);
         }
         return;
       }
@@ -20343,23 +20353,6 @@
     '#' + PANEL_ID + ' .cbt-trk-showitem:hover{' +
       'background:linear-gradient(180deg,#2f7cf5 0%,#1f63d6 100%);' +
       'border-color:#1a54b8}' +
-    /* v23.9.363: Missing Bag QR view, big centered QR. */
-    '#' + PANEL_ID + ' .cbt-trk-missingbag{text-align:center;' +
-      'padding:6px 4px 2px}' +
-    '#' + PANEL_ID + ' .cbt-trk-missingbag-kind{font-size:12px;' +
-      'font-weight:900;letter-spacing:.06em;color:var(--trk-muted);' +
-      'text-transform:uppercase}' +
-    '#' + PANEL_ID + ' .cbt-trk-missingbag-id{font-family:var(--cb-mono,Consolas,monospace);' +
-      'font-size:17px;font-weight:800;color:var(--trk-text);' +
-      'margin:4px 0 10px;overflow-wrap:anywhere}' +
-    '#' + PANEL_ID + ' .cbt-trk-missingbag-qr{width:min(300px,52vh);' +
-      'height:min(300px,52vh);margin:0 auto;background:#fff;' +
-      'border-radius:10px;padding:10px;box-sizing:border-box}' +
-    '#' + PANEL_ID + ' .cbt-trk-missingbag-qr svg{width:100%;height:100%;display:block}' +
-    '#' + PANEL_ID + ' .cbt-trk-missingbag .cbt-trk-acts{' +
-      'justify-content:center;margin-top:14px}' +
-    '#' + PANEL_ID + ' .cbt-trk-missingbag .cbt-trk-acts button{' +
-      'font-size:14px;padding:9px 18px;border-radius:7px}' +
     '#' + PANEL_ID + '.cbt-trk-wide .cbt-trk-items-hd{' +
       'margin-bottom:4px}' +
     /* v23.9.283: items menu heading (own menu). */
@@ -20751,7 +20744,6 @@
        restored, capped); show-all flag set by
        clicking/focusing the empty associate bar. */
     var cbtTrkAssocQr = null;
-    var cbtTrkMissingBag = null; /* v23.9.363: {packageId,bagId,res,loading,error,status} */
     var cbtTrkAssocItems = null;
     var cbtTrkAssocCache = {};
     var cbtTrkAssocShowAll = false;
@@ -21832,8 +21824,7 @@
         panel.classList.toggle('cbt-trk-centered',
           cbtTrkView === 'list' ||
           cbtTrkView === 'detail' ||
-          cbtTrkView === 'assocqr' ||
-          cbtTrkView === 'missingbag'); /* v23.9.363 */
+          cbtTrkView === 'assocqr');
         /* v23.9.358: detail menu carries the
            package bar only (CSS above). */
         panel.classList.toggle('cbt-trk-detailview',
@@ -22274,59 +22265,19 @@
         cbtTrkScheduleAutoRefresh();
       });
     }
-    /* v23.9.363: Missing Bag — package ID -> HWMS bag QR ->
-       Show item grid. Same chain/cache/prime/gate as Search
-       Package (cbtTrkGetBag); never invents a bag code. */
-    function cbtTrkMissingBagId(res) {
-      if (!res || res.exact !== true) return '';
-      var lists = res.lists || [];
-      for (var i = 0; i < lists.length; i++) {
-        var bag = (lists[i] && lists[i].bag) || {};
-        var id = bag.scannableId || bag.trackingId || bag.containerId || '';
-        if (id) return String(id);
-      }
-      return '';
-    }
-    function cbtTrkMissingBagPrefetch(packageId) {
+    /* v23.9.365: Missing Bag press lands on the
+       EXISTING Search Package detail tab for that
+       exact package (user Dec 29, 2026 1:07pm:
+       "do not generate any other tabs... closing
+       the missing package tab"). The v363 Missing
+       Bag overlay view is removed entirely. Show
+       item on the detail tab is the normal exact-
+       items flow (v364); Back is the normal detail
+       Back to the search list (last-4 filled). */
+    function cbtTrkPrefetchPackageItems(packageId) {
       if (!packageId) return;
       /* Low priority (prio 0): background HWMS cap applies. */
       cbtTrkGetBag(packageId, 0).catch(function () {});
-    }
-    function cbtTrkRenderMissingBag() {
-      if (!body || !cbtTrkMissingBag) return;
-      var st = cbtTrkMissingBag;
-      var html = '<div class="cbt-trk-missingbag">';
-      if (st.loading) {
-        html += '<div class="cbt-trk-missingbag-kind">Missing Bag</div>' +
-          '<div class="cbt-trk-msg cbt-trk-missingbag-status">' +
-          cbtTrkEsc(st.status || ('Looking up the bag for ' + st.packageId + ' on HWMS\u2026')) +
-          '</div>';
-      } else if (st.bagId) {
-        html += '<div class="cbt-trk-missingbag-kind">Missing Bag</div>' +
-          '<div class="cbt-trk-missingbag-id">' + cbtTrkEsc(st.bagId) + '</div>' +
-          '<div class="cbt-trk-missingbag-qr">' + cbtTrkQrSvg(st.bagId) + '</div>' +
-          '<div class="cbt-trk-acts">' +
-          '<button class="cbt-trk-btn" data-a="copy" data-id="' +
-            cbtTrkEsc(st.bagId) + '">Copy ID</button>' +
-          '<button class="cbt-trk-btn cbt-trk-showitem" ' +
-            'data-a="missing-bag-showitem">Show item</button></div>';
-      } else {
-        html += '<div class="cbt-trk-missingbag-kind">Missing Bag</div>' +
-          '<div class="cbt-trk-msg warn">' +
-          cbtTrkEsc(st.error ||
-            ('No bag found on HWMS for package ' + st.packageId +
-             '. The bag code was not invented.')) + '</div>' +
-          '<div class="cbt-trk-acts">' +
-          '<button class="cbt-trk-btn cbt-trk-showitem" ' +
-            'data-a="missing-bag-retry">Retry</button>' +
-          ((st.res && st.res.exact === true &&
-            (st.res.lists || []).length)
-            ? '<button class="cbt-trk-btn cbt-trk-showitem" ' +
-              'data-a="missing-bag-showitem">Show item</button>' : '') +
-          '</div>';
-      }
-      body.innerHTML = html + '</div>';
-      body.scrollTop = 0;
     }
     function cbtTrkEnsurePanelOpen(title) {
       if (!cbtTrkIsStorePage()) return false;
@@ -22350,80 +22301,79 @@
       }
       return true;
     }
-    function cbtTrkOpenMissingBag(packageId, forceRefresh) {
+    function cbtTrkOpenPackageDetail(packageId, hint) {
       packageId = String(packageId || '').trim();
-      if (!packageId || !cbtTrkEnsurePanelOpen('Missing Bag')) return;
+      if (!packageId || !cbtTrkEnsurePanelOpen('Search Package')) {
+        return false;
+      }
+      cbtTrkCancelAutoSearch();
+      cbtTrkCancelAssocSearch();
       cbtTrkStopAutoRefresh();
       cbtTrkCloseItemPop();
       cbtTrkCloseBagQr();
       cbtTrkSetWide(false);
-      cbtTrkView = 'missingbag';
-      cbtTrkSyncAssocVisibility();
-      var seq = ++cbtTrkBagSeq;
-      cbtTrkMissingBag = { packageId: packageId, bagId: '',
-        res: null, loading: true, error: '', status: '' };
-      cbtTrkRenderMissingBag();
-      var cached = !forceRefresh && cbtTrkCachedBag(packageId);
-      var done = function (res) {
-        if (seq !== cbtTrkBagSeq || cbtTrkView !== 'missingbag' ||
-            !cbtTrkMissingBag) return;
-        cbtTrkMissingBag.res = res || null;
-        cbtTrkMissingBag.bagId = cbtTrkMissingBagId(res);
-        cbtTrkMissingBag.loading = false;
-        cbtTrkRenderMissingBag();
-      };
-      if (cached) { done(cached); return; }
-      cbtTrkGetBag(packageId, 2, function (partial) {
-        if (seq !== cbtTrkBagSeq || cbtTrkView !== 'missingbag' ||
-            !cbtTrkMissingBag) return;
-        if (partial && (partial.lists || []).length) { done(partial); return; }
-        if (partial && partial.statusText) {
-          cbtTrkMissingBag.status = partial.statusText;
-          var el = body && body.querySelector('.cbt-trk-missingbag-status');
-          if (el) el.textContent = partial.statusText;
+      cbtTrkAssocQr = null;
+      cbtTrkAssocItems = null;
+      cbtTrkAssocShowAll = false;
+      cbtTrkPkgSuggest = false;
+      var last4 = packageId.slice(-4).toUpperCase();
+      if (input) input.value = last4;
+      if (aInput) aInput.value = '';
+      var seq = ++runSeq;
+      cbtTrkBagSeq++;
+      var want = packageId.toUpperCase();
+      function show(list) {
+        if (seq !== runSeq) return;
+        var p = null;
+        (list || []).forEach(function (x) {
+          if (!p && x && String(x.scannableId || '')
+              .toUpperCase() === want) p = x;
+        });
+        var found = p ? cbtTrkSearch(list, last4)
+          : { exact: [], partial: [] };
+        if (!p) {
+          /* Not in the loaded package list: detail tab
+             still opens for the exact ID with only the
+             facts the Missing Package menu already had
+             (status + last known location); nothing
+             else is invented. Show item still works. */
+          p = { scannableId: packageId,
+            status: (hint && hint.status) || 'MISSING',
+            missing: true,
+            locationId: (hint && hint.location) || '',
+            lastKnownLocation: (hint && hint.location) || '' };
         }
-      }, !!forceRefresh).then(done).catch(function (e) {
-        if (seq !== cbtTrkBagSeq || cbtTrkView !== 'missingbag' ||
-            !cbtTrkMissingBag) return;
-        cbtTrkMissingBag.loading = false;
-        cbtTrkMissingBag.error = 'Could not reach HWMS for package ' +
-          packageId + (e && e.message ? ' (' + e.message + ')' : '') +
-          '. No bag QR was invented — Retry.';
-        cbtTrkRenderMissingBag();
-      });
-    }
-    function cbtTrkShowMissingBag() {
-      if (!cbtTrkMissingBag) { cbtTrkClosePanel(); return; }
-      cbtTrkCloseItemPop();
-      cbtTrkSetWide(false);
-      cbtTrkView = 'missingbag';
-      cbtTrkSyncAssocVisibility();
-      cbtTrkRenderMissingBag();
-    }
-    function cbtTrkOpenMissingItems() {
-      if (!body || !cbtTrkMissingBag || !cbtTrkMissingBag.res) return;
-      cbtTrkStopAutoRefresh();
-      cbtTrkCloseItemPop();
-      cbtTrkSetWide(true);
-      cbtTrkView = 'missingitems';
-      cbtTrkSyncAssocVisibility();
-      cbtTrkBagRes = cbtTrkMissingBag.res;
-      var id = cbtTrkMissingBag.bagId || cbtTrkMissingBag.packageId;
-      var n = cbtTrkBagRes.lists.reduce(function (a, l) {
-        return a + l.items.length;
-      }, 0);
-      body.innerHTML =
-        '<div class="cbt-trk-items-hd">' +
-          '<div class="cbt-trk-items-title">Items' +
-            '<span class="cbt-trk-items-count"> \u00b7 ' + n +
-            ' item' + (n === 1 ? '' : 's') + '</span></div>' +
-          '<div class="cbt-trk-items-id">' +
-            cbtTrkBagIdHtml(id) + '</div>' +
-        '</div>' +
-        '<div class="cbt-trk-bagwrap">' +
-          cbtTrkBagHtml(cbtTrkBagRes, 'missingitems') +
-        '</div>';
-      body.scrollTop = 0;
+        cbtTrkResults = { q: last4, exact: found.exact,
+          partial: found.partial,
+          listLength: (list || []).length };
+        cbtTrkDetail = { p: p, q: last4 };
+        cbtTrkShowDetail();
+      }
+      if (cache.hasLoaded) {
+        show(cache.list);
+        if (Date.now() - cache.at >= CACHE_MS) {
+          /* Refresh behind the paint; upgrade the same
+             detail in place if fresher metadata lands
+             and he is still on this exact package. */
+          cbtTrkGetPackages(false).then(function (list) {
+            if (seq === runSeq && cbtTrkView === 'detail' &&
+                cbtTrkDetail && String(
+                  cbtTrkDetail.p.scannableId || '')
+                  .toUpperCase() === want) show(list);
+          }).catch(function () {});
+        }
+      } else {
+        cbtTrkView = 'detail';
+        cbtTrkSyncAssocVisibility();
+        if (body) {
+          body.innerHTML = '<div class="cbt-trk-msg">' +
+            'Loading package ' + cbtTrkEsc(packageId) +
+            '\u2026</div>';
+        }
+        cbtTrkGetPackages(false).then(show)
+          .catch(function () { show([]); });
+      }
+      return true;
     }
     function cbtTrkOpenPanel() {
       if (!cbtTrkIsStorePage()) return;
@@ -22479,9 +22429,8 @@
       cbtTrkCloseItemPop();
       cbtTrkAssocQr = null;
       cbtTrkAssocItems = null;
-      cbtTrkMissingBag = null; /* v23.9.363 */
-      var _hd363 = panel.querySelector('.cbt-trk-hd b');
-      if (_hd363) _hd363.textContent = 'Search Package';
+      var _hd365 = panel.querySelector('.cbt-trk-hd b');
+      if (_hd365) _hd365.textContent = 'Search Package';
       cbtTrkAssocShowAll = false;
       cbtTrkPkgSuggest = false;
       input.value = '';
@@ -22525,7 +22474,6 @@
       cbtTrkCloseItemPop();
       cbtTrkAssocQr = null;
       cbtTrkAssocItems = null;
-      cbtTrkMissingBag = null; /* v23.9.363 */
       cbtTrkAssocShowAll = false;
       cbtTrkPkgSuggest = false;
       runSeq++;
@@ -22615,9 +22563,7 @@
            (Cart Actions) at the user's request
            (Dec 24, 2026); X/Esc/backdrop still close
            to the dashboard only. */
-        if (cbtTrkView === 'missingitems') cbtTrkShowMissingBag();
-        else if (cbtTrkView === 'missingbag') cbtTrkClosePanel(); /* back to Missing Package QR menu as left */
-        else if (cbtTrkView === 'associtems') cbtTrkShowAssocQr();
+        if (cbtTrkView === 'associtems') cbtTrkShowAssocQr();
         else if (cbtTrkView === 'assocqr') cbtTrkShowList();
         else if (cbtTrkView === 'items') cbtTrkShowDetail();
         else if (cbtTrkView === 'detail') cbtTrkShowList();
@@ -22650,17 +22596,10 @@
         return;
       }
       if (act === 'items-retry') {
-        if (cbtTrkView === 'missingitems' && cbtTrkMissingBag) {
-          cbtTrkOpenMissingBag(cbtTrkMissingBag.packageId, true);
-        } else if (id) {
+        if (id) {
           delete bagCache[id]; delete bagCacheAt[id];
           cbtTrkLoadBag(id);
         }
-        return;
-      }
-      if (act === 'missing-bag-showitem') { cbtTrkOpenMissingItems(); return; }
-      if (act === 'missing-bag-retry') {
-        if (cbtTrkMissingBag) cbtTrkOpenMissingBag(cbtTrkMissingBag.packageId, true);
         return;
       }
       if (act === 'bagqr') { cbtTrkOpenBagQr(id); return; }
@@ -23476,8 +23415,8 @@
 
     return {
       init: cbtTrkInit,
-      openMissingBag: cbtTrkOpenMissingBag, /* v23.9.363 */
-      missingBagPrefetch: cbtTrkMissingBagPrefetch,
+      openPackageDetail: cbtTrkOpenPackageDetail, /* v23.9.365 */
+      prefetchPackageItems: cbtTrkPrefetchPackageItems,
       _test: {
         storeId: cbtTrkStoreId,
         isStorePage: cbtTrkIsStorePage,
@@ -23563,11 +23502,8 @@
         onPanelClick: cbtTrkOnPanelClick,
         bagHtml: cbtTrkBagHtml,
         bagIdHtml: cbtTrkBagIdHtml,
-        openMissingBag: cbtTrkOpenMissingBag,
-        openMissingItems: cbtTrkOpenMissingItems,
-        showMissingBag: cbtTrkShowMissingBag,
-        missingBagId: cbtTrkMissingBagId,
-        getMissingBag: function () { return cbtTrkMissingBag; },
+        openPackageDetail: cbtTrkOpenPackageDetail,
+        prefetchPackageItems: cbtTrkPrefetchPackageItems,
         openBagQr: cbtTrkOpenBagQr,
         closeBagQr: cbtTrkCloseBagQr,
         getBagQrPop: function () { return cbtTrkBagQrPop; },
