@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.391
+// @version      23.9.392
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399F8'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399F9'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399F8', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.391');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399F9', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.392');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -837,20 +837,20 @@
     .etf-timeleft.overdue  { color: #f85149; font-weight: 700; }
     .etf-timeleft.critical { color: #e3b341; }
     .etf-timeleft.ok       { color: #3fb950; }
-    /* v23.9.371: PPST due time, only on carts whose PPST minute
-       differs from the displayed Batch Target. Sits inside the
-       Time Left cell before the countdown — between the Batch
-       Target and Time Left columns, no new column/header, and
-       rows without it are untouched. */
+    /* v23.9.392: Actual Due, added back normally — one plain
+       column between Time Left and Driver Assignment. PPST time
+       only on carts whose PPST minute differs from the displayed
+       Batch Target; correct-time carts blank. Normal style like
+       Batch Target (no color/bold of its own). */
     .etf-due {
-      font-size: inherit; font-weight: 700; color: #e3b341;
+      font-size: inherit; font-weight: inherit; color: inherit;
       font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
       white-space: nowrap;
     }
-    /* v23.9.374: Actual Due tile — reserved fixed width in EVERY
-       header/row (blank on correct-time carts), so the time
-       appearing can never move the screen. No col- class: the
-       Batch Target column finders must never mistake it. */
+    /* Reserved fixed width in EVERY header/row (blank on
+       correct-time carts), so the time appearing can never move
+       the screen. No col- class: the Batch Target column finders
+       must never mistake it. */
     .etf-due-cell {
       flex: 0 0 118px; width: 118px; min-width: 118px; max-width: 118px;
       display: flex; align-items: center; justify-content: center;
@@ -4213,7 +4213,7 @@
       if (span) span.remove();
       return;
     }
-    var text = cbtDueFormat(dueMs); /* v23.9.374: Actual Due column, wrong-time carts only */
+    var text = cbtDueFormat(dueMs); /* v23.9.392: Actual Due column, wrong-time carts only */
     if (!span) {
       span = document.createElement('span');
       span.className = 'etf-due';
@@ -4222,11 +4222,11 @@
     if (span.textContent !== text) span.textContent = text;
   }
 
-  /* v23.9.374: reserved Actual Due cell, anchored immediately
-     before Batch Target (between Task Assignment and Batch
-     Target). Always present at fixed width — blank on
+  /* v23.9.392: normal Actual Due cell, anchored immediately
+     AFTER the Time Left cell — between Time Left and Driver
+     Assignment. Always present at fixed width — blank on
      correct-time carts — so a time appearing moves nothing. */
-  function cbtEnsureDueCell(row, btCol, isHeader) {
+  function cbtEnsureDueCell(row, timeLeftCol, isHeader) {
     var cols = row.querySelectorAll(':scope > .etf-due-cell');
     var cell = cols.length ? cols[0] : null;
     for (var dup = 1; dup < cols.length; dup++) cols[dup].remove();
@@ -4234,12 +4234,14 @@
       cell = document.createElement('div');
       cell.className = 'etf-due-cell';
     }
-    if (btCol && btCol.parentNode) {
-      if (cell.nextElementSibling !== btCol) btCol.parentNode.insertBefore(cell, btCol);
+    if (timeLeftCol && timeLeftCol.parentNode) {
+      if (cell.previousElementSibling !== timeLeftCol) {
+        timeLeftCol.parentNode.insertBefore(cell, timeLeftCol.nextElementSibling);
+      }
     } else if (!cell.parentNode) {
       row.appendChild(cell);
     }
-    if (isHeader && !cell.querySelector('.etf-col-header')) {
+    if (isHeader && (cell.textContent || '').trim() !== 'Actual Due') {
       cell.innerHTML = '<span class="etf-col-header">Actual Due</span>';
     }
     return cell;
@@ -4274,13 +4276,13 @@
          every live re-render. The cell is appended to the row now and
          the next pass that finds the Batch Target re-anchors it after
          that column; until then it shows the "—" placeholder. */
-      cbtEnsureDueCell(row, null, isHeader);
       if (!existingCol) {
         existingCol = document.createElement('div');
         existingCol.className = 'col-lg-2 etf-col-cell';
         existingCol.style.cssText = 'padding-left:5px;padding-right:5px;';
         row.appendChild(existingCol);
       }
+      cbtEnsureDueCell(row, existingCol, isHeader);
       if (existingCol) {
         if (isHeader) {
           if (!existingCol.querySelector('.etf-col-title-wrap')) {
@@ -4309,11 +4311,11 @@
       return;
     }
     var btCol  = found.col;
-    var dueCol = cbtEnsureDueCell(row, btCol, isHeader);
     if (existingCol) {
       if (btCol.nextElementSibling !== existingCol && btCol.parentNode) {
         btCol.parentNode.insertBefore(existingCol, btCol.nextSibling);
       }
+      var dueCol = cbtEnsureDueCell(row, existingCol, isHeader);
       if (isHeader) {
         if (!existingCol.querySelector('.etf-col-title-wrap')) {
           existingCol.innerHTML = '<span class="etf-col-header"><span class="etf-col-title-wrap"><span class="etf-col-icon" aria-hidden="true">\u23F1</span>Time Left</span></span>';
@@ -4355,6 +4357,7 @@
       }
     }
     if (btCol.parentNode) btCol.parentNode.insertBefore(newCol, btCol.nextSibling);
+    var dueCol = cbtEnsureDueCell(row, newCol, isHeader);
     if (!isHeader) cbtSyncDueSpan(row, dueCol, btMs, true);
     syncTimeLeftTypography(btCol, newCol, isHeader);
   }
