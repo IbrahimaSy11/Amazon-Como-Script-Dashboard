@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.367
+// @version      23.9.368
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399E0'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399E1'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399E0', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.367');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399E1', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.368');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -4100,11 +4100,14 @@
      The old recommendation divided remaining PACKAGES by live batcher speed.
      That could recommend "1" even when many carts were due soon.
 
-     v23.9.84 deliberately does NOT use individual associate speed/rate.
-
-     It treats each open batching job/cart as one unit of work and asks:
-       "How many concurrent batchers are needed to clear these carts before
-        their deadlines / before the next :57 planning point?"
+     v23.9.368 uses the Batch Forwardlooking website formula as
+     closely as COMO data allows (user Dec 29, 2026 3:10pm): plan
+     rate 2 bags/min, buffer 0%, remaining packages as the bags
+     proxy, one person per batch, fewest batchers so every remaining
+     batch finishes by its own target. In-progress batchers are
+     credited (busy until their cart finishes, then join the queue);
+     late/past-due batches count now; next window counts only
+     batches already created in COMO (no Helm future units).
 
      The recommendation is stable:
        - :57 store time starts a new hourly planning cycle.
@@ -4115,21 +4118,11 @@
          can still raise the recommendation.
        - At the next :57 the recommendation is recalculated from scratch.
 
-     CONSERVATIVE PLANNING ASSUMPTIONS:
-       - EVERY batcher is treated as slow/unpredictable for staffing.
-       - One cart consumes 10 planning-minutes of one batcher.
-         This is a conservative low-to-middle planning unit, NOT a claim that
-         every associate works at the same speed.
-       - A batcher is reusable: after finishing one cart, they can immediately
-         take another. Capacity is therefore worker-minutes across the hour,
-         not one permanently assigned batcher per cart.
-       - The workload planning estimate is 10 minutes per cart.
-       - Reserve 12% extra cart capacity (1–4 carts) for mid-hour rush work.
-       - Normal task waves begin around :55 and are finalized at :57.
-       - Normal hourly waves run from 2:55 AM through the final 8:55 PM wave.
-       - From 9:00 PM until 2:55 AM, no NORMAL hourly wave/reserve is assumed;
-         only carts actually present are staffed. Unexpected real carts still count.
-       - Overdue carts are treated as needing attention within 8 minutes.
+     A batcher is reusable: after finishing one cart, they can
+     immediately take another. Unknown-size carts use the average
+     known remaining packages (else 20). No new fetch/polling: data
+     is the jobs already collected, caller signature-skips unchanged
+     input, binary search keeps compute to ~7 O(tasks) simulations.
   */
 
   var CBT_REC_RELEASE_MINUTE       = 57;
@@ -4137,8 +4130,13 @@
   var CBT_REC_FIRST_DROP_HOUR      = 2;   /* 2:55 AM */
   var CBT_REC_LAST_DROP_HOUR       = 20;  /* 8:55 PM */
   var CBT_REC_QUIET_START_HOUR     = 21;  /* 9:00 PM */
-  var CBT_REC_CART_MINUTES         = 10;
-  var CBT_REC_MAX_BATCHERS         = 38;
+  /* v23.9.368: Batch Forwardlooking plan rate (user Dec 29, 2026
+     3:06-3:10pm: use the website formula, nothing else added).
+     2 bags/min, buffer 0%; remaining packages are the bags proxy
+     COMO already gives. Unknown-size cart: average known remaining
+     packages, else 20 packages (10 min at plan rate). */
+  var CBT_REC_PLAN_RATE            = 2;
+  var CBT_REC_UNKNOWN_PACKAGES     = 20;
   var CBT_REC_STATE_PREFIX         = 'cbt_hourly_recommend_v8_progress_';
 
   /* Kept only because an older background Drive pull still assigns it.
@@ -4311,64 +4309,6 @@
   }
 
 
-  var _cbtRecRates = { store: '', at: 0, values: [] };
-  function cbtRecConservativeRate(jobs, nowMs) {
-    var store = cbtRecStoreKey(), rates = [];
-    if (_cbtRecRates.store !== store || nowMs - _cbtRecRates.at >= 60000 || nowMs < _cbtRecRates.at) {
-      var history = getDisplayHistory(), seen = new Set(), values = [];
-      Object.keys(history).forEach(function(key) {
-        var events = history[key]._cbtEvents || {};
-        Object.keys(events).forEach(function(id) {
-          if (seen.has(id) || !cbtEventStoreMatches(id)) return;
-          seen.add(id);
-          var e = events[id];
-          if (!e || typeof e !== 'object') return;
-          var end = Number(e.endAt || e.at), sec = Number(e.sec), pkgs = Number(e.pkgs);
-          if (!isFinite(end) || end <= 0 || end > nowMs ||
-              end < nowMs - 6 * 3600000 || !isFinite(sec) || sec < 120 || pkgs < 5) return;
-          var rate = pkgs * 60 / sec;
-          if (isFinite(rate) && rate > 0 && rate <= CBT_MAX_VALID_RATE) values.push({ at: end, rate: rate });
-        });
-      });
-      values.sort(function(a,b) { return b.at - a.at; });
-      _cbtRecRates = { store: store, at: nowMs, values: values.slice(0,500).map(function(v) { return v.rate; }) };
-    }
-    rates = _cbtRecRates.values.slice();
-    /* Unfinished elapsed spans never define the team's future-cart speed. */
-    if (rates.length < 3) return null;
-    rates.sort(function(a,b) { return a - b; });
-    /* Lower quartile, not a personal best; never assume faster than the
-       original 30-package / 10-minute baseline for general staffing. */
-    return Math.min(3, rates[Math.floor((rates.length - 1) * 0.25)]);
-  }
-
-  var _cbtRecProgress=new Map();
-  function cbtRecLiveRate(job, nowMs) {
-    var state=String(job.operationState || job.state || '').toUpperCase();
-    if(state!=='BATCHING' && state!=='IN_PROGRESS')return null;
-    var key=String(job.jobId || job.id || job.shortClientRef || '');
-    if(!key)return null;
-    var pkgs=Number(job.packagesBatched);
-    if(!isFinite(pkgs) || pkgs<0)return null;
-    var detail=taskCache.get(job.shortClientRef), generation=cbtTaskGeneration(detail || job);
-    var identity=cbtAssociateKey(job.associateId || job.associate || (detail && detail.associateId) || '');
-    var cur=_cbtRecProgress.get(key);
-    if(!cur || cur.store!==STORE_ID || cur.generation!==generation || cur.assoc!==identity ||
-        pkgs<cur.pkgs || nowMs<cur.at){
-      cur={store:STORE_ID,generation:generation,assoc:identity,pkgs:pkgs,at:nowMs,changedAt:nowMs,samples:[]};
-      _cbtRecProgress.set(key,cur);
-    }
-    if(pkgs>cur.pkgs)cur.changedAt=nowMs;
-    cur.pkgs=pkgs;cur.at=nowMs;
-    var samples=cur.samples;
-    if(!samples.length || samples[samples.length-1].at!==nowMs)samples.push({at:nowMs,pkgs:pkgs});
-    while(samples.length>61 || (samples.length>1 && samples[1].at<nowMs-5*60000))samples.shift();
-    var first=samples[0],elapsed=nowMs-first.at,delta=pkgs-first.pkgs;
-    if(elapsed<60000 || delta<3 || nowMs-cur.changedAt>3*60000)return null;
-    var rate=delta/(elapsed/60000);
-    return isFinite(rate) && rate>0 && rate<=CBT_MAX_VALID_RATE?rate:null;
-  }
-
   function cbtRecUniqueJobs(data) {
     var seen = new Map();
     var mainTasks = afaSectionCount(/^Tasks\s*\(\d+\)\s*$/i);
@@ -4389,34 +4329,29 @@
   function cbtRecCalculate(data, nowMs) {
     nowMs = Number(nowMs) || Date.now();
     var cycle = cbtRecCycleInfo(nowMs), jobs = cbtRecUniqueJobs(data);
-    var activeIds=new Set(jobs.map(function(job){return String(job.jobId || job.id || job.shortClientRef || '');}));
-    _cbtRecProgress.forEach(function(value,key){if(!activeIds.has(key) || value.store!==STORE_ID)_cbtRecProgress.delete(key);});
     if (!jobs.length) return { raw:0, urgentRaw:0, openCount:0, rushReserve:0,
       overdue:0, dueByNextRelease:0, earliestMinutes:null, cycle:cycle,
-      rate:null, fallbackCount:0, atRisk:0, capacityLimited:false, activeWorkers:0 };
-    var rate = cbtRecConservativeRate(jobs, nowMs);
-    var waiting = [], workers = new Map(), overdue = 0, intrinsicRisk = 0, fallbackCount = 0, stalled=0;
+      rate:CBT_REC_PLAN_RATE, fallbackCount:0, atRisk:0,
+      capacityLimited:false, activeWorkers:0, stalled:0 };
+    /* Unknown-size carts use the average known remaining packages. */
+    var knownSum = 0, knownCount = 0;
+    jobs.forEach(function(job) {
+      var expected = Number(job.totalExpectedPackages), done = Number(job.packagesBatched);
+      if (isFinite(expected) && expected > 0)
+        { knownSum += Math.max(0, expected - (isFinite(done) && done > 0 ? done : 0)); knownCount++; }
+    });
+    var unknownPackages = knownCount ? knownSum / knownCount : CBT_REC_UNKNOWN_PACKAGES;
+    var waiting = [], workers = new Map(), overdue = 0, intrinsicRisk = 0, fallbackCount = 0;
     var earliest = null, nextRelease = nowMs + cycle.minutesToNextRelease * 60000;
     jobs.forEach(function(job, i) {
       var state = String(job.operationState || job.state || '').toUpperCase();
       var active = state === 'IN_PROGRESS' || state === 'BATCHING';
       var expected = Number(job.totalExpectedPackages), done = Number(job.packagesBatched);
-      /* Collected and batched can describe the same packages: never add them
-         together when estimating batching work. */
-      var known = isFinite(expected) && expected > 0;
       if (!isFinite(done) || done < 0) done = 0;
-      var remaining = known ? Math.max(0, expected - done) : null;
-      var ownRate = active ? cbtRecLiveRate(job, nowMs) : null;
-      var progress=_cbtRecProgress.get(String(job.jobId || job.id || job.shortClientRef || ''));
-      var isStalled=active && progress && nowMs-progress.changedAt>=3*60000;
-      if(isStalled)stalled++;
-      var useRate = ownRate != null ? Math.min(rate || 3, ownRate) : rate;
-      var duration;
-      if (known) duration = remaining / (useRate || 3);
-      else { duration = CBT_REC_CART_MINUTES; fallbackCount++; }
-      /* Include handoff/finishing overhead and a modest uncertainty margin. */
-      duration = (duration + (active ? 0.75 : 1.5)) * 1.15;
-      if(isStalled)duration+=5; /* Review allowance, not a team-wide speed penalty. */
+      var remaining;
+      if (isFinite(expected) && expected > 0) remaining = Math.max(0, expected - done);
+      else { remaining = unknownPackages; fallbackCount++; }
+      var duration = remaining / CBT_REC_PLAN_RATE;
       var deadline = cbtRecJobDeadlineMs(job);
       if (!deadline) { deadline = nextRelease; fallbackCount++; }
       var mins = (deadline - nowMs) / 60000;
@@ -4424,15 +4359,18 @@
       if (mins <= 0) overdue++;
       if (duration > mins) intrinsicRisk++;
       if (active) {
+        /* In-progress batcher credited: busy until this cart finishes
+           at plan rate, then free to take the next batch. */
         var detail = taskCache.get(job.shortClientRef);
         var name = job.associateId || job.associate || (detail && (detail.associateId || detail.associate));
         var key = name ? cbtAssociateKey(String(name)) : 'active-' + i;
         workers.set(key, (workers.get(key) || 0) + duration);
       } else {
-        /* Already impossible deadlines cannot be repaired by unlimited people.
-           Flag the risk and use a disclosed recovery target for planning. */
+        /* Late / already-impossible target counts now: finish as soon
+           as possible starting now, so queueing behind someone else
+           misses and the simulation staffs it now. */
         waiting.push({ duration: duration, deadline: mins,
-          target: Math.max(mins, duration + 1, mins <= 0 ? CBT_REC_CART_MINUTES : 0) });
+          target: Math.max(mins, duration) });
       }
     });
     waiting.sort(function(a,b) { return a.deadline - b.deadline; });
@@ -4450,21 +4388,25 @@
       }
       return missed;
     }
-    var cap = Math.min(CBT_REC_MAX_BATCHERS, jobs.length);
-    var low = Math.min(cap, Math.max(activeTimes.length, jobs.length ? 1 : 0));
-    /* At most 38 bounded trials: select the first feasible greedy plan rather
-       than assuming schedule feasibility is monotonic for every mixed queue.
-       v23.9.253: if even the cap cannot clear the queue, the ladder would
-       run all the way to cap anyway — jump straight there (one simulation
-       instead of up to 38). No monotonicity is assumed: the ladder below
-       is unchanged whenever the cap CAN clear it. */
+    /* Fewest batchers that clear every batch by its target. Binary
+       search (~7 simulations max, each O(tasks)) so no lag; caller
+       already signature-skips unchanged input on its existing tick. */
+    var cap = jobs.length;
+    var low = Math.min(cap, Math.max(activeTimes.length, 1));
     if (simulate(cap) > 0) low = cap;
-    else while (low < cap && simulate(low) > 0) low++;
+    else {
+      var hi = cap;
+      while (low < hi) {
+        var mid = Math.floor((low + hi) / 2);
+        if (simulate(mid) > 0) low = mid + 1; else hi = mid;
+      }
+    }
     var missed = simulate(low);
     return { raw: low, urgentRaw: low, openCount: jobs.length, rushReserve: 0,
       overdue: overdue, dueByNextRelease: waiting.filter(function(v) { return v.deadline <= cycle.minutesToNextRelease; }).length,
-      earliestMinutes: earliest, cycle: cycle, rate: rate, fallbackCount: fallbackCount,
-      atRisk: intrinsicRisk, capacityLimited: missed > 0, activeWorkers: activeTimes.length,stalled:stalled };
+      earliestMinutes: earliest, cycle: cycle, rate: CBT_REC_PLAN_RATE,
+      fallbackCount: fallbackCount, atRisk: intrinsicRisk,
+      capacityLimited: missed > 0, activeWorkers: activeTimes.length, stalled: 0 };
   }
 
   function cbtRecLockedValue(calc) {
@@ -4472,7 +4414,7 @@
 
     var state = cbtRecLoadState();
     var cycleKey = calc.cycle.key;
-    var taskCap = Math.max(0, Math.min(CBT_REC_MAX_BATCHERS, Number(calc.openCount) || 0));
+    var taskCap = Math.max(0, Number(calc.openCount) || 0);
 
     if (!state || state.cycleKey !== cycleKey) {
       /* New :57 cycle: create a fresh baseline from the current workload. */
@@ -4526,13 +4468,11 @@
     var parts = [];
 
     parts.push('Current staffing target: ' + recommended);
-    parts.push('deadline-aware plan: remaining packages + handoff + 15% margin');
-    parts.push(calc.rate != null ? 'conservative team rate: ' + calc.rate.toFixed(2) + ' packages/min' :
-      'limited rate data: 3 packages/min baseline; unknown-size carts use 10m plus overhead');
+    parts.push('Forwardlooking-style plan: fewest batchers so every batch finishes by its target, one person per batch');
+    parts.push('plan rate: 2 bags/min (remaining packages), buffer 0%');
     if (calc.fallbackCount) parts.push(calc.fallbackCount + ' missing-data fallbacks');
     if (calc.atRisk) parts.push(calc.atRisk + ' carts already late or individually at risk; extra people cannot split one cart');
-    if (calc.stalled) parts.push(calc.stalled + ' stalled carts need review; not used as team speed');
-    if (calc.capacityLimited) parts.push('staffing cap reached: recovery targets may still be missed');
+    if (calc.capacityLimited) parts.push('even one batcher per batch cannot hit every target; late batches count now');
     parts.push(calc.openCount + ' open cart' + (calc.openCount === 1 ? '' : 's'));
 
     if (calc.overdue > 0) {
@@ -5663,7 +5603,6 @@
     _cbtBatchHistory=null;_cbtBatchHistoryDirty=false;
     _cbtBatchWeekly=null;_cbtBatchWeeklyDirty=false;_cbtBatchWeeklyPeriod=null;_cbtBatchWeeklyPush=false;
     _cbtWeeklyPrunedScope='';_cbtRemoteReads=Object.create(null);
-    _cbtRecRates={store:'',at:0,values:[]};
   }
 
   var taskCache = new Map();
