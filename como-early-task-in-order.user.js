@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.360
+// @version      23.9.361
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399DT'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399DU'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399DT', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.360');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399DU', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.361');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -5316,10 +5316,33 @@
       if (_cs === 'CANCELLED' || _cs === 'CANCELED') anyCancelled = true;
       if (candidates[k].explicitDone) anyExplicitDone = true;
     }
+    /* v23.9.361 (rate accuracy): active BATCHING time only. The old
+       earliest-start -> latest-end span counted the gap between ops
+       (pause/resume, reassignment) as work: 20 pkgs in ops 0-60s and
+       600-660s read 1.82/min instead of 10/min. Merge overlapping op
+       intervals and sum them; gapMs is what must be subtracted from
+       any wall-clock span. Open ops count to now only when live. */
+    var _iv = candidates.map(function(c) {
+      var _e = c.endMs && c.endMs >= c.startMs ? c.endMs
+        : (liveOnly ? Math.max(c.startMs, cbtNowMs()) : c.startMs);
+      return [c.startMs, _e];
+    }).sort(function(a, b) { return a[0] - b[0]; });
+    var activeMs = 0, _cs = null, _ce = null;
+    _iv.forEach(function(iv) {
+      if (_cs === null) { _cs = iv[0]; _ce = iv[1]; }
+      else if (iv[0] <= _ce) { if (iv[1] > _ce) _ce = iv[1]; }
+      else { activeMs += _ce - _cs; _cs = iv[0]; _ce = iv[1]; }
+    });
+    if (_cs !== null) activeMs += _ce - _cs;
+    var _endRef = liveOnly ? Math.max(cbtNowMs(), latestEnd || 0) : (latestEnd || 0);
+    var gapMs = _endRef > earliest.startMs
+      ? Math.max(0, (_endRef - earliest.startMs) - activeMs) : 0;
     return {
       op: earliest.op,
       startMs: earliest.startMs,
       endMs: latestEnd,
+      activeMs: activeMs,
+      gapMs: gapMs,
       live: !!liveOnly,
       state: earliest.state,
       latestState: latestOp.state,
@@ -7628,7 +7651,10 @@
       if (missForDisplay>0 && Number(e.expected)>0 && missForDisplay===Number(e.expected)) missForDisplay=Math.max(0, Number(e.expected)-Number(e.pkgs));
       out.totalMissing += missForDisplay; out.totalExpected += cbtNonnegative(e.expected);
       var rate = Number(e.pkgs)/(Number(e.sec)/60);
-      cbtMergeBestFields(out,{bestRate:rate});
+      /* v23.9.361: best rate needs a real cart (>=30s). An 8-pkg/25s
+         cart at 19.2/min used to become the day's best; its pkgs/sec
+         still count in totals and lastRate. */
+      if (Number(e.sec) >= 30) cbtMergeBestFields(out,{bestRate:rate});
       if (!latestEvent || Number(e.at)>Number(latestEvent.at) || (Number(e.at)===Number(latestEvent.at) && Number(e.revision)>Number(latestEvent.revision))) latestEvent=e;
     });
     if (latestEvent && Number(latestEvent.at)>=Number(out.lastAt || 0)) { out.lastRate=Number(latestEvent.pkgs)/(Number(latestEvent.sec)/60);out.lastAt=Number(latestEvent.at)||0; }
@@ -8943,6 +8969,10 @@
 
     nowMs = Number(nowMs) || cbtNowMs();
     var cur = _cbtObservedProgressByRef[ref];
+    /* v23.9.361: owner-aware baseline. The old per-ref baseline let a
+       new owner inherit the previous owner's package delta. */
+    var _obsOwner = String(data.associateId || data.associate || data.driverAssignment || '').trim().toLowerCase();
+    if (cur && _obsOwner && cur.owner && _obsOwner !== cur.owner) cur = null;
 
     /* New job / first observation / counter reset: establish a baseline.
        IMPORTANT: packages already present at this moment are NOT credited to
@@ -8951,23 +8981,44 @@
         pkgs < cur.lastPkgs) {
       cur = _cbtObservedProgressByRef[ref] = {
         generation: generation,
+        owner: _obsOwner,
         basePkgs: pkgs,
         baseAt: nowMs,
         lastPkgs: pkgs,
-        lastAt: nowMs
+        lastAt: nowMs,
+        points: [{ at: nowMs, pkgs: pkgs }]
       };
       return null;
     }
 
     if (!cur.generation && generation) cur.generation = generation;
+    if (!cur.owner && _obsOwner) cur.owner = _obsOwner;
+    if (!Array.isArray(cur.points)) cur.points = [{ at: cur.baseAt, pkgs: cur.basePkgs }];
+
+    /* v23.9.361: a >3min no-scan break must not stay in the rate
+       denominator. Rebase at the current count; work after the break
+       is measured from the break's end, not across it. */
+    if (pkgs === cur.lastPkgs && nowMs - cur.lastAt > 180000) {
+      cur.basePkgs = pkgs; cur.baseAt = nowMs; cur.lastAt = nowMs;
+      cur.points = [{ at: nowMs, pkgs: pkgs }];
+      return null;
+    }
 
     if (pkgs > cur.lastPkgs) {
       cur.lastPkgs = pkgs;
       cur.lastAt = nowMs;
+      cur.points.push({ at: nowMs, pkgs: pkgs });
+      if (cur.points.length > 120) cur.points.splice(0, cur.points.length - 120);
     }
 
-    var elapsedMs = nowMs - cur.baseAt;
-    var deltaPkgs = pkgs - cur.basePkgs;
+    /* v23.9.361: rolling window — rate over the last 5 minutes of
+       observed progress, not since the dashboard first saw the cart
+       (an old slow start no longer drags the current rate forever,
+       and an old fast start no longer inflates it). */
+    while (cur.points.length > 2 && cur.points[1].at < nowMs - 300000) cur.points.shift();
+    var _base = cur.points[0];
+    var elapsedMs = nowMs - _base.at;
+    var deltaPkgs = pkgs - _base.pkgs;
     if (elapsedMs < CBT_OBS_RATE_MIN_WINDOW_MS || deltaPkgs <= 0) return null;
 
     var rate = deltaPkgs / (elapsedMs / 60000);
@@ -9018,7 +9069,7 @@
       // A reassignment timestamp is not supplied by this API. Never claim the
       // previous owner's start as the new owner's time; label observation time.
       prior={owner:owner,ownerId:ownerId,generation:generation,apiStart:start,ms:changedOwner&&!newJob&&!newAttempt?now:start,
-        observed:!!(changedOwner&&!newJob&&!newAttempt),baseAt:now,basePkgs:count,lastPkgs:count,lastChangeAt:now,pausedSince:0};
+        observed:!!(changedOwner&&!newJob&&!newAttempt),baseAt:now,basePkgs:count,lastPkgs:count,lastChangeAt:now,pausedSince:0,pausedAccumMs:0};
       _cbtCurrentAttempts.set(key,prior);
     } else {
       if(!prior.owner && owner)prior.owner=owner;
@@ -9030,12 +9081,23 @@
          BATCHING op still in progress with unchanged packages is the same
          stall — the API gives no separate pause flag. Stored rates still
          use the full API span, so history is unaffected. */
-      if(isFinite(count) && count!==prior.lastPkgs){ if(count>prior.lastPkgs)prior.lastChangeAt=now; prior.lastPkgs=count; prior.pausedSince=0; }
+      if(isFinite(count) && count!==prior.lastPkgs){
+        if(count>prior.lastPkgs){
+          prior.lastChangeAt=now;
+          /* v23.9.361: resuming after a pause — the stall beyond the
+             3min grace is subtracted from elapsed permanently (the
+             old code added the whole stall back, crashing the rate
+             after every break), and the observed-delta baseline
+             restarts here so the break is not in its denominator. */
+          if(prior.pausedSince){ prior.pausedAccumMs=(prior.pausedAccumMs||0)+Math.max(0,now-prior.pausedSince); prior.baseAt=now; prior.basePkgs=count; }
+        }
+        prior.lastPkgs=count; prior.pausedSince=0;
+      }
       if(!prior.lastChangeAt) prior.lastChangeAt=now;
       if(now-prior.lastChangeAt>180000){ if(!prior.pausedSince) prior.pausedSince=prior.lastChangeAt+180000; }
       else prior.pausedSince=0;
     }
-    var effectiveNow=prior.pausedSince?prior.pausedSince:now;
+    var effectiveNow=(prior.pausedSince?prior.pausedSince:now)-(prior.pausedAccumMs||0);
     row.paused=!!prior.pausedSince;
     row.taskStartMs=row.startMs;row.taskElapsedSec=row.elapsedSec;
     row.startMs=prior.ms;row.elapsedSec=prior.ms?Math.max(0,(effectiveNow-prior.ms)/1000):null;
@@ -9048,9 +9110,10 @@
       var rate=minutes>=1 && delta>0?delta/minutes:null;
       row.scanRate=rate && isFinite(rate) && rate<=CBT_MAX_VALID_RATE?rate:null;
       row.rateSource=row.scanRate!==null?'observed-delta':'pending';
-    } else if(row.paused) {
-      /* Frozen elapsed with a full-span rate: recompute it from the frozen
-         clock instead of the wall clock. */
+    } else if(row.paused || (prior.pausedAccumMs||0)>0) {
+      /* Frozen / pause-adjusted elapsed with a full-span rate: recompute
+         it from the active clock instead of the wall clock (v23.9.361:
+         also after resume, not only while paused). */
       row.scanRate=(row.elapsedSec>30 && count>0)?count/(row.elapsedSec/60):null;
       row.rateSource=row.scanRate!==null?'paused':'pending';
     }
@@ -9070,7 +9133,8 @@
     /* Active batches always advance from the same monotonic/server-calibrated
        clock. For a completed batch, the latest BATCHING end is used. */
     var clockMs = (!inProg && endMs && startMs && endMs >= startMs) ? endMs : nowMs;
-    var elapsedSec = startMs ? Math.max(0, (clockMs - startMs) / 1000) : null;
+    /* v23.9.361: subtract inter-op gaps (see cbtBatchingOpInfo). */
+    var elapsedSec = startMs ? Math.max(0, (clockMs - startMs - ((info && info.gapMs) || 0)) / 1000) : null;
 
     var fullRate = (batchedN > 0 && elapsedSec > 30)
       ? batchedN / (elapsedSec / 60)
@@ -9167,8 +9231,9 @@
     if (_recState === 'CANCELLED' || _recState === 'CANCELED' || _opState === 'CANCELLED' || _opState === 'CANCELED' || info.anyCancelled) return false;
     var memoKey=id+'|'+assoc, signature=[cbtSourceUpdatedMs(data),pkgs,data.packagesCollected,data.totalExpectedPackages,info.startMs,info.endMs].join('|');
     if (_cbtCompletionMemo.get(memoKey)===signature) return false;
-    // Use the completed API span; observation delays never alter history rate.
-    elapsedSec=(info.endMs-info.startMs)/1000;
+    // Use completed ACTIVE op time (v23.9.361: inter-op gaps excluded);
+    // observation delays never alter history rate.
+    elapsedSec=Math.max(0,(info.endMs-info.startMs-((info && info.gapMs) || 0))/1000);
     var rate=pkgs/(elapsedSec/60);
     /* v23.9.225 (audit A5): a valid 8-pkgs-in-25s cart (19.2/min) was
        discarded entirely — never counted as a cart, a package, or even
@@ -9276,7 +9341,7 @@
           _capLegacy.totalMissing = cbtNonnegative(_capLegacy.totalMissing) + cbtNonnegative(_e.missing);
           _capLegacy.totalExpected = cbtNonnegative(_capLegacy.totalExpected) + cbtNonnegative(_e.expected);
           var _r = (Number(_e.pkgs) > 0 && Number(_e.sec) >= 5) ? Number(_e.pkgs)/(Number(_e.sec)/60) : 0;
-          if (_r > 0 && _r <= CBT_MAX_VALID_RATE) _capBest = Math.max(_capBest, _r);
+          if (_r > 0 && _r <= CBT_MAX_VALID_RATE && Number(_e.sec) >= 30) _capBest = Math.max(_capBest, _r); /* v23.9.361: best needs >=30s */
           if (Number(_e.at) > _capLastAt) { _capLastAt = Number(_e.at); _capLastRate = _r; }
         });
         _capLegacy.bestRate = _capBest > 0 ? _capBest : null;
@@ -9763,7 +9828,7 @@
           '<table id="cbt-table" style="table-layout:fixed;width:100%;"><thead><tr>' +
             '<th class="cbt-sortable-live" data-sort="assoc" style="width:40%;text-align:left;">Associate</th>' +
             '<th class="cbt-sortable-live" data-sort="elapsed" style="width:30%;text-align:center;">Elapsed</th>' +
-            '<th class="cbt-sortable-live" data-sort="rate" style="width:30%;text-align:center;">Bags/min \u25BC</th>' +
+            '<th class="cbt-sortable-live" data-sort="rate" style="width:30%;text-align:center;">Pkgs/min \u25BC</th>' +
           '</tr></thead><tbody id="cbt-tbody"></tbody></table>' +
           '<div id="cbt-empty">Loading live data…</div>' +
           '<div id="cbt-live-results"></div>' +
@@ -10737,7 +10802,7 @@
 
   /* The arrow was baked into the header markup and never moved. Redraw it
      on whichever column is active, pointing the way the list is ordered. */
-  var LIVE_SORT_LABELS = { assoc: 'Associate', elapsed: 'Elapsed', rate: 'Bags/min' };
+  var LIVE_SORT_LABELS = { assoc: 'Associate', elapsed: 'Elapsed', rate: 'Pkgs/min' };
   function updateLiveSortHeaders() {
     var table = document.getElementById('cbt-table');
     if (!table) return;
@@ -20924,7 +20989,7 @@
         }
         if (isFinite(r.pkgs)) bits.push(r.pkgs + ' pkgs');
         if (r.scanRate != null && isFinite(r.scanRate)) {
-          bits.push(r.scanRate.toFixed(1) + ' bags/min');
+          bits.push(r.scanRate.toFixed(1) + ' pkgs/min');
         }
         return '<div class="cbt-trk-assocrow" role="button" ' +
           'tabindex="0" data-a="assoc-p1h" data-job="' +
