@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.370
+// @version      23.9.371
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399E3'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399E4'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399E3', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.370');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399E4', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.371');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -837,6 +837,16 @@
     .etf-timeleft.overdue  { color: #f85149; font-weight: 700; }
     .etf-timeleft.critical { color: #e3b341; }
     .etf-timeleft.ok       { color: #3fb950; }
+    /* v23.9.371: PPST due time, only on carts whose PPST minute
+       differs from the displayed Batch Target. Sits inside the
+       Time Left cell before the countdown — between the Batch
+       Target and Time Left columns, no new column/header, and
+       rows without it are untouched. */
+    .etf-due {
+      font-size: inherit; font-weight: 700; color: #e3b341;
+      font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+      white-space: nowrap; margin-right: 0.45em;
+    }
     .etf-col-header {
       font-size: inherit; font-weight: 400; color: #333;
       font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
@@ -3785,6 +3795,230 @@
     });
   }
 
+  /* ── v23.9.371: PPST due time (display only) ──
+     User Dec 29, 2026 3:40pm: Batch Target showed 03:01 PM
+     (overdue) but clicking the cart showed PPST 3:15 PM, the
+     actual finish time. When a cart's PPST minute differs from
+     its displayed Batch Target minute, show "Due 3:15 PM"
+     between Batch Target and Time Left; equal/missing PPST
+     shows nothing and the row stays normal. Sorting and the
+     Time Left countdown still use Batch Target exactly as
+     before — this version only adds the time display.
+     Source: payloads already collected. afaRecordJobs harvests
+     every summary/detail object the dashboard fetches, and the
+     existing throttled P-1-H job-info fetch (2 parallel, cached
+     90-180s) harvests the clicked-cart payload shape. No new
+     fetch, polling or interval; the 1s tick sync is a Map
+     lookup that writes only on change. */
+  var _cbtDueById = new Map(), _cbtDueByRef = new Map();
+  var CBT_DUE_TTL_MS = 30 * 60000;
+  var _cbtDueFmt = null, _cbtDueFmtTz = '';
+
+  function cbtDueValueMs(value, tier) {
+    if (value && typeof value === 'object') {
+      var inner = ['timestamp', 'time', 'value', 'date', 'epoch', 'ms'];
+      for (var i = 0; i < inner.length; i++) {
+        if (value[inner[i]] != null) { value = value[inner[i]]; break; }
+      }
+      if (value && typeof value === 'object') return null;
+    }
+    /* A date-only due string (no clock) is not a due time. */
+    if (tier > 1 && typeof value === 'string' && value.indexOf(':') === -1) return null;
+    var ms = null;
+    if (typeof value === 'string') {
+      /* Naive date-times ("12/29/26 3:15 PM", the clicked-cart
+         PPST shape) are store-local. Date.parse would read them
+         in the workstation timezone, so convert in the store
+         timezone instead. Offset/Z strings keep Date.parse. */
+      var naive = value.trim().match(
+        /^(?:(\d{1,2})\/(\d{1,2})\/(\d{2,4})|(\d{4})-(\d{1,2})-(\d{1,2}))[T ]+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?$/i);
+      if (naive) {
+        var yr = naive[4] ? Number(naive[4]) : Number(naive[3]);
+        if (yr < 100) yr += 2000;
+        var mo = naive[4] ? Number(naive[5]) : Number(naive[1]);
+        var dy = naive[4] ? Number(naive[6]) : Number(naive[2]);
+        var hh = Number(naive[7]), mi = Number(naive[8]), ss = Number(naive[9] || 0);
+        var ap = naive[10] ? naive[10].toUpperCase() : null;
+        if (ap === 'PM' && hh < 12) hh += 12;
+        if (ap === 'AM' && hh === 12) hh = 0;
+        if (mo >= 1 && mo <= 12 && dy >= 1 && dy <= 31 && hh <= 23 && mi <= 59) {
+          try {
+            var tz2 = getStoreTimezone();
+            var fmt2 = new Intl.DateTimeFormat('en-US', { timeZone: tz2,
+              year: 'numeric', month: '2-digit', day: '2-digit',
+              hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
+            var desired = Date.UTC(yr, mo - 1, dy, hh, mi, ss);
+            ms = desired;
+            for (var pass = 0; pass < 3; pass++) {
+              var fields = {};
+              fmt2.formatToParts(new Date(ms)).forEach(function(part){ fields[part.type] = part.value; });
+              var represented = Date.UTC(Number(fields.year), Number(fields.month) - 1,
+                Number(fields.day), Number(fields.hour) % 24, Number(fields.minute), Number(fields.second));
+              var correction = desired - represented;
+              ms += correction;
+              if (!correction) break;
+            }
+          } catch(eNaive) { ms = null; }
+        }
+      }
+    }
+    if (!ms) ms = cbtNormalizeEpochMs(value);
+    if (!ms) return null;
+    var now = Date.now();
+    /* PPST is a same-shift time; reject absurd/stale values
+       rather than paint a wrong Due on the row. */
+    if (ms < now - 12 * 3600000 || ms > now + 36 * 3600000) return null;
+    return ms;
+  }
+
+  /* Tier 1: any PPST-named field. Tier 2: due-named fields.
+     Batch Target fields are deliberately NOT read here — that
+     is the displayed time this is compared against. */
+  function cbtDueMsFromObject(obj) {
+    if (!obj || typeof obj !== 'object') return null;
+    var tier2 = null;
+    for (var k in obj) {
+      var v = obj[k];
+      if (v == null || typeof v === 'function') continue;
+      var norm = String(k).replace(/[^a-z0-9]/gi, '').toLowerCase();
+      if (norm.indexOf('ppst') !== -1) {
+        var ms1 = cbtDueValueMs(v, 1);
+        if (ms1) return ms1;
+      } else if (!tier2 && /(^|job|delivery|promise|promised)due(time|date|timestamp|datetime)?$/.test(norm)) {
+        tier2 = cbtDueValueMs(v, 2);
+      }
+    }
+    return tier2;
+  }
+
+  function cbtDueMsFromPayload(root, deep) {
+    var direct = cbtDueMsFromObject(root);
+    if (direct || !deep || !root || typeof root !== 'object') return direct;
+    var found = null;
+    (function walk(value, depth) {
+      if (found || value == null || depth > 6) return;
+      if (Array.isArray(value)) {
+        for (var i = 0; i < value.length && i < 200 && !found; i++) walk(value[i], depth + 1);
+        return;
+      }
+      if (typeof value !== 'object') return;
+      found = cbtDueMsFromObject(value);
+      if (found) return;
+      for (var k in value) {
+        var child = value[k];
+        if (child && typeof child === 'object') walk(child, depth + 1);
+        if (found) return;
+      }
+    })(root, 0);
+    return found;
+  }
+
+  function cbtDueRemember(id, ref, ms) {
+    if (!ms) return;
+    var entry = { ms: ms, at: Date.now() };
+    if (id) _cbtDueById.set(String(id), entry);
+    if (ref) _cbtDueByRef.set(String(ref), entry);
+    [_cbtDueById, _cbtDueByRef].forEach(function(map) {
+      while (map.size > 1000) map.delete(map.keys().next().value);
+    });
+  }
+
+  function cbtDueForget(id, ref) {
+    if (id) _cbtDueById.delete(String(id));
+    if (ref) _cbtDueByRef.delete(String(ref));
+  }
+
+  function cbtDueLookup(id, ref) {
+    var entry = (id && _cbtDueById.get(String(id))) ||
+      (!id && ref && _cbtDueByRef.get(String(ref))) || null;
+    if (!entry) return null;
+    if (Date.now() - entry.at > CBT_DUE_TTL_MS) {
+      cbtDueForget(id, ref);
+      return null;
+    }
+    return entry.ms;
+  }
+
+  function cbtDueFormat(ms) {
+    var tz = '';
+    try { tz = getStoreTimezone() || ''; } catch(eTz) {}
+    try {
+      if (!_cbtDueFmt || _cbtDueFmtTz !== tz) {
+        _cbtDueFmtTz = tz;
+        _cbtDueFmt = new Intl.DateTimeFormat('en-US',
+          { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: tz || undefined });
+      }
+      return _cbtDueFmt.format(new Date(ms));
+    } catch(eFmt) {
+      _cbtDueFmt = null;
+      return new Date(ms).toLocaleTimeString('en-US',
+        { hour: 'numeric', minute: '2-digit', hour12: true });
+    }
+  }
+
+  /* Row identity, cached on the Time Left cell so the 1s tick
+     is a Map lookup. injectRowTimer forces a re-resolve (a
+     framework-reused row must not keep another cart's Due);
+     the tick only retries the cheap index lookup by ref. */
+  function cbtDueRowIdentity(row, cell, force) {
+    var ds = cell && cell.dataset;
+    if (!force && ds && ds.cbtDueJob !== undefined) {
+      var cachedId = ds.cbtDueJob || '', cachedRef = ds.cbtDueRef || '';
+      if (!cachedId && cachedRef) {
+        var indexed = null;
+        try { indexed = (typeof _afaJobIndex !== 'undefined' && _afaJobIndex[cachedRef]) ||
+          (typeof _p1hRefToId !== 'undefined' && _p1hRefToId.get(cachedRef)) || null; } catch(eIdx) {}
+        if (indexed) { cachedId = String(indexed); ds.cbtDueJob = cachedId; }
+      }
+      return { id: cachedId, ref: cachedRef };
+    }
+    var id = '', ref = '';
+    try {
+      var card = row && row.closest ? row.closest('job-card') : null;
+      var link = card ? (card.querySelector('a[href*="jobId="]') || card.querySelector('a')) : null;
+      ref = link ? String(link.textContent || '').trim() : '';
+      var href = link ? (link.getAttribute('href') || '') : '';
+      var match = href.match(/[?&]jobId=([^&#]+)/i);
+      if (match) {
+        try { id = decodeURIComponent(match[1]); } catch(eDec) { id = match[1]; }
+      }
+      if (!id && ref) {
+        var found = null;
+        try { found = (typeof _afaJobIndex !== 'undefined' && _afaJobIndex[ref]) ||
+          (typeof _p1hRefToId !== 'undefined' && _p1hRefToId.get(ref)) || null; } catch(eIdx2) {}
+        if (found) id = String(found);
+      }
+    } catch(eId) {}
+    if (ds) { ds.cbtDueJob = id || ''; ds.cbtDueRef = ref || ''; }
+    return { id: id, ref: ref };
+  }
+
+  /* Show "Due h:mm AM/PM" before the countdown only when the
+     PPST minute differs from the displayed Batch Target
+     minute. Writes only on change; equal/missing removes it. */
+  function cbtSyncDueSpan(row, cell, btMs, force) {
+    if (!cell) return;
+    var dueMs = null;
+    if (btMs != null && isFinite(btMs)) {
+      var identity = cbtDueRowIdentity(row, cell, !!force);
+      dueMs = cbtDueLookup(identity.id, identity.ref);
+      if (dueMs && Math.floor(dueMs / 60000) === Math.floor(btMs / 60000)) dueMs = null;
+    }
+    var span = null;
+    try { span = cell.querySelector('.etf-due'); } catch(eQ) {}
+    if (!dueMs) {
+      if (span) span.remove();
+      return;
+    }
+    var text = 'Due ' + cbtDueFormat(dueMs);
+    if (!span) {
+      span = document.createElement('span');
+      span.className = 'etf-due';
+      cell.insertBefore(span, cell.firstChild || null);
+    }
+    if (span.textContent !== text) span.textContent = text;
+  }
+
   function injectRowTimer(row) {
     /* COMO can reuse a row while navigating into a task and back. Keep one
        Time Left cell only, then re-anchor it after Batch Target every time. */
@@ -3873,6 +4107,7 @@
       var cls = 'etf-timeleft ' + display.cls;
       if (timerEl.className !== cls) timerEl.className = cls;
       syncTimeLeftTypography(btCol, existingCol, false);
+      cbtSyncDueSpan(row, existingCol, updatedTarget, true);
       return;
     }
     var newCol = document.createElement('div');
@@ -3892,6 +4127,7 @@
       }
     }
     if (btCol.parentNode) btCol.parentNode.insertBefore(newCol, btCol.nextSibling);
+    if (!isHeader) cbtSyncDueSpan(row, newCol, btMs, true);
     syncTimeLeftTypography(btCol, newCol, isHeader);
   }
 
@@ -4002,6 +4238,8 @@
                 var nextClass = 'etf-timeleft ' + result.cls;
                 if (span.textContent !== result.text) span.textContent = result.text;
                 if (span.className !== nextClass) span.className = nextClass;
+                /* v23.9.371: Due sync on the existing tick. */
+                try { cbtSyncDueSpan(row, cell, targetMs, false); } catch(eDue) {}
               }
             }
             return;
@@ -13006,6 +13244,11 @@
         if (asg) _afaJobInfo[id].assignability = asg;
         var assignedCart = afaAssignedCartFromJson(obj);
         if (assignedCart) _afaJobInfo[id].assignedCart = assignedCart;
+        /* v23.9.371: PPST/due from data already collected. */
+        try {
+          var _dueMs = cbtDueMsFromPayload(obj, false);
+          if (_dueMs) cbtDueRemember(id, ref, _dueMs);
+        } catch(eDueHarvest) {}
       }
     }
     for (var k2 in obj) { var v = obj[k2]; if (v && typeof v === 'object') afaRecordJobs(v, depth + 1); }
@@ -13307,6 +13550,12 @@
         if (STORE_ID !== requestStore) return;
         var previous = _p1hCache.get(item.id);
         var matched = payload ? p1hPayloadMatches(payload) : !!(previous && previous.match);
+        /* v23.9.371: PPST/due from the existing job-info fetch. */
+        try {
+          var _dueMs2 = payload ? cbtDueMsFromPayload(payload, true) : null;
+          if (_dueMs2) cbtDueRemember(item.id, item.ref, _dueMs2);
+          else if (payload) cbtDueForget(item.id, item.ref);
+        } catch(eDueP1h) {}
         _p1hCache.set(item.id, {
           match: matched,
           expires: Date.now() + (payload
