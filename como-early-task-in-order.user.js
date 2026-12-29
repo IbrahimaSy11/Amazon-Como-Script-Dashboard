@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.373
+// @version      23.9.375
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399E6'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399E8'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399E6', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.373');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399E8', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.375');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -845,7 +845,17 @@
     .etf-due {
       font-size: inherit; font-weight: 700; color: #e3b341;
       font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
-      white-space: nowrap; margin-right: 0.45em;
+      white-space: nowrap;
+    }
+    /* v23.9.374: Actual Due tile — reserved fixed width in EVERY
+       header/row (blank on correct-time carts), so the time
+       appearing can never move the screen. No col- class: the
+       Batch Target column finders must never mistake it. */
+    .etf-due-cell {
+      flex: 0 0 118px; width: 118px; min-width: 118px; max-width: 118px;
+      display: flex; align-items: center; justify-content: center;
+      text-align: center; padding-left: 5px; padding-right: 5px;
+      box-sizing: border-box;
     }
     .etf-col-header {
       font-size: inherit; font-weight: 400; color: #333;
@@ -3302,7 +3312,7 @@
      itself. Otherwise every timer/stat/table update can wake another observer,
      which creates needless feedback work on the Amazon page. */
   var CBT_OWN_UI_SELECTOR =
-    '#cbt-panel,#cbt-tp,#cbt-profile-overlay,#cbt-qr-overlay,#cbt-afa-overlay,#cbt-ac-drop,#cbt-trk-panel,#cbt-trk-zoom,#cbt-park-host,.etf-col-cell,.cbt-missing-probe-frame';
+    '#cbt-panel,#cbt-tp,#cbt-profile-overlay,#cbt-qr-overlay,#cbt-afa-overlay,#cbt-ac-drop,#cbt-trk-panel,#cbt-trk-zoom,#cbt-park-host,.etf-col-cell,.etf-due-cell,.cbt-missing-probe-frame';
 
   function cbtIsOwnUiNode(node) {
     if (!node) return false;
@@ -3494,10 +3504,10 @@
     var row = card.querySelector('div.row');
     if (heading === undefined) heading = document.querySelector('div.row.job-card-header');
     if (row && heading) {
-      var columns = Array.from(row.querySelectorAll(':scope > div[class*="col-"]')).filter(function(col){ return !col.classList.contains('etf-col-cell'); });
+      var columns = Array.from(row.querySelectorAll(':scope > div[class*="col-"]')).filter(function(col){ return !col.classList.contains('etf-col-cell') && !col.classList.contains('etf-due-cell'); });
       var targetIndex = knownTargetIndex;
       if (targetIndex === undefined) {
-        var labels = Array.from(heading.querySelectorAll(':scope > div[class*="col-"]')).filter(function(col){ return !col.classList.contains('etf-col-cell'); });
+        var labels = Array.from(heading.querySelectorAll(':scope > div[class*="col-"]')).filter(function(col){ return !col.classList.contains('etf-col-cell') && !col.classList.contains('etf-due-cell'); });
         targetIndex = labels.findIndex(function(col){ return /batch\s*target/i.test(col.textContent || ''); });
       }
       if (targetIndex >= 0 && columns[targetIndex]) {
@@ -3543,7 +3553,7 @@
       container.querySelector('div.row.job-card-header')) ||
       document.querySelector('div.row.job-card-header');
     var targetIndex = heading ? Array.from(heading.querySelectorAll(':scope > div[class*="col-"]'))
-      .filter(function(col){ return !col.classList.contains('etf-col-cell'); })
+      .filter(function(col){ return !col.classList.contains('etf-col-cell') && !col.classList.contains('etf-due-cell'); })
       .findIndex(function(col){ return /batch\s*target/i.test(col.textContent || ''); }) : -1;
     var data = cards.map(function (card) {
       /* Sorting and highlight restoration share the same pre-paint pass. */
@@ -3643,11 +3653,17 @@
       if (!style.isConnected) (document.head || document.documentElement).appendChild(style);
     } catch(eSortStyle) {}
     try { sortNow(container); } catch(eSortNow) {}
-    // v23.9.223: sort once per animation frame, not once per mutation
-    // batch. rAF still runs before paint, so no unsorted frame is shown,
-    // but a burst of Angular updates no longer blocks the main thread
-    // with a full sort per batch.
-    var sortRun = coalescedFrame(function(){ if (container.isConnected) sortNow(container); });
+    /* v23.9.374: sort SYNCHRONOUSLY in the MutationObserver
+       microtask, before paint — not next animation frame. On
+       reload the empty container attaches first and Angular
+       streams cards in; the old coalescedFrame wait let each
+       batch paint unsorted on a busy main thread, so the list
+       visibly took its form over several frames (user Dec 29,
+       2026 4:08pm). Coalescing is now only within this one
+       mutation batch (the observer loop calls sortRun once),
+       and the v23.9.369 signature skip makes a repeat batch
+       write nothing, so this cannot lag or flip-flop. */
+    var sortRun = function(){ if (container.isConnected) { try { sortNow(container); } catch(eSortRun) {} } };
     _sortObserver = new MutationObserver(function (mutations) {
         for (var i = 0; i < mutations.length; i++) {
         /* v23.9.256 (L1): container-level identity first — a mutation whose
@@ -3715,6 +3731,19 @@
       } catch(e2) {}
     }
   }
+
+  /* v23.9.374: arm the sorter NOW, immediately after its own
+     definition — not at the end of the 24k-line IIFE (the old
+     bootstrap), so a late Tampermonkey injection sorts cards
+     already in the DOM before the rest of the script's
+     top-level work runs, and the body watcher is armed at the
+     earliest possible moment on a fresh reload. The route
+     regexes isDashboardView() needs are pre-initialised here;
+     their later identical assignments are harmless. The
+     end-of-IIFE bootstrap stays as an idempotent no-op. */
+  NON_DASHBOARD_RE = /\/(packages|orders|labor|layout|associates?)(\b|\/|\?|#|$)/i;
+  DASHBOARD_PATH_RE = /^\/store\/[^\/]+\/dash\/?$/i;
+  try { ensureSortAttachment(); } catch(eSortArm) {}
 
   /* ══════════════════════════════════════════
      PART 2 — TIME LEFT COLUMN
@@ -3811,6 +3840,10 @@
      fetch, polling or interval; the 1s tick sync is a Map
      lookup that writes only on change. */
   var _cbtDueById = new Map(), _cbtDueByRef = new Map();
+  /* v23.9.375: self-learned PPST payload field names + per-job
+     timestamp-field candidates (see cbtDueLearnFromDom). */
+  var _cbtDueLearnedFields = new Set();
+  var _cbtDueCandidates = new Map(); /* job id -> {normKey: ms} */
   /* v23.9.372: 6h TTL + localStorage persist, so a PPST captured
      on the cart page still shows after reload/return to /dash. */
   var CBT_DUE_TTL_MS = 6 * 3600000;
@@ -3823,6 +3856,9 @@
       var raw = localStorage.getItem(CBT_DUE_STORE_KEY);
       if (!raw) return;
       var data = JSON.parse(raw), now = Date.now();
+      if (data && Array.isArray(data.fields)) {
+        data.fields.forEach(function(f){ if (f) _cbtDueLearnedFields.add(String(f)); });
+      }
       [['byId', _cbtDueById], ['byRef', _cbtDueByRef]].forEach(function(pair) {
         var bag = data && data[pair[0]];
         if (!bag || typeof bag !== 'object') return;
@@ -3841,7 +3877,8 @@
     _cbtDueSaveTimer = setTimeout(function() {
       _cbtDueSaveTimer = null;
       try {
-        var now = Date.now(), out = { byId: {}, byRef: {} };
+        var now = Date.now(), out = { byId: {}, byRef: {},
+          fields: Array.from(_cbtDueLearnedFields) };
         [['byId', _cbtDueById], ['byRef', _cbtDueByRef]].forEach(function(pair) {
           pair[1].forEach(function(e, k) {
             if (now - e.at <= CBT_DUE_TTL_MS) out[pair[0]][k] = e;
@@ -3925,11 +3962,12 @@
          dueBy/shipBy/cutoff/promised variants. Names must still
          say PPST/due/ship/cutoff — created/updated/batchTarget
          and other unrelated timestamps are never guessed. */
-      if (norm.indexOf('ppst') !== -1 ||
-          /pickpack|packstart|pickstart|packby|pickby/.test(norm)) {
+      if (_cbtDueLearnedFields.has(norm) ||
+          norm.indexOf('ppst') !== -1 ||
+          /pickpack|plannedpick|plannedpack|scheduledpick|scheduledpack|packstart|pickstart|packby|pickby/.test(norm)) {
         var ms1 = cbtDueValueMs(v, 1);
         if (ms1) return ms1;
-      } else if (!tier2 && /(dueby|shipby|cutoff|promised|promise|deliverydue|jobdue|^due(time|date|timestamp|datetime)?$)/.test(norm)) {
+      } else if (!tier2 && /(dueby|shipby|cutoff|promised|promise|deliverydue|jobdue|duetarget|targetdue|mustship|shipdeadline|^due(time|date|timestamp|datetime)?$)/.test(norm)) {
         tier2 = cbtDueValueMs(v, 2);
       }
     }
@@ -3956,6 +3994,62 @@
       }
     })(root, 0);
     return found;
+  }
+
+  /* v23.9.375: note every timestamp-like field of a job payload
+     (bounded), so a DOM-captured PPST can teach us which field
+     carries it. Values only — no payload is retained. */
+  function cbtDueNoteCandidates(id, root) {
+    if (!id || !root || typeof root !== 'object') return;
+    var bag = {};
+    (function walk(value, depth) {
+      if (value == null || depth > 6 || Object.keys(bag).length >= 80) return;
+      if (Array.isArray(value)) {
+        for (var i = 0; i < value.length && i < 200; i++) walk(value[i], depth + 1);
+        return;
+      }
+      if (typeof value !== 'object') return;
+      for (var k in value) {
+        var v = value[k];
+        if (v != null && typeof v !== 'object' && typeof v !== 'function') {
+          var ms = cbtDueValueMs(v, 1);
+          if (ms) bag[String(k).replace(/[^a-z0-9]/gi, '').toLowerCase()] = ms;
+        } else if (v && typeof v === 'object') walk(v, depth + 1);
+      }
+    })(root, 0);
+    if (!Object.keys(bag).length) return;
+    _cbtDueCandidates.set(String(id), bag);
+    while (_cbtDueCandidates.size > 300) {
+      _cbtDueCandidates.delete(_cbtDueCandidates.keys().next().value);
+    }
+    /* Payload arrived after the cart was opened: learn now. */
+    var known = _cbtDueById.get(String(id));
+    if (known && known.src === 'dom') cbtDueLearnFromDom(id, known.ms);
+  }
+
+  /* Learn the PPST field name: the ONE plausible payload field
+     whose value equals the DOM PPST minute for this cart.
+     Created/updated/batch-target/assign/complete/staged fields
+     are excluded; zero or ambiguous matches learn nothing —
+     a wrong field would paint wrong times on every cart. */
+  function cbtDueLearnFromDom(id, ms) {
+    if (!id || !ms) return false;
+    var bag = _cbtDueCandidates.get(String(id));
+    if (!bag) return false;
+    var matches = [];
+    for (var norm in bag) {
+      if (/creat|updat|batchtarget|assign|complet|staged|driver/.test(norm)) continue;
+      if (Math.floor(bag[norm] / 60000) === Math.floor(ms / 60000)) matches.push(norm);
+    }
+    if (matches.length !== 1) return false;
+    if (_cbtDueLearnedFields.has(matches[0])) return true;
+    _cbtDueLearnedFields.add(matches[0]);
+    /* Checked-cache was recorded under the old field set; clear
+       it so every visible cart re-harvests with the learned
+       field on the throttled queue. */
+    try { if (typeof _cbtDueChecked !== 'undefined') _cbtDueChecked.clear(); } catch(eLearn) {}
+    cbtDuePersist();
+    return true;
   }
 
   function cbtDueRemember(id, ref, ms, src) {
@@ -4087,6 +4181,9 @@
       if (/^[0-9a-f]{6}/i.test(seg)) ref = seg.slice(0, 6).toLowerCase();
       cbtDueRemember(id, ref, ms, 'dom');
       if (detailId && detailId !== id) cbtDueRemember(detailId, ref, ms, 'dom');
+      /* v23.9.375: teach the payload field name from this cart. */
+      cbtDueLearnFromDom(id, ms);
+      if (detailId && detailId !== id) cbtDueLearnFromDom(detailId, ms);
     } catch(eDueDom) {}
   }
 
@@ -4099,13 +4196,14 @@
     if (btMs != null && isFinite(btMs)) {
       var identity = cbtDueRowIdentity(row, cell, !!force);
       dueMs = cbtDueLookup(identity.id, identity.ref);
-      /* v23.9.372: overdue + no Due = mismatch candidate. Re-queue
-         the existing throttled job-info fetch (deep scan) — the
-         P-1-H negative cache otherwise blocks a recheck for 3min
-         and v371 never showed. Once/min/id, no fetch storm. */
-      if (!dueMs && btMs < Date.now() && identity.id &&
+      /* v23.9.375: EVERY visible cart lacking a known PPST is
+         queued proactively (overdue first) on the throttled
+         due queue — not only opened/overdue carts. Deduped +
+         checked-cached inside, so the 1s tick costs a Map
+         lookup per row and known carts never refetch. */
+      if (!dueMs && identity.id &&
           typeof cbtDueRequestFetch === 'function') {
-        try { cbtDueRequestFetch(identity); } catch(eDueReq) {}
+        try { cbtDueRequestFetch(identity, btMs < Date.now()); } catch(eDueReq) {}
       }
       if (dueMs && Math.floor(dueMs / 60000) === Math.floor(btMs / 60000)) dueMs = null;
     }
@@ -4115,13 +4213,36 @@
       if (span) span.remove();
       return;
     }
-    var text = 'Due: ' + cbtDueFormat(dueMs); /* v23.9.373: Due title, wrong-time carts only */
+    var text = cbtDueFormat(dueMs); /* v23.9.374: Actual Due column, wrong-time carts only */
     if (!span) {
       span = document.createElement('span');
       span.className = 'etf-due';
       cell.insertBefore(span, cell.firstChild || null);
     }
     if (span.textContent !== text) span.textContent = text;
+  }
+
+  /* v23.9.374: reserved Actual Due cell, anchored immediately
+     before Batch Target (between Task Assignment and Batch
+     Target). Always present at fixed width — blank on
+     correct-time carts — so a time appearing moves nothing. */
+  function cbtEnsureDueCell(row, btCol, isHeader) {
+    var cols = row.querySelectorAll(':scope > .etf-due-cell');
+    var cell = cols.length ? cols[0] : null;
+    for (var dup = 1; dup < cols.length; dup++) cols[dup].remove();
+    if (!cell) {
+      cell = document.createElement('div');
+      cell.className = 'etf-due-cell';
+    }
+    if (btCol && btCol.parentNode) {
+      if (cell.nextElementSibling !== btCol) btCol.parentNode.insertBefore(cell, btCol);
+    } else if (!cell.parentNode) {
+      row.appendChild(cell);
+    }
+    if (isHeader && !cell.querySelector('.etf-col-header')) {
+      cell.innerHTML = '<span class="etf-col-header">Actual Due</span>';
+    }
+    return cell;
   }
 
   function injectRowTimer(row) {
@@ -4153,6 +4274,7 @@
          every live re-render. The cell is appended to the row now and
          the next pass that finds the Batch Target re-anchors it after
          that column; until then it shows the "—" placeholder. */
+      cbtEnsureDueCell(row, null, isHeader);
       if (!existingCol) {
         existingCol = document.createElement('div');
         existingCol.className = 'col-lg-2 etf-col-cell';
@@ -4187,6 +4309,7 @@
       return;
     }
     var btCol  = found.col;
+    var dueCol = cbtEnsureDueCell(row, btCol, isHeader);
     if (existingCol) {
       if (btCol.nextElementSibling !== existingCol && btCol.parentNode) {
         btCol.parentNode.insertBefore(existingCol, btCol.nextSibling);
@@ -4212,7 +4335,7 @@
       var cls = 'etf-timeleft ' + display.cls;
       if (timerEl.className !== cls) timerEl.className = cls;
       syncTimeLeftTypography(btCol, existingCol, false);
-      cbtSyncDueSpan(row, existingCol, updatedTarget, true);
+      cbtSyncDueSpan(row, dueCol, updatedTarget, true);
       return;
     }
     var newCol = document.createElement('div');
@@ -4232,7 +4355,7 @@
       }
     }
     if (btCol.parentNode) btCol.parentNode.insertBefore(newCol, btCol.nextSibling);
-    if (!isHeader) cbtSyncDueSpan(row, newCol, btMs, true);
+    if (!isHeader) cbtSyncDueSpan(row, dueCol, btMs, true);
     syncTimeLeftTypography(btCol, newCol, isHeader);
   }
 
@@ -4343,8 +4466,14 @@
                 var nextClass = 'etf-timeleft ' + result.cls;
                 if (span.textContent !== result.text) span.textContent = result.text;
                 if (span.className !== nextClass) span.className = nextClass;
-                /* v23.9.371: Due sync on the existing tick. */
-                try { cbtSyncDueSpan(row, cell, targetMs, false); } catch(eDue) {}
+                /* v23.9.374: Actual Due sync on the existing tick,
+                   into its own reserved cell (created by
+                   injectRowTimer; heal here if a re-render ate it). */
+                try {
+                  var dueCell = row.querySelector(':scope > .etf-due-cell');
+                  if (!dueCell) { refreshTimerHost(host); dueCell = row.querySelector(':scope > .etf-due-cell'); }
+                  if (dueCell) cbtSyncDueSpan(row, dueCell, targetMs, false);
+                } catch(eDue) {}
               }
             }
             return;
@@ -4395,7 +4524,7 @@
     if (!host || !host.isConnected) return;
 
     if (isInExcludedSection(host)) {
-      try { host.querySelectorAll('.etf-col-cell').forEach(function(col){ col.remove(); }); } catch(e) {}
+      try { host.querySelectorAll('.etf-col-cell, .etf-due-cell').forEach(function(col){ col.remove(); }); } catch(e) {}
       return;
     }
 
@@ -13355,8 +13484,9 @@
         if (assignedCart) _afaJobInfo[id].assignedCart = assignedCart;
         /* v23.9.371: PPST/due from data already collected. */
         try {
+          cbtDueNoteCandidates(id, obj);
           var _dueMs = cbtDueMsFromPayload(obj, true);
-          if (_dueMs) cbtDueRemember(id, ref, _dueMs);
+          if (_dueMs) { cbtDueRemember(id, ref, _dueMs); cbtDueNoteChecked(id, true); }
         } catch(eDueHarvest) {}
       }
     }
@@ -13369,6 +13499,7 @@
           if (afaLooksLikeJobId(obj[_named[_n]])) { _dueId = obj[_named[_n]]; break; }
         }
         if (_dueId) {
+          cbtDueNoteCandidates(_dueId, obj);
           var _dueMs3 = cbtDueMsFromPayload(obj, true);
           if (_dueMs3) {
             var _seg = String(_dueId).split('_').pop() || '';
@@ -13680,9 +13811,10 @@
         var matched = payload ? p1hPayloadMatches(payload) : !!(previous && previous.match);
         /* v23.9.371: PPST/due from the existing job-info fetch. */
         try {
+          if (payload) cbtDueNoteCandidates(item.id, payload);
           var _dueMs2 = payload ? cbtDueMsFromPayload(payload, true) : null;
-          if (_dueMs2) cbtDueRemember(item.id, item.ref, _dueMs2);
-          else if (payload) cbtDueForget(item.id, item.ref, true);
+          if (_dueMs2) { cbtDueRemember(item.id, item.ref, _dueMs2); cbtDueNoteChecked(item.id, true); }
+          else if (payload) { cbtDueForget(item.id, item.ref, true); cbtDueNoteChecked(item.id, false); }
         } catch(eDueP1h) {}
         _p1hCache.set(item.id, {
           match: matched,
@@ -13703,26 +13835,94 @@
     }).then(finishRequest, finishRequest);
   }
 
-  /* v23.9.372: overdue row with no Due re-queues ONE detail read
-     on this same throttled queue (2 parallel, gap-paced), front
-     of queue, at most once a minute per id. Deep PPST scan runs
-     in p1hStartRequest. No new fetch path or interval. */
-  var _cbtDueFetchAt = new Map();
-  function cbtDueRequestFetch(identity) {
+  /* v23.9.375: proactive PPST queue for ALL visible carts.
+     Dedicated throttled queue on the existing job-info endpoint:
+     max 2 parallel, 60ms gap, visible rows first (overdue
+     ahead of the rest, then sorted/DOM order), deduped
+     queued/in-flight, checked-cache 10min after a payload read
+     (found or not), error backoff 1/2/4/5min. A cart with a
+     known PPST is never queued. No new interval; the 1s tick
+     only enqueues. Times fill into the reserved Actual Due
+     cell as they land — nothing shifts. */
+  var CBT_DUE_CHECKED_MS = 10 * 60000;
+  var _cbtDueQueue = [], _cbtDueQueued = new Set(),
+      _cbtDueInFlight = new Set(), _cbtDueActive = 0,
+      _cbtDuePumpTimer = null, _cbtDueChecked = new Map();
+  function cbtDueNoteChecked(id, found) {
+    if (!id) return;
+    _cbtDueChecked.set(String(id),
+      { at: Date.now(), found: !!found, fails: 0 });
+    while (_cbtDueChecked.size > 500) {
+      _cbtDueChecked.delete(_cbtDueChecked.keys().next().value);
+    }
+  }
+  function cbtDueRequestFetch(identity, priority) {
     if (!identity || !identity.id || document.hidden ||
         !isDashboardView()) return;
-    var now = Date.now(), id = String(identity.id);
-    if (now - (_cbtDueFetchAt.get(id) || 0) < 60000) return;
-    if (_p1hInFlight.has(id)) return;
-    _cbtDueFetchAt.set(id, now);
-    while (_cbtDueFetchAt.size > 500) {
-      _cbtDueFetchAt.delete(_cbtDueFetchAt.keys().next().value);
+    var id = String(identity.id), now = Date.now();
+    if (cbtDueLookup(id, identity.ref || '')) return;
+    if (_cbtDueQueued.has(id) || _cbtDueInFlight.has(id)) return;
+    var checked = _cbtDueChecked.get(id);
+    if (checked) {
+      var wait = checked.fails
+        ? Math.min(60000 * Math.pow(2, checked.fails - 1), 300000)
+        : CBT_DUE_CHECKED_MS;
+      if (now - checked.at < wait) return;
     }
-    if (!_p1hQueued.has(id)) {
-      _p1hQueued.add(id);
-      _p1hQueue.unshift({ id: id, ref: identity.ref || '' });
+    if (_cbtDueQueue.length >= 200) return;
+    _cbtDueQueued.add(id);
+    var item = { id: id, ref: identity.ref || '', priority: !!priority };
+    if (priority) {
+      var at = 0;
+      while (at < _cbtDueQueue.length && _cbtDueQueue[at].priority) at++;
+      _cbtDueQueue.splice(at, 0, item);
+    } else _cbtDueQueue.push(item);
+    cbtDueSchedulePump(0);
+  }
+  function cbtDueSchedulePump(delay) {
+    if (_cbtDuePumpTimer !== null || !_cbtDueQueue.length ||
+        document.hidden || !isDashboardView()) return;
+    _cbtDuePumpTimer = setTimeout(function() {
+      _cbtDuePumpTimer = null;
+      cbtDuePump();
+    }, Math.max(0, Number(delay) || 0));
+  }
+  function cbtDuePump() {
+    if (document.hidden || !isDashboardView()) return;
+    while (_cbtDueActive < 2 && _cbtDueQueue.length) {
+      var item = _cbtDueQueue.shift();
+      _cbtDueQueued.delete(item.id);
+      cbtDueStartFetch(item);
     }
-    p1hSchedulePump(0);
+  }
+  function cbtDueStartFetch(item) {
+    _cbtDueActive++;
+    _cbtDueInFlight.add(item.id);
+    var requestStore = STORE_ID;
+    function finish() {
+      _cbtDueInFlight.delete(item.id);
+      _cbtDueActive = Math.max(0, _cbtDueActive - 1);
+      cbtDueSchedulePump(60);
+    }
+    afaFetchJobInfo(item.id).then(function(payload) {
+      try {
+        if (STORE_ID !== requestStore) return;
+        if (!payload) {
+          var prev = _cbtDueChecked.get(item.id);
+          _cbtDueChecked.set(item.id, { at: Date.now(), found: false,
+            fails: ((prev && prev.fails) || 0) + 1 });
+          return;
+        }
+        cbtDueNoteCandidates(item.id, payload);
+        var ms = cbtDueMsFromPayload(payload, true);
+        if (ms) { cbtDueRemember(item.id, item.ref, ms); cbtDueNoteChecked(item.id, true); }
+        else { cbtDueForget(item.id, item.ref, true); cbtDueNoteChecked(item.id, false); }
+      } catch(eDueFetch) {}
+    }, function() {
+      var prev2 = _cbtDueChecked.get(item.id);
+      _cbtDueChecked.set(item.id, { at: Date.now(), found: false,
+        fails: ((prev2 && prev2.fails) || 0) + 1 });
+    }).then(finish, finish);
   }
 
   function p1hProcessQueue() {
@@ -14376,8 +14576,8 @@
     var row = host && host.querySelector('div.row');
     var heading = document.querySelector('div.row.job-card-header');
     if (row && heading) {
-      var cols = Array.from(row.querySelectorAll(':scope > div[class*="col-"]')).filter(function(c){ return !c.classList.contains('etf-col-cell'); });
-      var labels = Array.from(heading.querySelectorAll(':scope > div[class*="col-"]')).filter(function(c){ return !c.classList.contains('etf-col-cell'); });
+      var cols = Array.from(row.querySelectorAll(':scope > div[class*="col-"]')).filter(function(c){ return !c.classList.contains('etf-col-cell') && !c.classList.contains('etf-due-cell'); });
+      var labels = Array.from(heading.querySelectorAll(':scope > div[class*="col-"]')).filter(function(c){ return !c.classList.contains('etf-col-cell') && !c.classList.contains('etf-due-cell'); });
       var ci = labels.findIndex(function(c){ return /^Cart(?:\/s|s)?$/i.test(afaMissingText(c.textContent)); });
       var label = ci >= 0 && cols[ci] ? afaMissingText(cols[ci].textContent) : '';
       dashboardCart = afaDashboardCartLabel(label) || dashboardCart;
@@ -15120,7 +15320,7 @@
     var targetIndex;
     if (heading) {
       var labels = Array.from(heading.querySelectorAll(':scope > div[class*="col-"]'))
-        .filter(function(col){ return !col.classList.contains('etf-col-cell'); });
+        .filter(function(col){ return !col.classList.contains('etf-col-cell') && !col.classList.contains('etf-due-cell'); });
       targetIndex = labels.findIndex(function(col){ return /batch\s*target/i.test(col.textContent || ''); });
     }
     var clock = cbtStoreClockParts();
