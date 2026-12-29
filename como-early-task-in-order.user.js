@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.376
+// @version      23.9.377
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399E9'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399EA'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399E9', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.376');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399EA', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.377');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -843,8 +843,8 @@
        Target and Time Left columns, no new column/header, and
        rows without it are untouched. */
     .etf-due {
-      font-size: inherit; font-weight: 700; color: #e3b341;
-      font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+      font-size: inherit; font-weight: inherit; color: #e3b341;
+      font-family: inherit;
       white-space: nowrap;
     }
     /* v23.9.374: Actual Due tile — reserved fixed width in EVERY
@@ -3515,20 +3515,28 @@
         var labels = Array.from(heading.querySelectorAll(':scope > div[class*="col-"]')).filter(function(col){ return !col.classList.contains('etf-col-cell') && !col.classList.contains('etf-due-cell'); });
         targetIndex = labels.findIndex(function(col){ return /batch\s*target/i.test(col.textContent || ''); });
       }
-      if (targetIndex >= 0 && columns[targetIndex]) {
-        var targetMatch = (columns[targetIndex].textContent || '').match(/\b(\d{1,2}:\d{2}\s*(?:AM|PM))\b/i);
-        if (targetMatch) {
-          var mappedMs = parseTime(targetMatch[1]);
-          if (mappedMs != null && isFinite(mappedMs)) _cbtSortLastTarget.set(card, mappedMs);
-          return mappedMs;
+      if (targetIndex >= 0) {
+        /* v23.9.377: heading label exists — the mapped Batch
+           Target column is the ONLY sort key (user Dec 29,
+           2026 4:20pm: sorting use Batch Target, reload
+           disorders). Blank/short streaming row: last good
+           target, else null (sorts last until its Batch
+           Target text arrives, then the time mutation
+           re-sorts synchronously). NEVER fall through to
+           min(all times in card): another native time
+           (assignment/driver) pinned cards wrong on reload,
+           and caching that guess as last-good kept them
+           wrong. Actual Due cannot interfere: no col- class,
+           filtered above, own-UI in the scan below. */
+        if (columns[targetIndex]) {
+          var targetMatch = (columns[targetIndex].textContent || '').match(/\b(\d{1,2}:\d{2}\s*(?:AM|PM))\b/i);
+          if (targetMatch) {
+            var mappedMs = parseTime(targetMatch[1]);
+            if (mappedMs != null && isFinite(mappedMs)) _cbtSortLastTarget.set(card, mappedMs);
+            return mappedMs;
+          }
         }
-        /* v23.9.369: mapped column transiently blank mid-render.
-           Reuse this card's last good target instead of guessing
-           the minimum of every time in the card (v23.9.263
-           fallback), which flipped the card and flipped it back
-           when the column repainted. Only a card that has never
-           shown a mapped target falls through to the scan. */
-        if (_cbtSortLastTarget.has(card)) return _cbtSortLastTarget.get(card);
+        return _cbtSortLastTarget.has(card) ? _cbtSortLastTarget.get(card) : null;
       }
     }
     /* textContent does not force a layout flush; innerText can. */
@@ -3546,9 +3554,9 @@
     if (!matches) return _cbtSortLastTarget.has(card) ? _cbtSortLastTarget.get(card) : null;
     var times = matches.map(parseTime).filter(Boolean);
     if (!times.length) return _cbtSortLastTarget.has(card) ? _cbtSortLastTarget.get(card) : null;
-    var scanMs = Math.min.apply(null, times);
-    _cbtSortLastTarget.set(card, scanMs);
-    return scanMs;
+    /* v23.9.377: no-heading scan is a guess — use it for this
+       pass only, never cache it as last-good. */
+    return Math.min.apply(null, times);
   }
 
   function sortNow(container) {
@@ -3688,12 +3696,33 @@
     _sortObserver.observe(container, { childList: true, subtree: true, characterData: true, characterDataOldValue: true });
     _attached = container;
 
-    /* Once we have the actual job-card container, stop watching the entire
-       Angular document. The local container observer above is sufficient. */
+    /* v23.9.377: stop watching the whole document only once
+       the attached container actually has cards AND a Batch
+       Target heading is readable. On reload the first
+       container can be an empty placeholder Angular replaces,
+       or cards stream before the heading (which may live
+       OUTSIDE the container, where the local observer never
+       sees it arrive) — disconnecting at first attach left
+       the list disordered with no trigger to re-sort. The
+       body watcher below re-attaches/sorts in the mutation
+       microtask and disconnects itself once both exist, so
+       steady state has no document-wide observer. */
     try {
-      if (bodyWatcher) bodyWatcher.disconnect();
-      _bodyWatcherStarted = false;
+      if (bodyWatcher && cbtSortReady(container)) {
+        bodyWatcher.disconnect();
+        _bodyWatcherStarted = false;
+      }
     } catch(e) {}
+  }
+
+  function cbtSortReady(container) {
+    try {
+      if (!container || !container.querySelector('job-card')) return false;
+      var heading = (container.querySelector &&
+        container.querySelector('div.row.job-card-header')) ||
+        document.querySelector('div.row.job-card-header');
+      return !!heading;
+    } catch(e) { return false; }
   }
 
   function getContainer() {
@@ -3709,7 +3738,16 @@
      so Back/Operations Dashboard never shows one unsorted frame. */
   var bodyWatcher = new MutationObserver(function () {
     var c = getContainer();
-    if (c) attach(c);
+    if (!c) return;
+    if (_attached !== c || !_attached.isConnected) { attach(c); return; }
+    /* Same container: heading/cards may have just streamed in
+       (heading possibly outside the container). Sort now,
+       synchronously before paint; disconnect once ready. */
+    try { sortNow(c); } catch(eSortReady) {}
+    if (cbtSortReady(c)) {
+      try { bodyWatcher.disconnect(); } catch(e) {}
+      _bodyWatcherStarted = false;
+    }
   });
 
   function ensureSortAttachment() {
@@ -3724,7 +3762,9 @@
     var c = getContainer();
     if (c) {
       if (_attached !== c || !_attached || !_attached.isConnected) attach(c);
-      return;
+      if (cbtSortReady(c)) return;
+      /* Attached but cards/heading still streaming: keep the
+         body watcher armed (falls through to arming below). */
     }
 
     /* Only while the container does not exist do we need a document-wide
@@ -3794,22 +3834,50 @@
   }
 
   var _timeLeftTypographyCache = { header: null, row: null };
+  /* v23.9.377: Actual Due numbers EXACTLY Batch Target size
+     (user Dec 29, 2026 4:20pm). The old sync copied only
+     fontSize/lineHeight and cached forever — a first capture
+     before COMO styles settled stuck small, and .etf-due
+     forced its own weight/family. Now size + weight + family
+     + line-height are copied from the Batch Target time
+     itself, applied !important to the cell AND its inner
+     span, and the cache lives 1s so an early bad capture
+     self-heals on the next tick/inject. */
   function syncTimeLeftTypography(btCol, timeCol, isHeader) {
     if (!btCol || !timeCol || !btCol.isConnected || !timeCol.isConnected) return;
     try {
       var cacheKey = isHeader ? 'header' : 'row';
       var typography = _timeLeftTypographyCache[cacheKey];
-      if (!typography) {
+      if (!typography || Date.now() - typography.at > 1000) {
         var reference = timeLeftTypographyReference(btCol, isHeader) || btCol;
         var style = getComputedStyle(reference);
         typography = {
+          at: Date.now(),
           fontSize: style.fontSize || '',
+          fontWeight: style.fontWeight || '',
+          fontFamily: style.fontFamily || '',
           lineHeight: style.lineHeight && style.lineHeight !== 'normal' ? style.lineHeight : ''
         };
         _timeLeftTypographyCache[cacheKey] = typography;
       }
-      if (typography.fontSize) timeCol.style.fontSize = typography.fontSize;
-      if (typography.lineHeight) timeCol.style.lineHeight = typography.lineHeight;
+      var targets = [timeCol];
+      try {
+        var inner = timeCol.querySelector &&
+          timeCol.querySelector('.etf-due,.etf-col-header,.etf-timeleft');
+        if (inner && inner !== timeCol) targets.push(inner);
+      } catch(eInner) {}
+      var props = [['font-size', typography.fontSize],
+        ['font-weight', typography.fontWeight],
+        ['font-family', typography.fontFamily],
+        ['line-height', typography.lineHeight]];
+      targets.forEach(function(el) {
+        if (!el.style) return;
+        props.forEach(function(pair) {
+          if (!pair[1]) return;
+          if (el.style.setProperty) el.style.setProperty(pair[0], pair[1], 'important');
+          else el.style[pair[0]] = pair[1];
+        });
+      });
     } catch(e) {}
   }
 
@@ -4472,6 +4540,9 @@
         try { refreshTimerHost(host); } catch (eHost) {}
       });
     } finally { _cbtSectionMemo = null; _cbtSiblingMemo = null; }
+    /* v23.9.377: cells just injected/re-anchored — heal-sort
+       the attached container in the same pass. */
+    try { if (_attached && _attached.isConnected) sortNow(_attached); } catch(eInjectSort) {}
   }
 
   /* v23.9.253: the 1s tick used to do two full row scans (a
@@ -4530,6 +4601,12 @@
   function tickTimers() {
     if (document.hidden || !isDashboardView()) return;
     try { cbtTimerHostPass(true); } catch(eTick) {}
+    /* v23.9.377: heal-sort on the existing 1s tick — if any
+       reload mutation was missed (container replaced, heading
+       outside, placeholder fill), order is Batch Target
+       earliest-first within a second, never stuck disordered.
+       Signature skip: steady state writes nothing. */
+    try { if (_attached && _attached.isConnected) sortNow(_attached); } catch(eTickSort) {}
   }
 
   function cbtReassertMissingTimers() {
