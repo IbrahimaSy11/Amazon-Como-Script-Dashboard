@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.378
+// @version      23.9.379
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399EB'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399EC'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399EB', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.378');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399EC', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.379');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -874,6 +874,33 @@
       transform: translateY(-50%); line-height: 1;
     }
     .etf-col-cell { display: flex; align-items: center; justify-content: center; text-align: center; }
+    /* v23.9.379: stop the page moving in/out (user Dec 29,
+       2026 4:27pm). Time Left gets the same fixed reserved
+       width as Actual Due (was col-lg-2 flex %, which grew
+       and shrank as cells/rows came and went); neither cell
+       ever transitions; the due span keeps its height when
+       blank; excluded-section cells hide in place keeping
+       their space; and the page scrollbar gutter is always
+       reserved on the job-cards page so the scrollbar
+       appearing/disappearing cannot change the width. */
+    .etf-col-cell {
+      flex: 0 0 140px !important; width: 140px !important;
+      min-width: 140px !important; max-width: 140px !important;
+      box-sizing: border-box; overflow: hidden;
+    }
+    .etf-col-cell, .etf-due-cell {
+      transition: none !important; animation: none !important;
+    }
+    .etf-due { display: inline-block; min-height: 1em; }
+    /* v23.9.379 (4:29pm): time writing centered in the
+       middle of both tiles, header and numbers alike. */
+    .etf-col-cell .etf-timeleft, .etf-due-cell .etf-due,
+    .etf-col-cell .etf-col-header, .etf-due-cell .etf-col-header {
+      display: block; width: 100%; margin: 0 auto;
+      text-align: center !important;
+    }
+    .etf-cells-hidden { visibility: hidden !important; }
+    html:has(div.container-fluid.job-cards) { scrollbar-gutter: stable; }
 
     /* ══════════════════════════════════════
        BATCHER TIMER PANEL — main board
@@ -3851,13 +3878,40 @@
       if (!typography || Date.now() - typography.at > 1000) {
         var reference = timeLeftTypographyReference(btCol, isHeader) || btCol;
         var style = getComputedStyle(reference);
-        typography = {
+        var captured = {
           at: Date.now(),
           fontSize: style.fontSize || '',
           fontWeight: style.fontWeight || '',
           fontFamily: style.fontFamily || '',
           lineHeight: style.lineHeight && style.lineHeight !== 'normal' ? style.lineHeight : ''
         };
+        /* v23.9.379: settle-lock. A capture that alternates
+           as column widths move must never rewrite sizes
+           back and forth (page in/out, user Dec 29, 2026
+           4:27pm): a new typography is adopted only after
+           the SAME capture is seen twice in a row; an
+           alternating capture is never adopted. The first
+           capture still adopts immediately, and an early
+           bad capture still self-heals once the settled
+           value repeats. */
+        var sigOf = function(t) {
+          return [t.fontSize, t.fontWeight, t.fontFamily, t.lineHeight].join('|');
+        };
+        if (!typography) {
+          typography = captured;
+        } else if (sigOf(captured) === sigOf(typography)) {
+          typography.at = captured.at;
+          typography._candidate = null; typography._candidateCount = 0;
+        } else if (typography._candidate &&
+                   sigOf(captured) === sigOf(typography._candidate)) {
+          typography._candidateCount = (typography._candidateCount || 1) + 1;
+          typography.at = captured.at;
+          if (typography._candidateCount >= 2) typography = captured;
+        } else {
+          typography._candidate = captured;
+          typography._candidateCount = 1;
+          typography.at = captured.at;
+        }
         _timeLeftTypographyCache[cacheKey] = typography;
       }
       var targets = [timeCol];
@@ -3874,6 +3928,10 @@
         if (!el.style) return;
         props.forEach(function(pair) {
           if (!pair[1]) return;
+          /* v23.9.379: write only on change — steady-state
+             injects/ticks make zero style writes. */
+          if (el.style.getPropertyValue &&
+              el.style.getPropertyValue(pair[0]) === pair[1]) return;
           if (el.style.setProperty) el.style.setProperty(pair[0], pair[1], 'important');
           else el.style[pair[0]] = pair[1];
         });
@@ -3882,10 +3940,13 @@
   }
 
   function syncAllTimeLeftTypography() {
-    /* Browser zoom and responsive breakpoints fire resize. Invalidate the two
-       cached values once, then reuse them across every task row. */
-    _timeLeftTypographyCache.header = null;
-    _timeLeftTypographyCache.row = null;
+    /* v23.9.379: do NOT clear the settle-locked typography
+       here. This runs on resize/zoom AND whenever the host
+       count changes (every new cart), and clearing made
+       sizes/widths recapture and move the page in/out.
+       Settled values are re-applied to every row as-is; a
+       genuine zoom change still adopts through the
+       seen-twice capture rule in syncTimeLeftTypography. */
     document.querySelectorAll('div.row.job-card-header, job-card').forEach(function(host){
       var row = host.matches && host.matches('div.row.job-card-header')
         ? host : host.querySelector('div.row');
@@ -4289,7 +4350,9 @@
     var span = null;
     try { span = cell.querySelector('.etf-due'); } catch(eQ) {}
     if (!dueMs) {
-      if (span) span.remove();
+      /* v23.9.379: span persists, text cleared — removing
+         and recreating it moved the row in/out. */
+      if (span && span.textContent) span.textContent = '';
       return;
     }
     var text = cbtDueFormat(dueMs); /* v23.9.374: Actual Due column, wrong-time carts only */
@@ -4309,14 +4372,27 @@
      at fixed width — blank on correct-time carts — so a
      time appearing moves nothing. A reused old-layout row
      is re-ordered in place, no dup. */
+  /* v23.9.379: settle-locked Actual Due width. Copying the
+     Batch Target width on every inject chased a moving
+     target: inserting our fixed cells shrinks the native
+     flex columns, the copied width shrank, the native
+     columns grew back, repeat — the page moving in/out
+     (user Dec 29, 2026 4:27pm), and every row could lock
+     a different width. Now ONE px value is locked for
+     every row; it relocks only after the same new width
+     (outside a 24px deadband) is measured twice in a
+     row, so an alternating measurement never moves
+     anything. Steady state writes nothing. */
+  var _cbtDueWidthLock = { px: 140, candidate: 0, candidateCount: 0 };
   function cbtSyncDueWidth(btCol, dueCol) {
-    if (!btCol || !dueCol || !dueCol.style) return;
+    /* v23.9.379 (4:29pm): Actual Due own reserved fixed
+       space, 140px always, never moves/resizes — it no
+       longer copies or relocks to the Batch Target width.
+       Number size still matches Batch Target typography.
+       Write once, steady state zero writes. */
+    if (!dueCol || !dueCol.style) return;
     try {
-      var w = btCol.getBoundingClientRect
-        ? btCol.getBoundingClientRect().width : 0;
-      if (!(w > 60)) w = btCol.offsetWidth || 0;
-      if (!(w > 60)) return;
-      var px = Math.round(w) + 'px';
+      var px = '140px';
       if (dueCol.style.getPropertyValue &&
           dueCol.style.getPropertyValue('width') === px) return;
       dueCol.style.setProperty('flex', '0 0 ' + px, 'important');
@@ -4379,6 +4455,20 @@
   }
 
   function injectRowTimer(row) {
+    /* v23.9.379: cells hidden in place while the row sat in
+       an excluded section come back by unhiding — same
+       nodes, same reserved space, nothing moves. */
+    try {
+      Array.prototype.concat.call(
+        Array.from(row.querySelectorAll(':scope > .etf-col-cell')),
+        Array.from(row.querySelectorAll(':scope > .etf-due-cell')))
+        .forEach(function(col){
+          if (col.classList && col.classList.remove &&
+              col.classList.contains('etf-cells-hidden')) {
+            col.classList.remove('etf-cells-hidden');
+          }
+        });
+    } catch(eUnhide) {}
     /* COMO can reuse a row while navigating into a task and back. Keep one
        Time Left cell only, then re-anchor it after Batch Target every time. */
     var existingCols = row.querySelectorAll(':scope > .etf-col-cell');
@@ -4387,6 +4477,14 @@
       existingCols[duplicateIndex].remove();
     }
     var isHeader = row.classList.contains('job-card-header');
+    if (isHeader && existingCol) {
+      try {
+        var clockIcon = existingCol.querySelector('.etf-col-icon');
+        if (clockIcon && clockIcon !== existingCol && clockIcon.remove) {
+          clockIcon.remove();
+        }
+      } catch(eClock) {}
+    }
     var found = findBatchTargetCol(row);
     if (!found) {
       /* v23.9.249: NEVER delete the Time Left cell just because the Batch
@@ -4425,7 +4523,7 @@
       if (existingCol) {
         if (isHeader) {
           if (!existingCol.querySelector('.etf-col-title-wrap')) {
-            existingCol.innerHTML = '<span class="etf-col-header"><span class="etf-col-title-wrap"><span class="etf-col-icon" aria-hidden="true">\u23F1</span>Time Left</span></span>';
+            existingCol.innerHTML = '<span class="etf-col-header"><span class="etf-col-title-wrap">Time Left</span></span>';
           }
         } else {
           var phEl = existingCol.querySelector('.etf-timeleft');
@@ -4459,7 +4557,7 @@
       cbtSyncDueWidth(btCol, dueCol);
       if (isHeader) {
         if (!existingCol.querySelector('.etf-col-title-wrap')) {
-          existingCol.innerHTML = '<span class="etf-col-header"><span class="etf-col-title-wrap"><span class="etf-col-icon" aria-hidden="true">\u23F1</span>Time Left</span></span>';
+          existingCol.innerHTML = '<span class="etf-col-header"><span class="etf-col-title-wrap">Time Left</span></span>';
         }
         syncTimeLeftTypography(btCol, existingCol, true);
         syncTimeLeftTypography(btCol, dueCol, true);
@@ -4487,7 +4585,7 @@
     newCol.className = 'col-lg-2 etf-col-cell';
     newCol.style.cssText = 'padding-left:5px;padding-right:5px;';
     if (isHeader) {
-      newCol.innerHTML = '<span class="etf-col-header"><span class="etf-col-title-wrap"><span class="etf-col-icon" aria-hidden="true">\u23F1</span>Time Left</span></span>';
+      newCol.innerHTML = '<span class="etf-col-header"><span class="etf-col-title-wrap">Time Left</span></span>';
     } else {
       var btRaw = btCol.textContent.replace(/[^\d:APMapm\s]/g, '').trim();
       var m2 = btRaw.match(/\d{1,2}:\d{2}\s*(?:AM|PM)/i);
@@ -4682,7 +4780,16 @@
     if (!host || !host.isConnected) return;
 
     if (isInExcludedSection(host)) {
-      try { host.querySelectorAll('.etf-col-cell, .etf-due-cell').forEach(function(col){ col.remove(); }); } catch(e) {}
+      /* v23.9.379: hide in place, keeping the reserved
+         space — removing the cells and re-adding them when
+         section detection flipped moved the page in/out.
+         Rows that never had cells still get none. */
+      try { host.querySelectorAll('.etf-col-cell, .etf-due-cell').forEach(function(col){
+        if (col.classList && col.classList.add &&
+            !col.classList.contains('etf-cells-hidden')) {
+          col.classList.add('etf-cells-hidden');
+        }
+      }); } catch(e) {}
       return;
     }
 
@@ -4762,13 +4869,19 @@
       }
     }
 
-    if (!foundRelevant || _timerMutationPending) return;
+    if (!foundRelevant) return;
     try { p1hScheduleVisibleScan(); } catch(eP1h) {}
-    _timerMutationPending = true;
-    var raf = (typeof requestAnimationFrame === 'function')
-      ? requestAnimationFrame
-      : function(cb){ return setTimeout(cb, 16); };
-    raf(flushTimerMutationHosts);
+    /* v23.9.379: flush SYNCHRONOUSLY in this mutation
+       microtask, before paint — like the v374 sorter. The
+       old rAF wait (plus dropping every host queued while
+       a flush was pending) let a re-rendered row paint
+       WITHOUT its Time Left/Actual Due cells — wide — then
+       shrink when the cells returned a frame or a tick
+       later, over and over on live updates: the page
+       moving in/out (user Dec 29, 2026 4:27pm). Coalescing
+       is within this one mutation batch only; steady-state
+       injects write nothing (settle-locks above). */
+    flushTimerMutationHosts();
   });
 
   /* ══════════════════════════════════════════
