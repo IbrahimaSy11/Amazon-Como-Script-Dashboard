@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.394
+// @version      23.9.395
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399FB'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399FC'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399FB', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.394');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399FC', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.395');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -2808,9 +2808,10 @@
       height: 100%;
       shape-rendering: crispEdges;
     }
-    /* v23.9.363: blue Missing Bag button below the missing
-       package QR, same blue as Show item; fixed height so the
-       fixed menu never jumps. */
+    /* v23.9.363: blue button below the missing package QR,
+       same blue as Show item; fixed height so the fixed menu
+       never jumps. v23.9.395: renamed Missing Bag -> Show
+       item (user Dec 29, 2026 6:31pm), same place/size. */
     .cbt-missing-bag-btn {
       display: block; width: 100%; height: 38px; margin-top: 10px;
       border-radius: 7px; cursor: pointer;
@@ -15239,10 +15240,11 @@
 
       var packageStatus = afaMissingText(entry.packageStatus).toUpperCase() || 'MISSING';
       var packageKind = packageStatus === 'DAMAGED' ? 'Damaged Package' : 'Missing Package';
-      /* v23.9.365: Missing Bag button below the missing
-         package QR; warm its HWMS item lookup low-priority
-         on menu open so Show item on the detail tab is
-         fast (cache/prime/gate reused). */
+      /* v23.9.365: button below the missing package QR;
+         warm its HWMS item lookup low-priority on menu open
+         so the items grid is fast (cache/prime/gate reused).
+         v23.9.395: button is Show item and opens that grid
+         directly. */
       if (!missingBagPrefetched[entry.missingId] &&
           typeof cbtTrk !== 'undefined' && cbtTrk &&
           typeof cbtTrk.prefetchPackageItems === 'function') {
@@ -15250,10 +15252,10 @@
         try { cbtTrk.prefetchPackageItems(entry.missingId); } catch(eBagWarm) {}
       }
       var tiles = afaMissingQrTile(packageKind, entry.missingId,
-        '<button type="button" class="cbt-missing-bag-btn" data-afa="missing-bag" data-id="' +
+        '<button type="button" class="cbt-missing-bag-btn" data-afa="missing-show-item" data-id="' +
           afaEsc(entry.missingId) + '" data-status="' +
           afaEsc(packageStatus) + '" data-location="' +
-          afaEsc(entry.location || '') + '">Missing Bag</button>');
+          afaEsc(entry.location || '') + '">Show item</button>');
       /* v23.9.245: no verified cart yet — generate the cart QR from the
          package's Last Known Location when it IS a plain cart id
          (CART_152). A verified cart always wins; a slot, PB cart or other
@@ -15375,7 +15377,7 @@
     catch(eFocus) { try { card.focus(); } catch(eFocus2) {} }
 
     function copyQrTile(e) {
-      if (e.target.closest && e.target.closest('[data-afa="missing-bag"]')) return false;
+      if (e.target.closest && e.target.closest('[data-afa="missing-show-item"]')) return false;
       var tile = e.target.closest('[data-qr-copy]');
       if (!tile || !card.contains(tile)) return false;
       e.preventDefault();
@@ -15407,17 +15409,24 @@
 
       var action = b.getAttribute('data-afa');
 
-      if (action === 'missing-bag') {
-        /* v23.9.365 (user Dec 29, 2026 1:07pm): press
-           Missing Bag -> close this Missing Package QR
-           menu and open the existing Search Package
-           detail tab for that exact package. No other
-           tab/view is generated. */
+      if (action === 'missing-show-item') {
+        /* v23.9.395 (user Dec 29, 2026 6:31pm): press
+           Show item -> close this Missing Package QR menu
+           and open the exact-match items grid for that
+           exact package. The Search Package detail for
+           the same package is set behind the grid, so
+           Back from items lands on that detail (QR,
+           Copy ID, Show item, Open in Packages). No
+           other tab/view is generated. */
         var _mbId = b.getAttribute('data-id') || '';
         var _mbHint = { status: b.getAttribute('data-status') || '',
           location: b.getAttribute('data-location') || '' };
         afaClose();
         if (_mbId && typeof cbtTrk !== 'undefined' && cbtTrk &&
+            typeof cbtTrk.openPackageItems === 'function') {
+          cbtTrk.openPackageItems(_mbId, _mbHint);
+        } else if (_mbId && typeof cbtTrk !== 'undefined' &&
+            cbtTrk &&
             typeof cbtTrk.openPackageDetail === 'function') {
           cbtTrk.openPackageDetail(_mbId, _mbHint);
         }
@@ -23101,15 +23110,17 @@
         cbtTrkScheduleAutoRefresh();
       });
     }
-    /* v23.9.365: Missing Bag press lands on the
-       EXISTING Search Package detail tab for that
-       exact package (user Dec 29, 2026 1:07pm:
-       "do not generate any other tabs... closing
-       the missing package tab"). The v363 Missing
-       Bag overlay view is removed entirely. Show
-       item on the detail tab is the normal exact-
-       items flow (v364); Back is the normal detail
-       Back to the search list (last-4 filled). */
+    /* v23.9.365: press lands on the EXISTING Search
+       Package detail tab for that exact package (user
+       Dec 29, 2026 1:07pm: "do not generate any other
+       tabs... closing the missing package tab"). The
+       v363 overlay view is removed entirely.
+       v23.9.395 (user Dec 29, 2026 6:31pm): the button
+       is Show item — the exact-match items grid (v364)
+       opens directly for that package, with that same
+       detail set behind it so Back from items returns
+       the detail (second image), not list/dashboard/
+       missing menu. */
     function cbtTrkPrefetchPackageItems(packageId) {
       if (!packageId) return;
       /* Low priority (prio 0): background HWMS cap applies. */
@@ -23137,7 +23148,7 @@
       }
       return true;
     }
-    function cbtTrkOpenPackageDetail(packageId, hint) {
+    function cbtTrkOpenPackageDetail(packageId, hint, showItems) {
       packageId = String(packageId || '').trim();
       if (!packageId || !cbtTrkEnsurePanelOpen('Search Package')) {
         return false;
@@ -23184,7 +23195,11 @@
           partial: found.partial,
           listLength: (list || []).length };
         cbtTrkDetail = { p: p, q: last4 };
-        cbtTrkShowDetail();
+        /* v23.9.395: detail is set first so Back from
+           items returns it; Show item opens the exact
+           items grid for this package right away. */
+        if (showItems) cbtTrkOpenItems(packageId);
+        else cbtTrkShowDetail();
       }
       if (cache.hasLoaded) {
         show(cache.list);
@@ -23193,14 +23208,26 @@
              detail in place if fresher metadata lands
              and he is still on this exact package. */
           cbtTrkGetPackages(false).then(function (list) {
-            if (seq === runSeq && cbtTrkView === 'detail' &&
-                cbtTrkDetail && String(
+            if (seq !== runSeq || !cbtTrkDetail || String(
                   cbtTrkDetail.p.scannableId || '')
-                  .toUpperCase() === want) show(list);
+                  .toUpperCase() !== want) return;
+            if (cbtTrkView === 'detail') { show(list); return; }
+            if (cbtTrkView === 'items') {
+              /* v23.9.395: fresher metadata upgrades the
+                 detail behind the items grid in place;
+                 the grid itself is never repainted, so
+                 Back shows the full detail. */
+              var fresh = null;
+              (list || []).forEach(function (x) {
+                if (!fresh && x && String(x.scannableId || '')
+                    .toUpperCase() === want) fresh = x;
+              });
+              if (fresh) cbtTrkDetail = { p: fresh, q: last4 };
+            }
           }).catch(function () {});
         }
       } else {
-        cbtTrkView = 'detail';
+        cbtTrkView = showItems ? 'items' : 'detail';
         cbtTrkSyncAssocVisibility();
         if (body) {
           body.innerHTML = '<div class="cbt-trk-msg">' +
@@ -23211,6 +23238,12 @@
           .catch(function () { show([]); });
       }
       return true;
+    }
+    /* v23.9.395: Missing Package QR Show item entry —
+       exact items grid now, Search Package detail behind
+       it for Back. */
+    function cbtTrkOpenPackageItems(packageId, hint) {
+      return cbtTrkOpenPackageDetail(packageId, hint, true);
     }
     function cbtTrkOpenPanel() {
       if (!cbtTrkIsStorePage()) return;
@@ -24273,6 +24306,7 @@
     return {
       init: cbtTrkInit,
       openPackageDetail: cbtTrkOpenPackageDetail, /* v23.9.365 */
+      openPackageItems: cbtTrkOpenPackageItems, /* v23.9.395 */
       prefetchPackageItems: cbtTrkPrefetchPackageItems,
       _test: {
         storeId: cbtTrkStoreId,
@@ -24360,6 +24394,7 @@
         bagHtml: cbtTrkBagHtml,
         bagIdHtml: cbtTrkBagIdHtml,
         openPackageDetail: cbtTrkOpenPackageDetail,
+        openPackageItems: cbtTrkOpenPackageItems,
         prefetchPackageItems: cbtTrkPrefetchPackageItems,
         openBagQr: cbtTrkOpenBagQr,
         closeBagQr: cbtTrkCloseBagQr,
