@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.368
+// @version      23.9.369
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399E1'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399E2'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399E1', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.368');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399E2', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.369');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -3446,7 +3446,14 @@
         result += correction;
         if (!correction) break;
       }
-      if (result > Date.now() + 8 * 3600000) result -= 86400000;
+      /* v23.9.369: nearest occurrence within +/-12h. The old
+         8h future window parsed an 11:30 PM target seen at
+         3:21 PM as yesterday (top, most overdue), then flipped
+         it back to today on reload/first parse past the 8h
+         boundary — the sorting change the user saw. */
+      var _nowMs = Date.now();
+      if (result > _nowMs + 12 * 3600000) result -= 86400000;
+      else if (result < _nowMs - 12 * 3600000) result += 86400000;
     } catch(e) { return null; }
 
     _parseTimeMemo[memoKey] = result;
@@ -3454,6 +3461,23 @@
   }
 
   var _cbtSortOrder = new WeakMap(), _cbtSortNext = 0;
+  /* v23.9.369: last good Batch Target per card + per-container sort
+     signature, so a transient blank column or an identical re-render
+     can never flip the order. WeakMaps: no leak, no storage. */
+  var _cbtSortLastTarget = new WeakMap(), _cbtSortSig = new WeakMap();
+
+  /* Stable identity for tie-breaking equal Batch Targets: cart id,
+     else short hex task id, else ''. Computed lazily only when a
+     tie actually needs it, so steady-state sorts stay cheap. */
+  function cbtSortCardKey(card) {
+    try {
+      var text = (card && card.textContent) || '';
+      var m = text.match(/\bCART_[A-Z0-9]+\b/);
+      if (m) return m[0];
+      m = text.match(/\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{6,8}\b/);
+      return m ? m[0] : '';
+    } catch(e) { return ''; }
+  }
 
   function getBatchTarget(card, heading, knownTargetIndex) {
     // Prefer the named Batch Target column; other card times can change during refresh.
@@ -3468,34 +3492,46 @@
       }
       if (targetIndex >= 0 && columns[targetIndex]) {
         var targetMatch = (columns[targetIndex].textContent || '').match(/\b(\d{1,2}:\d{2}\s*(?:AM|PM))\b/i);
-        if (targetMatch) return parseTime(targetMatch[1]);
-        /* v23.9.263: the mapped column held no time (heading/row
-           columns out of line, or a heading from another
-           section). Returning null here made EVERY card's
-           target null, so the sort silently kept native
-           order — the jumbled list the user reported. Fall
-           through to the whole-card scan below instead. */
+        if (targetMatch) {
+          var mappedMs = parseTime(targetMatch[1]);
+          if (mappedMs != null && isFinite(mappedMs)) _cbtSortLastTarget.set(card, mappedMs);
+          return mappedMs;
+        }
+        /* v23.9.369: mapped column transiently blank mid-render.
+           Reuse this card's last good target instead of guessing
+           the minimum of every time in the card (v23.9.263
+           fallback), which flipped the card and flipped it back
+           when the column repainted. Only a card that has never
+           shown a mapped target falls through to the scan. */
+        if (_cbtSortLastTarget.has(card)) return _cbtSortLastTarget.get(card);
       }
     }
     /* textContent does not force a layout flush; innerText can. */
     /* v23.9.223: skip the whole-card TreeWalker when there is no AM/PM
        time in the card at all — the common case for progress-only updates. */
-    if (!/\b\d{1,2}:\d{2}\s*(?:AM|PM)\b/i.test(card.textContent || '')) return null;
+    if (!/\b\d{1,2}:\d{2}\s*(?:AM|PM)\b/i.test(card.textContent || '')) {
+      return _cbtSortLastTarget.has(card) ? _cbtSortLastTarget.get(card) : null;
+    }
     var pieces = [], walker = document.createTreeWalker(card, 4), textNode;
     while ((textNode = walker.nextNode())) {
       if (!cbtIsOwnUiNode(textNode)) pieces.push(textNode.nodeValue || '');
     }
     var text = pieces.join(' ');
     var matches = text.match(/\b(\d{1,2}:\d{2}\s*(?:AM|PM))\b/gi);
-    if (!matches) return null;
+    if (!matches) return _cbtSortLastTarget.has(card) ? _cbtSortLastTarget.get(card) : null;
     var times = matches.map(parseTime).filter(Boolean);
-    return times.length ? Math.min.apply(null, times) : null;
+    if (!times.length) return _cbtSortLastTarget.has(card) ? _cbtSortLastTarget.get(card) : null;
+    var scanMs = Math.min.apply(null, times);
+    _cbtSortLastTarget.set(card, scanMs);
+    return scanMs;
   }
 
   function sortNow(container) {
     var cards = Array.from(container.querySelectorAll(':scope > job-card'));
     if (!cards.length) return;
-    var heading = document.querySelector('div.row.job-card-header');
+    var heading = (container.querySelector &&
+      container.querySelector('div.row.job-card-header')) ||
+      document.querySelector('div.row.job-card-header');
     var targetIndex = heading ? Array.from(heading.querySelectorAll(':scope > div[class*="col-"]'))
       .filter(function(col){ return !col.classList.contains('etf-col-cell'); })
       .findIndex(function(col){ return /batch\s*target/i.test(col.textContent || ''); }) : -1;
@@ -3513,9 +3549,23 @@
       var hasA = a.btMs != null && isFinite(a.btMs), hasB = b.btMs != null && isFinite(b.btMs);
       if (hasA && hasB && a.btMs !== b.btMs) return a.btMs - b.btMs;
       if (hasA && !hasB) return -1; if (hasB && !hasA) return 1;
+      /* v23.9.369: equal targets tie-break on the stable cart/task
+         id, so Angular recreating cards cannot shuffle them;
+         first-seen order is only the last resort. */
+      if (a.key === undefined) a.key = cbtSortCardKey(a.card);
+      if (b.key === undefined) b.key = cbtSortCardKey(b.card);
+      if (a.key && b.key && a.key !== b.key) return a.key < b.key ? -1 : 1;
       return a.order - b.order;
     });
     if (!container.classList.contains('cbt-task-sort-layout')) container.classList.add('cbt-task-sort-layout');
+    /* v23.9.369: identical order as last pass and already applied
+       in the DOM — write nothing. Re-renders cannot flip-flop. */
+    var sig = data.map(function(item) {
+      return (item.btMs == null ? 'x' : item.btMs) + ':' + (item.key || item.order);
+    }).join('|');
+    if (_cbtSortSig.get(container) === sig &&
+        data.every(function(item, i) { return item.card.style.order === String(i); })) return;
+    _cbtSortSig.set(container, sig);
     data.forEach(function(item, i) {
       var order = String(i);
       if (item.card.style.order !== order) item.card.style.order = order;
