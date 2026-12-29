@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.378
+// @version      23.9.393
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399EB'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399FA'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399EB', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.378');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399FA', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.393');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -837,13 +837,12 @@
     .etf-timeleft.overdue  { color: #f85149; font-weight: 700; }
     .etf-timeleft.critical { color: #e3b341; }
     .etf-timeleft.ok       { color: #3fb950; }
-    /* v23.9.371: PPST due time, only on carts whose PPST minute
-       differs from the displayed Batch Target. Sits inside the
-       Time Left cell before the countdown — between the Batch
-       Target and Time Left columns, no new column/header, and
-       rows without it are untouched. */
+    /* v23.9.393: PPST actual due time, only on carts whose PPST
+       minute differs from the displayed Batch Target. Color is
+       always gray like Batch Target and never changes — normal,
+       going late, or overdue (user Dec 29, 2026 6:16pm). */
     .etf-due {
-      font-size: inherit; font-weight: inherit; color: #e3b341;
+      font-size: inherit; font-weight: inherit; color: #808080 !important;
       font-family: inherit;
       white-space: nowrap;
     }
