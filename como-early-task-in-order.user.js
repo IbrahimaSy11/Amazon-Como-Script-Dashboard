@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.358
+// @version      23.9.359
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399DR'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399DS'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399DR', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.358');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399DS', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.359');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -14593,14 +14593,63 @@
 
     _afaStaleCycleRunning = true;
     var index = 0, store = STORE_ID;
-    function finish() { _afaStaleCycleRunning = false; }
+    /* v23.9.359: automatic run also keeps adding
+       carts that appear while it runs (user
+       Dec 28, 2026 8:59pm). Seen = already in
+       this queue; attempts filter stops failed
+       carts re-adding (15-min retry unchanged). */
+    var _autoSeen = Object.create(null), _autoLastRescanAt = Date.now();
+    var _autoConsidered = Object.create(null), _autoVerifying = false, _autoFinished = false;
+    candidates.concat(readyCandidates).forEach(function(it){ if (it.id) _autoConsidered[it.id] = true; });
+    function autoAttemptOk(item, tNow) {
+      var prior = _afaStaleCycleAttempts.get(item.id);
+      return !prior || (!prior.ok && tNow - prior.at >= AFA_STALE_CYCLE_RETRY_MS);
+    }
+    function autoRescan(force) {
+      var tNow = Date.now();
+      if (!force && tNow - _autoLastRescanAt < 15000) return 0;
+      _autoLastRescanAt = tNow;
+      var cand = [];
+      try { cand = afaScanStaleCycleCandidates(); } catch(eS) {}
+      cand = cand.filter(function(item){ return autoAttemptOk(item, tNow); });
+      var added = afaAppendNewCarts(queue, cand, _autoSeen, null).length;
+      /* Ready carts appearing mid-run join only
+         after the same fresh-backend verification
+         as the initial queue; a failed read adds
+         none (stale queue still runs). */
+      var freshReady = [];
+      try { freshReady = afaScanCompletionCandidates(); } catch(eC) {}
+      freshReady = freshReady.filter(function(item){
+        return item.id && !_autoConsidered[item.id] && autoAttemptOk(item, tNow);
+      });
+      if (freshReady.length && !_autoVerifying) {
+        freshReady.forEach(function(it){ _autoConsidered[it.id] = true; });
+        _autoVerifying = true;
+        afaRefreshCompletionData().then(function(payload){
+          _autoVerifying = false;
+          if (_autoFinished) return;
+          var verified = [];
+          try { verified = afaFilterCurrentCompletionTasks(freshReady, payload); } catch(eF) {}
+          if (afaAppendNewCarts(queue, verified, _autoSeen, null).length && index >= queue.length - verified.length) next();
+          else if (index >= queue.length) next();
+        }).catch(function(){ _autoVerifying = false; if (!_autoFinished && index >= queue.length) next(); });
+      }
+      return added;
+    }
+    function finish() { _autoFinished = true; _afaStaleCycleRunning = false; }
     function runQueue(q) {
       queue = q; index = 0;
+      queue.forEach(function(it){ if (it.id) _autoSeen['id:' + it.id] = true; if (it.ref) _autoSeen['ref:' + it.ref] = true; });
       if (!queue.length) { finish(); return; }
       next();
     }
     function next() {
-      if (index >= queue.length || store !== STORE_ID || _afaRunning || !cbtNativeSessionRecent(60000)) { finish(); return; }
+      if (store !== STORE_ID || _afaRunning || !cbtNativeSessionRecent(60000)) { finish(); return; }
+      if (index >= queue.length) {
+        if (autoRescan(true) > 0) { /* new carts appended: keep going */ }
+        else if (_autoVerifying) { setTimeout(next, 250); return; }
+        else { finish(); return; }
+      } else autoRescan(false);
       var item = queue[index++];
       if (typeof _afaClaimedIds!=='undefined' && _afaClaimedIds.has(item.id)) { setTimeout(next, 60); return; }
       if (typeof _afaClaimedIds!=='undefined') _afaClaimedIds.add(item.id);
@@ -15477,7 +15526,7 @@
             afaSummary([],false,0,action);
             return;
           }
-          afaRun(queue, { mode: 'complete', autoComplete: true, completeOnly: true });
+          afaRun(queue, { mode: 'complete', autoComplete: true, completeOnly: true, suppressBucket: suppress.complete });
         }).catch(function(error){
           _afaRunning=false;_cbtManualExpandDuringRun=false;afaSetBtn('▶ Run',false);
           afaSummary([{ref:'Refresh',ok:false,msg:String(error && error.message || error || 'Task refresh failed')}],_afaStop,0,action);
@@ -15496,11 +15545,11 @@
         if (action === 'force') {
           queue = afaScanDashboard()
             .filter(function(x){ return x.id && !isSuppressed('force', x); });
-          opts = { mode: 'force', autoComplete: false, completeOnly: false };
+          opts = { mode: 'force', autoComplete: false, completeOnly: false, suppressBucket: suppress.force };
         } else if (action === 'partial') {
           queue = afaScanPartiallyBatched()
             .filter(function(x){ return x.id && !isSuppressed('partial', x); });
-          opts = { mode: 'partial', autoComplete: false, completeOnly: false };
+          opts = { mode: 'partial', autoComplete: false, completeOnly: false, suppressBucket: suppress.partial };
         }
 
         if (!queue.length) {
@@ -15747,6 +15796,33 @@
     });
   }
 
+  /* v23.9.359: append only carts NOT already on
+     the action list (user Dec 28, 2026 8:59pm
+     "Just keep adding the one that aren't on
+     the action list"). Seen covers queued /
+     done / failed this run, so nothing is
+     added twice and failures never re-add.
+     Claimed (other runner) and prior-run
+     suppressed successes are skipped without
+     marking seen. */
+  function afaAppendNewCarts(list, candidates, seen, suppressBucket) {
+    var added = [];
+    (candidates || []).forEach(function(x){
+      if (!x || !x.id) return;
+      var idKey = 'id:' + String(x.id);
+      var refKey = x.ref ? 'ref:' + String(x.ref) : null;
+      if (seen[idKey] || (refKey && seen[refKey])) return;
+      if (suppressBucket && (suppressBucket[idKey] || (refKey && suppressBucket[refKey]))) return;
+      if (typeof _afaDone !== 'undefined' && _afaDone[x.id]) return;
+      if (typeof _afaClaimedIds !== 'undefined' && _afaClaimedIds.has(x.id)) return;
+      seen[idKey] = true;
+      if (refKey) seen[refKey] = true;
+      list.push(x);
+      added.push(x);
+    });
+    return added;
+  }
+
   /* Step 2: one cart at a time, re-checked immediately before each send. */
   function afaRun(list, opts) {
     opts = opts || {};
@@ -15768,6 +15844,31 @@
     var _runStartWasCollapsed = false;
     try { _runStartWasCollapsed = cbtIsPanelCollapsed(); } catch(eRC) {}
     var results = [], i = 0, finished = false;
+    /* v23.9.359: while running, re-scan eligible
+       carts (throttled 2.5s, hooked into step()
+       pacing - no new interval) and append any
+       not already on the list; total updates
+       live via afaProgress. Final forced scan
+       at drain: finish only when no new carts
+       AND queue drained. Stop halts adds. */
+    var _runSeen = Object.create(null), _runLastRescanAt = Date.now();
+    list.forEach(function(it){ if (it.id) _runSeen['id:' + it.id] = true; if (it.ref) _runSeen['ref:' + it.ref] = true; });
+    function rescanNewCarts(force, doneNow) {
+      if (_afaStop || finished) return 0;
+      var tNow = Date.now();
+      if (!force && tNow - _runLastRescanAt < 2500) return 0;
+      _runLastRescanAt = tNow;
+      var cand = [];
+      try {
+        cand = runMode === 'partial' ? afaScanPartiallyBatched()
+          : runMode === 'complete' ? afaScanCompletionCandidates()
+          : afaScanDashboard();
+      } catch(eScan) { cand = []; }
+      var added = afaAppendNewCarts(list, cand, _runSeen, opts.suppressBucket || null);
+      added.forEach(function(it){ if (it.partial) partialRefs[it.ref] = true; });
+      if (added.length) afaProgress(doneNow, list.length, list[i] ? list[i].ref : '', results);
+      return added.length;
+    }
     _afaRunState={mode:runMode,done:0,total:list.length,ref:'',results:results,finished:false};
     if(showProgress){afaProgressView(runMode);cbtReassertCollapsedIfWas(_runStartWasCollapsed);}
     else afaSetBtn('▶ Run',true);
@@ -15803,7 +15904,10 @@
     }
 
     function step() {
-      if (_afaStop || i >= list.length) return finish();
+      if (_afaStop) return finish();
+      if (i >= list.length) {
+        if (!(rescanNewCarts(true, results.length) > 0) || _afaStop) return finish();
+      } else rescanNewCarts(false, i + 1);
       var item = list[i];
       afaProgress(i + 1, list.length, item.ref, results);
 
