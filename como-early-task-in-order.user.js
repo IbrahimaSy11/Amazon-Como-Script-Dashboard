@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.382
+// @version      23.9.383
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399EF'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399F0'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399EF', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.382');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399F0', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.383');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -842,17 +842,14 @@
        Time Left cell before the countdown — between the Batch
        Target and Time Left columns, no new column/header, and
        rows without it are untouched. */
+    /* v23.9.383: Actual Due time text always gray, never
+       changes color going late or overdue (user Dec 29,
+       2026 4:48pm; supersedes v380 normal/orange/red). */
     .etf-due {
-      font-size: inherit; font-weight: inherit; color: inherit;
+      font-size: inherit; font-weight: inherit; color: #808080;
       font-family: inherit;
       white-space: nowrap;
     }
-    /* v23.9.380: Actual Due color normal, orange when
-       going late, red overdue — just like Batch Target
-       (user Dec 29, 2026 4:30pm). Same colors/thresholds
-       as .etf-timeleft critical/overdue above. */
-    .etf-due.critical { color: #e3b341; }
-    .etf-due.overdue  { color: #f85149; font-weight: 700; }
     /* v23.9.374: Actual Due tile — reserved fixed width in EVERY
        header/row (blank on correct-time carts), so the time
        appearing can never move the screen. No col- class: the
@@ -4399,17 +4396,11 @@
       cell.insertBefore(span, cell.firstChild || null);
     }
     if (span.textContent !== text) span.textContent = text;
-    /* v23.9.380: color by the Actual Due time itself,
-       mirroring Batch Target/Time Left thresholds
-       (fmtTimeLeft): past due = overdue red, under
-       10 minutes left = critical orange, otherwise
-       normal inherited color. Runs on the existing 1s
-       tick sync; class written only on change, so the
-       fixed centered tile never moves. */
-    var dueDiffMs = dueMs - Date.now();
-    var dueCls = 'etf-due' + (dueDiffMs < 0 ? ' overdue'
-      : Math.floor(dueDiffMs / 60000) < 10 ? ' critical' : '');
-    if (span.className !== dueCls) span.className = dueCls;
+    /* v23.9.383: Actual Due always gray (.etf-due CSS),
+       never changes color late/overdue (user Dec 29,
+       2026 4:48pm). No color class ever; a reused span
+       from an older version is reset to plain once. */
+    if (span.className !== 'etf-due') span.className = 'etf-due';
   }
 
   /* v23.9.378: reserved Actual Due cell, anchored after
