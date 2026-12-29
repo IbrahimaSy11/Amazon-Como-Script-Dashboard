@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.392
+// @version      23.9.377
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399F9'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399EA'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399F9', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.392');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399EA', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.377');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -837,25 +837,30 @@
     .etf-timeleft.overdue  { color: #f85149; font-weight: 700; }
     .etf-timeleft.critical { color: #e3b341; }
     .etf-timeleft.ok       { color: #3fb950; }
-    /* v23.9.392: Actual Due, added back normally — one plain
-       column between Time Left and Driver Assignment. PPST time
-       only on carts whose PPST minute differs from the displayed
-       Batch Target; correct-time carts blank. Normal style like
-       Batch Target (no color/bold of its own). */
+    /* v23.9.371: PPST due time, only on carts whose PPST minute
+       differs from the displayed Batch Target. Sits inside the
+       Time Left cell before the countdown — between the Batch
+       Target and Time Left columns, no new column/header, and
+       rows without it are untouched. */
     .etf-due {
-      font-size: inherit; font-weight: inherit; color: inherit;
-      font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+      font-size: inherit; font-weight: inherit; color: #e3b341;
+      font-family: inherit;
       white-space: nowrap;
     }
-    /* Reserved fixed width in EVERY header/row (blank on
-       correct-time carts), so the time appearing can never move
-       the screen. No col- class: the Batch Target column finders
-       must never mistake it. */
+    /* v23.9.374: Actual Due tile — reserved fixed width in EVERY
+       header/row (blank on correct-time carts), so the time
+       appearing can never move the screen. No col- class: the
+       Batch Target column finders must never mistake it. */
     .etf-due-cell {
-      flex: 0 0 118px; width: 118px; min-width: 118px; max-width: 118px;
+      flex: 0 0 140px !important; width: 140px !important;
+      min-width: 140px !important; max-width: 140px !important;
+      float: left; position: relative; z-index: 1; overflow: visible;
       display: flex; align-items: center; justify-content: center;
-      text-align: center; padding-left: 5px; padding-right: 5px;
+      text-align: center; padding-left: 8px; padding-right: 8px;
       box-sizing: border-box;
+    }
+    .etf-due-cell .etf-col-header {
+      overflow: visible; text-overflow: clip; letter-spacing: normal;
     }
     .etf-col-header {
       font-size: inherit; font-weight: 400; color: #333;
@@ -3510,20 +3515,28 @@
         var labels = Array.from(heading.querySelectorAll(':scope > div[class*="col-"]')).filter(function(col){ return !col.classList.contains('etf-col-cell') && !col.classList.contains('etf-due-cell'); });
         targetIndex = labels.findIndex(function(col){ return /batch\s*target/i.test(col.textContent || ''); });
       }
-      if (targetIndex >= 0 && columns[targetIndex]) {
-        var targetMatch = (columns[targetIndex].textContent || '').match(/\b(\d{1,2}:\d{2}\s*(?:AM|PM))\b/i);
-        if (targetMatch) {
-          var mappedMs = parseTime(targetMatch[1]);
-          if (mappedMs != null && isFinite(mappedMs)) _cbtSortLastTarget.set(card, mappedMs);
-          return mappedMs;
+      if (targetIndex >= 0) {
+        /* v23.9.377: heading label exists — the mapped Batch
+           Target column is the ONLY sort key (user Dec 29,
+           2026 4:20pm: sorting use Batch Target, reload
+           disorders). Blank/short streaming row: last good
+           target, else null (sorts last until its Batch
+           Target text arrives, then the time mutation
+           re-sorts synchronously). NEVER fall through to
+           min(all times in card): another native time
+           (assignment/driver) pinned cards wrong on reload,
+           and caching that guess as last-good kept them
+           wrong. Actual Due cannot interfere: no col- class,
+           filtered above, own-UI in the scan below. */
+        if (columns[targetIndex]) {
+          var targetMatch = (columns[targetIndex].textContent || '').match(/\b(\d{1,2}:\d{2}\s*(?:AM|PM))\b/i);
+          if (targetMatch) {
+            var mappedMs = parseTime(targetMatch[1]);
+            if (mappedMs != null && isFinite(mappedMs)) _cbtSortLastTarget.set(card, mappedMs);
+            return mappedMs;
+          }
         }
-        /* v23.9.369: mapped column transiently blank mid-render.
-           Reuse this card's last good target instead of guessing
-           the minimum of every time in the card (v23.9.263
-           fallback), which flipped the card and flipped it back
-           when the column repainted. Only a card that has never
-           shown a mapped target falls through to the scan. */
-        if (_cbtSortLastTarget.has(card)) return _cbtSortLastTarget.get(card);
+        return _cbtSortLastTarget.has(card) ? _cbtSortLastTarget.get(card) : null;
       }
     }
     /* textContent does not force a layout flush; innerText can. */
@@ -3541,9 +3554,9 @@
     if (!matches) return _cbtSortLastTarget.has(card) ? _cbtSortLastTarget.get(card) : null;
     var times = matches.map(parseTime).filter(Boolean);
     if (!times.length) return _cbtSortLastTarget.has(card) ? _cbtSortLastTarget.get(card) : null;
-    var scanMs = Math.min.apply(null, times);
-    _cbtSortLastTarget.set(card, scanMs);
-    return scanMs;
+    /* v23.9.377: no-heading scan is a guess — use it for this
+       pass only, never cache it as last-good. */
+    return Math.min.apply(null, times);
   }
 
   function sortNow(container) {
@@ -3683,12 +3696,33 @@
     _sortObserver.observe(container, { childList: true, subtree: true, characterData: true, characterDataOldValue: true });
     _attached = container;
 
-    /* Once we have the actual job-card container, stop watching the entire
-       Angular document. The local container observer above is sufficient. */
+    /* v23.9.377: stop watching the whole document only once
+       the attached container actually has cards AND a Batch
+       Target heading is readable. On reload the first
+       container can be an empty placeholder Angular replaces,
+       or cards stream before the heading (which may live
+       OUTSIDE the container, where the local observer never
+       sees it arrive) — disconnecting at first attach left
+       the list disordered with no trigger to re-sort. The
+       body watcher below re-attaches/sorts in the mutation
+       microtask and disconnects itself once both exist, so
+       steady state has no document-wide observer. */
     try {
-      if (bodyWatcher) bodyWatcher.disconnect();
-      _bodyWatcherStarted = false;
+      if (bodyWatcher && cbtSortReady(container)) {
+        bodyWatcher.disconnect();
+        _bodyWatcherStarted = false;
+      }
     } catch(e) {}
+  }
+
+  function cbtSortReady(container) {
+    try {
+      if (!container || !container.querySelector('job-card')) return false;
+      var heading = (container.querySelector &&
+        container.querySelector('div.row.job-card-header')) ||
+        document.querySelector('div.row.job-card-header');
+      return !!heading;
+    } catch(e) { return false; }
   }
 
   function getContainer() {
@@ -3704,7 +3738,16 @@
      so Back/Operations Dashboard never shows one unsorted frame. */
   var bodyWatcher = new MutationObserver(function () {
     var c = getContainer();
-    if (c) attach(c);
+    if (!c) return;
+    if (_attached !== c || !_attached.isConnected) { attach(c); return; }
+    /* Same container: heading/cards may have just streamed in
+       (heading possibly outside the container). Sort now,
+       synchronously before paint; disconnect once ready. */
+    try { sortNow(c); } catch(eSortReady) {}
+    if (cbtSortReady(c)) {
+      try { bodyWatcher.disconnect(); } catch(e) {}
+      _bodyWatcherStarted = false;
+    }
   });
 
   function ensureSortAttachment() {
@@ -3719,7 +3762,9 @@
     var c = getContainer();
     if (c) {
       if (_attached !== c || !_attached || !_attached.isConnected) attach(c);
-      return;
+      if (cbtSortReady(c)) return;
+      /* Attached but cards/heading still streaming: keep the
+         body watcher armed (falls through to arming below). */
     }
 
     /* Only while the container does not exist do we need a document-wide
@@ -3789,22 +3834,50 @@
   }
 
   var _timeLeftTypographyCache = { header: null, row: null };
+  /* v23.9.377: Actual Due numbers EXACTLY Batch Target size
+     (user Dec 29, 2026 4:20pm). The old sync copied only
+     fontSize/lineHeight and cached forever — a first capture
+     before COMO styles settled stuck small, and .etf-due
+     forced its own weight/family. Now size + weight + family
+     + line-height are copied from the Batch Target time
+     itself, applied !important to the cell AND its inner
+     span, and the cache lives 1s so an early bad capture
+     self-heals on the next tick/inject. */
   function syncTimeLeftTypography(btCol, timeCol, isHeader) {
     if (!btCol || !timeCol || !btCol.isConnected || !timeCol.isConnected) return;
     try {
       var cacheKey = isHeader ? 'header' : 'row';
       var typography = _timeLeftTypographyCache[cacheKey];
-      if (!typography) {
+      if (!typography || Date.now() - typography.at > 1000) {
         var reference = timeLeftTypographyReference(btCol, isHeader) || btCol;
         var style = getComputedStyle(reference);
         typography = {
+          at: Date.now(),
           fontSize: style.fontSize || '',
+          fontWeight: style.fontWeight || '',
+          fontFamily: style.fontFamily || '',
           lineHeight: style.lineHeight && style.lineHeight !== 'normal' ? style.lineHeight : ''
         };
         _timeLeftTypographyCache[cacheKey] = typography;
       }
-      if (typography.fontSize) timeCol.style.fontSize = typography.fontSize;
-      if (typography.lineHeight) timeCol.style.lineHeight = typography.lineHeight;
+      var targets = [timeCol];
+      try {
+        var inner = timeCol.querySelector &&
+          timeCol.querySelector('.etf-due,.etf-col-header,.etf-timeleft');
+        if (inner && inner !== timeCol) targets.push(inner);
+      } catch(eInner) {}
+      var props = [['font-size', typography.fontSize],
+        ['font-weight', typography.fontWeight],
+        ['font-family', typography.fontFamily],
+        ['line-height', typography.lineHeight]];
+      targets.forEach(function(el) {
+        if (!el.style) return;
+        props.forEach(function(pair) {
+          if (!pair[1]) return;
+          if (el.style.setProperty) el.style.setProperty(pair[0], pair[1], 'important');
+          else el.style[pair[0]] = pair[1];
+        });
+      });
     } catch(e) {}
   }
 
@@ -3818,9 +3891,15 @@
         ? host : host.querySelector('div.row');
       if (!row) return;
       var timeCol = row.querySelector(':scope > .etf-col-cell');
+      var dueCol = row.querySelector(':scope > .etf-due-cell');
       var found = findBatchTargetCol(row);
-      if (timeCol && found) syncTimeLeftTypography(found.col, timeCol,
+      if (found && timeCol) syncTimeLeftTypography(found.col, timeCol,
         row.classList.contains('job-card-header'));
+      if (found && dueCol) {
+        syncTimeLeftTypography(found.col, dueCol,
+          row.classList.contains('job-card-header'));
+        cbtSyncDueWidth(found.col, dueCol);
+      }
     });
   }
 
@@ -4213,7 +4292,7 @@
       if (span) span.remove();
       return;
     }
-    var text = cbtDueFormat(dueMs); /* v23.9.392: Actual Due column, wrong-time carts only */
+    var text = cbtDueFormat(dueMs); /* v23.9.374: Actual Due column, wrong-time carts only */
     if (!span) {
       span = document.createElement('span');
       span.className = 'etf-due';
@@ -4222,11 +4301,30 @@
     if (span.textContent !== text) span.textContent = text;
   }
 
-  /* v23.9.392: normal Actual Due cell, anchored immediately
-     AFTER the Time Left cell — between Time Left and Driver
-     Assignment. Always present at fixed width — blank on
-     correct-time carts — so a time appearing moves nothing. */
-  function cbtEnsureDueCell(row, timeLeftCol, isHeader) {
+  /* v23.9.376: reserved Actual Due cell, anchored immediately
+     after Batch Target (between Batch Target and Time Left —
+     user Dec 29, 2026 4:17pm; was before Batch Target in
+     v374/v375). Always present at fixed width — blank on
+     correct-time carts — so a time appearing moves nothing.
+     A reused old-layout row is re-ordered in place, no dup. */
+  function cbtSyncDueWidth(btCol, dueCol) {
+    if (!btCol || !dueCol || !dueCol.style) return;
+    try {
+      var w = btCol.getBoundingClientRect
+        ? btCol.getBoundingClientRect().width : 0;
+      if (!(w > 60)) w = btCol.offsetWidth || 0;
+      if (!(w > 60)) return;
+      var px = Math.round(w) + 'px';
+      if (dueCol.style.getPropertyValue &&
+          dueCol.style.getPropertyValue('width') === px) return;
+      dueCol.style.setProperty('flex', '0 0 ' + px, 'important');
+      dueCol.style.setProperty('width', px, 'important');
+      dueCol.style.setProperty('min-width', px, 'important');
+      dueCol.style.setProperty('max-width', px, 'important');
+    } catch(eDueW) {}
+  }
+
+  function cbtEnsureDueCell(row, btCol, isHeader, beforeCol) {
     var cols = row.querySelectorAll(':scope > .etf-due-cell');
     var cell = cols.length ? cols[0] : null;
     for (var dup = 1; dup < cols.length; dup++) cols[dup].remove();
@@ -4234,14 +4332,20 @@
       cell = document.createElement('div');
       cell.className = 'etf-due-cell';
     }
-    if (timeLeftCol && timeLeftCol.parentNode) {
-      if (cell.previousElementSibling !== timeLeftCol) {
-        timeLeftCol.parentNode.insertBefore(cell, timeLeftCol.nextElementSibling);
+    if (btCol && btCol.parentNode) {
+      if (btCol.nextElementSibling !== cell) {
+        btCol.parentNode.insertBefore(cell, btCol.nextSibling);
+      }
+    } else if (beforeCol && beforeCol.parentNode) {
+      /* Batch Target not readable yet: keep Actual Due directly
+         before Time Left so the relative order never flips. */
+      if (cell.nextElementSibling !== beforeCol) {
+        beforeCol.parentNode.insertBefore(cell, beforeCol);
       }
     } else if (!cell.parentNode) {
       row.appendChild(cell);
     }
-    if (isHeader && (cell.textContent || '').trim() !== 'Actual Due') {
+    if (isHeader && !cell.querySelector('.etf-col-header')) {
       cell.innerHTML = '<span class="etf-col-header">Actual Due</span>';
     }
     return cell;
@@ -4276,13 +4380,13 @@
          every live re-render. The cell is appended to the row now and
          the next pass that finds the Batch Target re-anchors it after
          that column; until then it shows the "—" placeholder. */
+      cbtEnsureDueCell(row, null, isHeader, existingCol);
       if (!existingCol) {
         existingCol = document.createElement('div');
         existingCol.className = 'col-lg-2 etf-col-cell';
         existingCol.style.cssText = 'padding-left:5px;padding-right:5px;';
         row.appendChild(existingCol);
       }
-      cbtEnsureDueCell(row, existingCol, isHeader);
       if (existingCol) {
         if (isHeader) {
           if (!existingCol.querySelector('.etf-col-title-wrap')) {
@@ -4311,16 +4415,18 @@
       return;
     }
     var btCol  = found.col;
+    var dueCol = cbtEnsureDueCell(row, btCol, isHeader);
+    cbtSyncDueWidth(btCol, dueCol);
     if (existingCol) {
-      if (btCol.nextElementSibling !== existingCol && btCol.parentNode) {
-        btCol.parentNode.insertBefore(existingCol, btCol.nextSibling);
+      if (dueCol.nextElementSibling !== existingCol && dueCol.parentNode) {
+        dueCol.parentNode.insertBefore(existingCol, dueCol.nextSibling);
       }
-      var dueCol = cbtEnsureDueCell(row, existingCol, isHeader);
       if (isHeader) {
         if (!existingCol.querySelector('.etf-col-title-wrap')) {
           existingCol.innerHTML = '<span class="etf-col-header"><span class="etf-col-title-wrap"><span class="etf-col-icon" aria-hidden="true">\u23F1</span>Time Left</span></span>';
         }
         syncTimeLeftTypography(btCol, existingCol, true);
+        syncTimeLeftTypography(btCol, dueCol, true);
         return;
       }
       var rawMatch = (btCol.textContent || '').match(/\d{1,2}:\d{2}\s*(?:AM|PM)/i);
@@ -4337,6 +4443,7 @@
       var cls = 'etf-timeleft ' + display.cls;
       if (timerEl.className !== cls) timerEl.className = cls;
       syncTimeLeftTypography(btCol, existingCol, false);
+      syncTimeLeftTypography(btCol, dueCol, false);
       cbtSyncDueSpan(row, dueCol, updatedTarget, true);
       return;
     }
@@ -4356,10 +4463,10 @@
         newCol.innerHTML = '<span class="etf-timeleft ok">\u2014</span>';
       }
     }
-    if (btCol.parentNode) btCol.parentNode.insertBefore(newCol, btCol.nextSibling);
-    var dueCol = cbtEnsureDueCell(row, newCol, isHeader);
+    if (dueCol.parentNode) dueCol.parentNode.insertBefore(newCol, dueCol.nextSibling);
     if (!isHeader) cbtSyncDueSpan(row, dueCol, btMs, true);
     syncTimeLeftTypography(btCol, newCol, isHeader);
+    syncTimeLeftTypography(btCol, dueCol, isHeader);
   }
 
   /* Hoisted: this was a literal inside a doubly-nested loop that runs for
@@ -4433,6 +4540,9 @@
         try { refreshTimerHost(host); } catch (eHost) {}
       });
     } finally { _cbtSectionMemo = null; _cbtSiblingMemo = null; }
+    /* v23.9.377: cells just injected/re-anchored — heal-sort
+       the attached container in the same pass. */
+    try { if (_attached && _attached.isConnected) sortNow(_attached); } catch(eInjectSort) {}
   }
 
   /* v23.9.253: the 1s tick used to do two full row scans (a
@@ -4491,6 +4601,12 @@
   function tickTimers() {
     if (document.hidden || !isDashboardView()) return;
     try { cbtTimerHostPass(true); } catch(eTick) {}
+    /* v23.9.377: heal-sort on the existing 1s tick — if any
+       reload mutation was missed (container replaced, heading
+       outside, placeholder fill), order is Batch Target
+       earliest-first within a second, never stuck disordered.
+       Signature skip: steady state writes nothing. */
+    try { if (_attached && _attached.isConnected) sortNow(_attached); } catch(eTickSort) {}
   }
 
   function cbtReassertMissingTimers() {
