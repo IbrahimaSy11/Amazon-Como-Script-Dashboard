@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.361
+// @version      23.9.362
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399DU'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399DV'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399DU', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.361');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399DV', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.362');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -4836,7 +4836,11 @@
      so applyMainCollapseState() and injectPanel() agree. Expanding
      with ▼ during the session is unchanged. */
   var _cbtPanelCollapsed = true;
-  try { localStorage.setItem('cbt_panel_collapsed', '1'); } catch(e) {}
+  /* v23.9.362: keep it how he left it (user Dec 29, 2026). Open
+     ('0') stays open across task click, tab switch and reload;
+     down ('1') stays down; never set yet defaults down. Parse
+     must NOT overwrite the saved state (v229 forced '1' here). */
+  try { _cbtPanelCollapsed = localStorage.getItem('cbt_panel_collapsed') !== '0'; } catch(e) {}
   /* v23.9.235: collapse on navigating away from /dash inside this tab, like
      a reload. Since v23.9.229 the dashboard starts COLLAPSED on every page
      load; the same happens when he clicks away from the dashboard view
@@ -5037,30 +5041,42 @@
     _cbtBrandAcObserver = null;
   }
 
-  function cbtCollapsePanelLikeReload() {
-    _cbtPanelCollapsed = true;
-    try { localStorage.setItem('cbt_panel_collapsed', '1'); } catch(e) {}
+  /* v23.9.362: apply exactly the state he left, open or down.
+     Only his manual toggle changes it; route/reload/run paths
+     re-assert this and nothing else. */
+  function cbtApplyPanelStateAsLeft(collapsed) {
+    _cbtPanelCollapsed = !!collapsed;
+    try { localStorage.setItem('cbt_panel_collapsed', collapsed ? '1' : '0'); } catch(e) {}
     var panel = null;
     try { panel = document.getElementById('cbt-panel'); } catch(eP) {}
     if (panel && typeof panel._cbtApplyCollapse === 'function') {
-      try { panel._cbtApplyCollapse(true); } catch(eA) {}
+      try { panel._cbtApplyCollapse(!!collapsed); } catch(eA) {}
       return;
     }
     if (!panel) return;
     try {
-      try { panel.classList.add('cbt-collapsed'); } catch(eCls2) {}
+      try { panel.classList.toggle('cbt-collapsed', !!collapsed); } catch(eCls2) {}
       var body = panel.querySelector('#cbt-body');
-      if (body) { body.style.display = 'none'; body.style.height = '0'; body.style.maxHeight = '0'; body.style.minHeight = '0'; }
       var tabs = panel.querySelector('#cbt-tabs');
-      if (tabs) tabs.style.display = 'none';
       var searchBar = panel.querySelector('#cbt-unified-search');
-      if (searchBar) searchBar.style.display = 'none';
       var drag = panel.querySelector('#cbt-drag-bottom');
-      if (drag) drag.style.display = 'none';
       var btn = panel.querySelector('#cbt-collapse-btn');
-      if (btn) btn.textContent = '▼';
+      if (collapsed) {
+        if (body) { body.style.display = 'none'; body.style.height = '0'; body.style.maxHeight = '0'; body.style.minHeight = '0'; }
+        if (tabs) tabs.style.display = 'none';
+        if (searchBar) searchBar.style.display = 'none';
+        if (drag) drag.style.display = 'none';
+        if (btn) btn.textContent = '▼';
+      } else {
+        if (body) { body.style.display = ''; body.style.height = ''; body.style.maxHeight = ''; body.style.minHeight = ''; }
+        if (tabs) tabs.style.display = '';
+        if (searchBar) searchBar.style.display = '';
+        if (drag) drag.style.display = '';
+        if (btn) btn.textContent = '▲';
+      }
     } catch(eD) {}
   }
+  function cbtCollapsePanelLikeReload() { cbtApplyPanelStateAsLeft(true); }
   var _cbtCatchUpPoll = false; /* one-time bypass of the collapsed guard in pollActiveTasks, set by cbtExpandCatchUp() */
   function cbtIsPanelCollapsed() { return !!_cbtPanelCollapsed; }
   /* v23.9.247: the ▶ Running button and the run flow must never expand
@@ -5082,12 +5098,15 @@
     try { return typeof _afaRunning !== 'undefined' && !!_afaRunning && !_cbtManualExpandDuringRun; } catch(e) { return false; }
   }
   function cbtMountCollapsed() {
+    /* v23.9.362: exactly as left. A run in progress no longer
+       forces collapsed (v247 superseded); unset defaults down. */
     try { if (localStorage.getItem('cbt_panel_collapsed') === '1') return true; } catch(e) {}
-    return cbtRunKeepsPanelCollapsed();
+    try { if (localStorage.getItem('cbt_panel_collapsed') === '0') return false; } catch(e2) {}
+    return true;
   }
   function cbtReassertCollapsedIfWas(wasCollapsed) {
-    if (!wasCollapsed) return;
-    try { cbtCollapsePanelLikeReload(); } catch(e) {}
+    /* v23.9.362: re-assert as left, open or down, both ways. */
+    try { cbtApplyPanelStateAsLeft(!!wasCollapsed); } catch(e) {}
   }
   var WARN_ELAPSED_MIN = 15, ALERT_ELAPSED_MIN = 25;
   var WARN_RATE = 2.1, ALERT_RATE = 1.5;
@@ -5767,6 +5786,9 @@
   }
 
   var activeTab = 'live';
+  /* v23.9.362: selected tab as left, restored on reload. */
+  try { var _cbtSavedTab = localStorage.getItem('cbt_active_tab');
+    if (['live','history','weekly','hof','names'].indexOf(_cbtSavedTab) >= 0) activeTab = _cbtSavedTab; } catch(eTab) {}
 
   var _liveRenderPending = false;
   function requestLiveRender() {
@@ -10226,10 +10248,10 @@
 
     _mountFails = 0;              /* mounted successfully */
     try { applyUiScale(); } catch(ex) {}   /* restore the saved size */
-    /* v23.9.360: final word on mount — if he put it down, it mounts
-       down and stays down (returning from a different page included). */
-    if (cbtMountCollapsed() && typeof _panel2Ref._cbtApplyCollapse === 'function') {
-      try { _panel2Ref._cbtApplyCollapse(true); } catch(eReassert) {}
+    /* v23.9.362: final word on mount — exactly as he left it,
+       open stays open, down stays down (v360 no-bounce kept). */
+    if (typeof _panel2Ref._cbtApplyCollapse === 'function') {
+      try { _panel2Ref._cbtApplyCollapse(cbtMountCollapsed()); } catch(eReassert) {}
     }
 
     /* Only render the tab the user can actually see. Hidden tabs keep their
@@ -10499,11 +10521,18 @@
   function attachPanelEvents(panel2) {
     var unifiedSearch = panel2.querySelector('#cbt-unified-search-input');
     if (unifiedSearch) unifiedSearch.value = dashboardSearchTerm;
+    /* v23.9.362: sync tab classes/views to the tab he left. */
+    try {
+      panel2.querySelectorAll('.cbt-tab').forEach(function(t){ t.classList.toggle('active', t.dataset.tab === activeTab); });
+      var _vids = { live:'cbt-live-view', history:'cbt-history-view', weekly:'cbt-weekly-view', hof:'cbt-hof-view', names:'cbt-names-view' };
+      Object.keys(_vids).forEach(function(k){ var v = panel2.querySelector('#' + _vids[k]); if (v) v.style.display = k === activeTab ? '' : 'none'; });
+    } catch(eTabSync) {}
     panel2.querySelectorAll('.cbt-tab').forEach(function(tab) {
       tab.addEventListener('click', function() {
         panel2.querySelectorAll('.cbt-tab').forEach(function(t){t.classList.remove('active');});
         tab.classList.add('active');
         activeTab = tab.dataset.tab;
+        try { localStorage.setItem('cbt_active_tab', activeTab); } catch(eTabSave) {} /* v23.9.362 */
         /* Keep the same associate query while switching tabs. */
         setDashboardSearchTerm(dashboardSearchTerm);
         document.getElementById('cbt-live-view').style.display    = activeTab==='live'    ? '' : 'none';
@@ -17182,7 +17211,7 @@
          not a persisted pageshow). */
       if (e && e.persisted) {
         lastHandledRoute = null;
-        if (isDashboardView()) { try { cbtCollapsePanelLikeReload(); } catch(eCol) {} }
+        if (isDashboardView()) { try { cbtApplyPanelStateAsLeft(cbtMountCollapsed()); } catch(eCol) {} } /* v23.9.362: Back/Forward keeps it as left */
       }
       if (route === lastHandledRoute) return;
       lastHandledRoute = route;
@@ -17224,13 +17253,13 @@
         _histPushQueued=false;_weeklyPushQueued=false;
         cbtScheduleReportRefresh();
       }
-      if (!isDashboardView()) { try { cbtCollapsePanelLikeReload(); } catch(eC) {} detachMainPanel(); }
+      if (!isDashboardView()) { detachMainPanel(); } /* v23.9.362: task/other page parks it exactly as left, no collapse */
       _fastMountUntil = Date.now() + 15000;
       cbtSchedulePackageFit();
       try { ensureSortAttachment(); } catch(e0) {}
       if (isDashboardView()) {
-        /* v23.9.360: back on /dash — put-down stays down. */
-        if (cbtMountCollapsed()) { try { cbtCollapsePanelLikeReload(); } catch(eStayDown) {} }
+        /* v23.9.362: back on /dash — exactly as he left it. */
+        try { cbtApplyPanelStateAsLeft(cbtMountCollapsed()); } catch(eStayDown) {}
         cbtQuickDashboardMount();
         /* Angular may insert the mount anchor after history changes. Use one
            bounded retry chain, cancelled by a newer route, not a new observer.
