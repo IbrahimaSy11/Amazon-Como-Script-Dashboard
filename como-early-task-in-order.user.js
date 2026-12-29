@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.369
+// @version      23.9.370
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399E2'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399E3'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399E2', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.369');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399E3', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.370');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -5114,7 +5114,17 @@
     try { cbtApplyPanelStateAsLeft(!!wasCollapsed); } catch(e) {}
   }
   var WARN_ELAPSED_MIN = 15, ALERT_ELAPSED_MIN = 25;
-  var WARN_RATE = 2.1, ALERT_RATE = 1.5;
+  /* v23.9.370: associate rates use the same Batch Forwardlooking
+     website basis as Recommended (v368): packages batched (the
+     bags proxy — COMO job data carries no true bag count field:
+     no totalBags/bagsBatched/bagCount anywhere in the payload
+     handling) divided by ACTIVE BATCHING minutes (v361 breaks/
+     gaps excluded, owner rebase, rolling window), judged against
+     the same plan rate. WARN_RATE is the good/warn boundary, so
+     good = at or above plan (2/min), warn = near plan
+     (1.5 to <2), alert = well below plan (<1.5). The label stays
+     Pkgs/min because the numerator is packages, never bags. */
+  var WARN_RATE = CBT_REC_PLAN_RATE, ALERT_RATE = CBT_REC_PLAN_RATE * 0.75;
 
   /* Trusted-rate guardrail.
      COMO packagesBatched is cumulative for the current job. A cumulative
@@ -8304,7 +8314,7 @@
       pkgs: Number(rec.pkgs) || 0,
       elapsedSec: Number(rec.elapsedSec) || 0,
       schema: Number(rec.schema) || HOF_SCHEMA,
-      calc: rec.calc || 'packagesBatched/fullBatchingSpan'
+      calc: rec.calc || 'packagesBatched/activeBatchingMinutes'
     };
     try { cbtInvalidateHofRows(); } catch(e) {}
     if (!batch) hofSaveLatest(latest);
@@ -8343,7 +8353,7 @@
       pkgs: pkgs,
       elapsedSec: elapsedSec,
       schema: HOF_SCHEMA,
-      calc: 'packagesBatched/fullBatchingSpan'
+      calc: 'packagesBatched/activeBatchingMinutes'
     };
     hofMergeLatest(key, rec);
 
@@ -8408,7 +8418,7 @@
       pkgs: Number(rec.pkgs) || 0,
       elapsedSec: Number(rec.elapsedSec) || 0,
       schema: Number(rec.schema) || HOF_SCHEMA,
-      calc: rec.calc || 'packagesBatched/fullBatchingSpan'
+      calc: rec.calc || 'packagesBatched/activeBatchingMinutes'
     };
     try { cbtInvalidateHofRows(); } catch(e) {}
     if (!batch) hofSavePeaks(peaks);
@@ -8446,7 +8456,7 @@
             pkgs: pkgs,
             elapsedSec: elapsedSec,
             schema: HOF_SCHEMA,
-            calc: 'packagesBatched/fullBatchingSpan'
+            calc: 'packagesBatched/activeBatchingMinutes'
           };
           cbtGmRequest({
             method: 'PUT', url: hofUrl(hofRootPath('/peaks/' + key)),
@@ -8464,7 +8474,7 @@
             assoc: assoc, rate: rate, at: ts,
             pkgs: pkgs, elapsedSec: elapsedSec,
             schema: HOF_SCHEMA,
-            calc: 'packagesBatched/fullBatchingSpan'
+            calc: 'packagesBatched/activeBatchingMinutes'
           });
         }
       });
@@ -8620,12 +8630,12 @@
           /* Sync is off: merge locally once for the whole burst instead of
              a full latest-blob parse + save per cart (what hofPushLatest
              did). The sync-on path above keeps its read-before-write. */
-          var rec = {assoc:q.assoc || key, rate:Number(q.rate), at:latestTs, pkgs:Number(q.pkgs)||0, elapsedSec:Number(q.elapsedSec)||0, schema:HOF_SCHEMA, calc:'packagesBatched/fullBatchingSpan'};
+          var rec = {assoc:q.assoc || key, rate:Number(q.rate), at:latestTs, pkgs:Number(q.pkgs)||0, elapsedSec:Number(q.elapsedSec)||0, schema:HOF_SCHEMA, calc:'packagesBatched/activeBatchingMinutes'};
           if (hofMergeLatest(key, rec, latest)) latestChanged = true;
         }
       }
       if (!syncEnabled()) { /* v23.9.243: peaks are local data too — sync only gates the Firebase PUT. Merge the peak locally (hofMergePeak enforces the same qualification: rate/pkgs/sec/schema) so a new personal best is ranked even while sync is off. Previously no new peak was ever recorded. */
-        try { hofMergePeak(key, {assoc:q.assoc, rate:Number(q.rate), at:latestTs, pkgs:Number(q.pkgs)||0, elapsedSec:Number(q.elapsedSec)||0, schema:HOF_SCHEMA, calc:'packagesBatched/fullBatchingSpan'}); } catch(ePeakLocal) {}
+        try { hofMergePeak(key, {assoc:q.assoc, rate:Number(q.rate), at:latestTs, pkgs:Number(q.pkgs)||0, elapsedSec:Number(q.elapsedSec)||0, schema:HOF_SCHEMA, calc:'packagesBatched/activeBatchingMinutes'}); } catch(ePeakLocal) {}
         return; }
       if ((q.pkgs||0) < HOF_MIN_PKGS) return;
       if ((q.elapsedSec||0) < HOF_MIN_SEC) return;
@@ -9095,7 +9105,12 @@
       // A reassignment timestamp is not supplied by this API. Never claim the
       // previous owner's start as the new owner's time; label observation time.
       prior={owner:owner,ownerId:ownerId,generation:generation,apiStart:start,ms:changedOwner&&!newJob&&!newAttempt?now:start,
-        observed:!!(changedOwner&&!newJob&&!newAttempt),baseAt:now,basePkgs:count,lastPkgs:count,lastChangeAt:now,pausedSince:0,pausedAccumMs:0};
+        observed:!!(changedOwner&&!newJob&&!newAttempt),
+        /* v23.9.370: remember a reassignment across later op splits,
+           so the cumulative count is never credited to the new owner. */
+        ownerRebased:!!((changedOwner && !newJob) ||
+          (prior && prior.ownerRebased && !newJob && owner && owner===prior.owner)),
+        baseAt:now,basePkgs:count,lastPkgs:count,lastChangeAt:now,pausedSince:0,pausedAccumMs:0};
       _cbtCurrentAttempts.set(key,prior);
     } else {
       if(!prior.owner && owner)prior.owner=owner;
@@ -9131,7 +9146,17 @@
       prior.observed?'Time since this dashboard observed reassignment; actual assignment time unavailable':
       prior.ms?'Time since current BATCHING attempt started; exact associate assignment time is not supplied':'Current attempt start unavailable';
     var sameSpan=!prior.observed && prior.ms && row.taskStartMs && Math.abs(prior.ms-row.taskStartMs)<1000;
-    if(!sameSpan) {
+    if(!sameSpan && !prior.observed && !prior.ownerRebased &&
+       row.rateSource==='api-full-span' && !row.paused && !(prior.pausedAccumMs>0)) {
+      /* v23.9.370: op split/resume or first sight of a multi-op
+         cart. computeRow already has the website-basis rate —
+         packages batched / active BATCHING minutes, inter-op
+         gaps excluded — so keep it. The old code threw it away
+         here and showed pending, then a delta-only rate since
+         the dashboard noticed, which read worse than the cart's
+         real pace. Owner-rebased carts stay on the delta below:
+         their cumulative count holds the previous owner's work. */
+    } else if(!sameSpan) {
       var minutes=(effectiveNow-prior.baseAt)/60000,delta=count-prior.basePkgs;
       var rate=minutes>=1 && delta>0?delta/minutes:null;
       row.scanRate=rate && isFinite(rate) && rate<=CBT_MAX_VALID_RATE?rate:null;
@@ -9140,7 +9165,8 @@
       /* Frozen / pause-adjusted elapsed with a full-span rate: recompute
          it from the active clock instead of the wall clock (v23.9.361:
          also after resume, not only while paused). */
-      row.scanRate=(row.elapsedSec>30 && count>0)?count/(row.elapsedSec/60):null;
+      var _pausedRate=(row.elapsedSec>30 && count>0)?count/(row.elapsedSec/60):null;
+      row.scanRate=_pausedRate && isFinite(_pausedRate) && _pausedRate<=CBT_MAX_VALID_RATE?_pausedRate:null;
       row.rateSource=row.scanRate!==null?'paused':'pending';
     }
     return row;
@@ -9170,7 +9196,7 @@
     var rateSource = 'pending';
 
     /* Trust the API full-span calculation only when it is physically plausible
-       under the dashboard's existing <=20 bags/min validity ceiling. */
+       under the dashboard's existing <=20 pkgs/min validity ceiling. */
     if (fullRate != null && isFinite(fullRate) && fullRate > 0 &&
         fullRate <= CBT_MAX_VALID_RATE) {
       scanRate = fullRate;
@@ -10765,7 +10791,7 @@
       if (th && document.getElementById('cbt-table') && document.getElementById('cbt-table').contains(th)) {
         var key2=th.dataset.sort;
         /* liveSortKey starts as 'rate', so without the liveSortUser flag the
-           very first Bags/min click fell into the "same key" branch and
+           very first Pkgs/min click fell into the "same key" branch and
            sorted ascending instead of descending. */
         if (liveSortUser && liveSortKey === key2) { liveSortAsc = !liveSortAsc; }
         else { liveSortKey = key2; liveSortAsc = false; liveSortUser = true; }
@@ -10863,7 +10889,7 @@
        remove nodes whose key is gone. Previously any reorder fell back to a
        full setHTML rebuild, which recreated every row (and its listeners /
        focus / hover state) on almost every snapshot, because rows re-sort
-       by bags/min as rates change. The full-rebuild fallback in renderLive
+       by pkgs/min as rates change. The full-rebuild fallback in renderLive
        is kept only when this patch cannot validate a row.
        v23.9.225 (audit I1/I2): the patch never compared the associate name
        or cart ref, so a reused cart ref kept showing the old cart's identity
@@ -10962,7 +10988,7 @@
     /* v23.9.223: liveAttemptKeys is built in the rows pass above, so
        taskCache is walked once per render instead of twice. */
     _cbtCurrentAttempts.forEach(function(v,k){if(!liveAttemptKeys.has(k))_cbtCurrentAttempts.delete(k);});
-    /* While the user is explicitly sorting by Bags/min, the LOW-first
+    /* While the user is explicitly sorting by Pkgs/min, the LOW-first
        grouping is suspended — otherwise LOW rows stayed pinned at the top in
        their own fixed order and clicking the column appeared to do nothing.
        Every other time, LOW batchers still float to the top as before. */
@@ -11013,8 +11039,8 @@
       var rateTxt=r.scanRate!=null?r.scanRate.toFixed(1):'\u2014';
       var rateTitle =
         r.rateSource==='paused' ? 'Paused — no package batched for 3+ minutes; elapsed is frozen until work resumes' :
-        r.rateSource==='api-full-span' ? 'Rate: packages batched / full BATCHING elapsed time' :
-        r.rateSource==='observed-delta' ? 'Rate fallback: package increase observed by this dashboard' :
+        r.rateSource==='api-full-span' ? 'Rate: packages batched / active BATCHING minutes (plan 2/min)' :
+        r.rateSource==='observed-delta' ? 'Rate: package increase / active minutes observed by this dashboard (plan 2/min)' :
         r.rateSource==='invalid-api-span' ? 'Rate hidden: API timing/count combination produced an invalid spike' :
         'Rate pending until enough trusted timing/progress is available';
       var slow=!!(r.scanRate!==null&&r.scanRate<ALERT_RATE&&r.elapsedSec>120&&!r.paused);
@@ -11150,7 +11176,15 @@
           if(e.startAt!=null){
             var start=Number(e.startAt);
             if(!isFinite(start) || start<=0 || start>=at){excluded++;return;}
-            sec=(at-start)/1000;
+            /* v23.9.370: e.sec is ACTIVE batching seconds (v361:
+               inter-op gaps/breaks already excluded when recorded).
+               The old line overwrote it with the wall-clock span,
+               re-including every break in Today/Weekly rates while
+               Live/history/Fastest excluded it. Keep the active
+               seconds, clamped to the span; only a missing/invalid
+               sec falls back to the span. */
+            var _spanSec=(at-start)/1000;
+            if(!isFinite(sec) || sec<=0 || sec>_spanSec) sec=_spanSec;
           }
           var rate=pkgs*60/sec;
           if (!isFinite(at) || at<=0 || at>nowWall + 5*60*1000 || isNaN(new Date(at).getTime()) ||
@@ -11746,7 +11780,7 @@
         var name = (d.associateId||d.associate||d.driverAssignment||d.shortClientRef||'').toLowerCase();
         if (name.indexOf(term) !== -1 && !seen.has(name)) {
           seen.add(name);
-          var r = computeRow(d);
+          var r = cbtComputeLiveRow(d); /* v23.9.370: same live rate as the Live table (owner rebase/pause included), not computeRow alone */
           var displayName = d.associateId||d.associate||d.driverAssignment||d.shortClientRef||'—';
           var rc = !r.scanRate?'color:#aaa':r.scanRate>=WARN_RATE?'color:#2a9d2a':r.scanRate>=ALERT_RATE?'color:#e6a817':'color:#cc0000';
           html += '<div class="cbt-tp-row"><span class="cbt-tp-row-name">' + String(displayName).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;') + '</span><span class="cbt-tp-row-mid"></span><span class="cbt-tp-row-rate" style="' + rc + ';">' + (r.scanRate?r.scanRate.toFixed(1):'—') + '</span></div>';
@@ -17603,7 +17637,11 @@
     taskCache.forEach(function(d){
       if (!cbtIsLiveBatch(d) || cbtAssociateKey(d.associateId || d.associate || d.driverAssignment || '')!==key) return;
       var row=cbtComputeLiveRow(d), count=Number(d.packagesBatched);
-      if (isFinite(count) && count>0 && isFinite(row.elapsedSec) && row.elapsedSec>0 && row.scanRate!=null && row.scanRate<=CBT_MAX_VALID_RATE) { pkgs+=count;sec+=row.elapsedSec; }
+      /* v23.9.370: effective packages = Live rate x active minutes,
+         not the cumulative count — after an owner rebase the count
+         still holds the previous owner's packages while Live shows
+         the delta rate, and the two disagreed. */
+      if (isFinite(count) && count>0 && isFinite(row.elapsedSec) && row.elapsedSec>0 && row.scanRate!=null && row.scanRate<=CBT_MAX_VALID_RATE) { pkgs+=row.scanRate*(row.elapsedSec/60);sec+=row.elapsedSec; }
     });
     return sec>0?pkgs/(sec/60):null;
   }
@@ -18035,7 +18073,7 @@
      name that is not batching never shows, even
      if it is in history/archive/autocomplete.
      Rows: highlighted name, cart ref, elapsed,
-     packages batched, bags/min. Empty box shows
+     packages batched, pkgs/min. Empty box shows
      only the batching-now count. Associate
      results scroll in their own capped area; the
      two searches are independent. Bar + results
