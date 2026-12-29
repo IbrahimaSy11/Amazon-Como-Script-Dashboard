@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.384
+// @version      23.9.385
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399F1'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399F2'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399F1', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.384');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399F2', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.385');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -903,6 +903,20 @@
       text-align: center !important;
     }
     .etf-cells-hidden { visibility: hidden !important; }
+    /* v23.9.385: Time Left + Actual Due header titles SHOW
+       (user Dec 29, 2026 5:15pm photo: native titles show,
+       ours blank over showing values), each in its own
+       reserved fixed 140px space, centered, full visible,
+       never move/squeeze. Header cells can never be
+       hidden in place like excluded-section task rows. */
+    .job-card-header .etf-col-cell,
+    .job-card-header .etf-due-cell {
+      visibility: visible !important; opacity: 1 !important;
+    }
+    .job-card-header .etf-col-header {
+      visibility: visible !important; opacity: 1 !important;
+      overflow: visible; white-space: nowrap;
+    }
     html:has(div.container-fluid.job-cards) { scrollbar-gutter: stable; }
     /* v23.9.384: native titles/columns left exactly how
        COMO had them (user Dec 29, 2026 5:11pm: titles not
@@ -4487,10 +4501,41 @@
     } else if (!cell.parentNode) {
       row.appendChild(cell);
     }
-    if (isHeader && !cell.querySelector('.etf-col-header')) {
-      cell.innerHTML = '<span class="etf-col-header">Actual Due</span>';
-    }
+    if (isHeader) cbtEnsureHeaderTitle(cell, 'Actual Due');
     return cell;
+  }
+
+  /* v23.9.385: a header title cell shows its exact title,
+     unhidden, in its own reserved fixed space. An existing
+     but emptied/hidden title span is healed, not trusted
+     (the old existence-only check left it blank forever).
+     Steady state: zero writes. */
+  function cbtEnsureHeaderTitle(cell, title) {
+    if (!cell) return;
+    try {
+      if (cell.classList && cell.classList.contains('etf-cells-hidden')) {
+        cell.classList.remove('etf-cells-hidden');
+      }
+      var span = cell.querySelector ? cell.querySelector('.etf-col-header') : null;
+      var want = title === 'Time Left'
+        ? '<span class="etf-col-header"><span class="etf-col-title-wrap">Time Left</span></span>'
+        : '<span class="etf-col-header">Actual Due</span>';
+      if (!span || (span.textContent || '').trim() !== title) {
+        cell.innerHTML = want;
+        span = cell.querySelector ? cell.querySelector('.etf-col-header') : null;
+      }
+      [cell, span].forEach(function(el){
+        if (!el || !el.style || !el.style.setProperty) return;
+        if (el.style.getPropertyValue &&
+            el.style.getPropertyValue('visibility') !== 'visible') {
+          el.style.setProperty('visibility', 'visible', 'important');
+        }
+        if (el.style.getPropertyValue &&
+            el.style.getPropertyValue('opacity') !== '1') {
+          el.style.setProperty('opacity', '1', 'important');
+        }
+      });
+    } catch(eHeaderTitle) {}
   }
 
   function injectRowTimer(row) {
@@ -4563,9 +4608,7 @@
       cbtEnsureDueCell(row, existingCol, isHeader, phDriverCol);
       if (existingCol) {
         if (isHeader) {
-          if (!existingCol.querySelector('.etf-col-title-wrap')) {
-            existingCol.innerHTML = '<span class="etf-col-header"><span class="etf-col-title-wrap">Time Left</span></span>';
-          }
+          cbtEnsureHeaderTitle(existingCol, 'Time Left');
         } else {
           var phEl = existingCol.querySelector('.etf-timeleft');
           if (!phEl) {
@@ -4597,9 +4640,7 @@
         cbtDriverAssignmentCol(row, isHeader));
       cbtSyncDueWidth(btCol, dueCol);
       if (isHeader) {
-        if (!existingCol.querySelector('.etf-col-title-wrap')) {
-          existingCol.innerHTML = '<span class="etf-col-header"><span class="etf-col-title-wrap">Time Left</span></span>';
-        }
+        cbtEnsureHeaderTitle(existingCol, 'Time Left');
         syncTimeLeftTypography(btCol, existingCol, true);
         syncTimeLeftTypography(btCol, dueCol, true);
         return;
@@ -4820,7 +4861,15 @@
   function refreshTimerHost(host) {
     if (!host || !host.isConnected) return;
 
-    if (isInExcludedSection(host)) {
+    /* v23.9.385: the header host is never an excluded
+       section. Judging it excluded hid its Time Left/
+       Actual Due title cells in place (space kept, titles
+       invisible — Dec 29, 2026 5:15pm photo) and blocked
+       the only unhide/title path, while task rows below
+       showed their values. */
+    var isHeaderHost = !!(host.matches &&
+      host.matches('div.row.job-card-header'));
+    if (!isHeaderHost && isInExcludedSection(host)) {
       /* v23.9.379: hide in place, keeping the reserved
          space — removing the cells and re-adding them when
          section detection flipped moved the page in/out.
