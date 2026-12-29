@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.386
+// @version      23.9.387
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399F3'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399F4'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399F3', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.386');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399F4', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.387');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -854,12 +854,19 @@
        header/row (blank on correct-time carts), so the time
        appearing can never move the screen. No col- class: the
        Batch Target column finders must never mistake it. */
+    /* v23.9.387: Actual Due own separated space, moved
+       right with a clear 22px gap after Time Left (user
+       Dec 29, 2026 5:28pm photo: values touching,
+       "10 min le 5:30 PM"). min-width locked to the
+       same px so the live flex row can never squeeze
+       it, overflow visible so the time never truncates. */
     .etf-due-cell {
-      flex: 0 0 140px !important; width: 140px !important;
-      min-width: 0 !important; max-width: 140px !important;
-      float: left; position: relative; z-index: 1; overflow: hidden;
+      flex: 0 0 155px !important; width: 155px !important;
+      min-width: 155px !important; max-width: 155px !important;
+      margin-left: 22px !important;
+      float: left; position: relative; z-index: 1; overflow: visible;
       display: flex; align-items: center; justify-content: center;
-      text-align: center; padding-left: 8px; padding-right: 8px;
+      text-align: center; padding-left: 10px; padding-right: 10px;
       box-sizing: border-box;
     }
     .etf-due-cell .etf-col-header {
@@ -886,10 +893,15 @@
        their space; and the page scrollbar gutter is always
        reserved on the job-cards page so the scrollbar
        appearing/disappearing cannot change the width. */
+    /* v23.9.387: Time Left own separated fixed 175px
+       space — wide enough for the full "10 min left"
+       at Batch Target size, min-width locked so it
+       cannot squeeze, overflow visible, no truncation. */
     .etf-col-cell {
-      flex: 0 0 140px !important; width: 140px !important;
-      min-width: 0 !important; max-width: 140px !important;
-      box-sizing: border-box; overflow: hidden;
+      flex: 0 0 175px !important; width: 175px !important;
+      min-width: 175px !important; max-width: 175px !important;
+      box-sizing: border-box; overflow: visible;
+      padding-left: 10px; padding-right: 10px;
     }
     .etf-col-cell, .etf-due-cell {
       transition: none !important; animation: none !important;
@@ -901,6 +913,10 @@
     .etf-col-cell .etf-col-header, .etf-due-cell .etf-col-header {
       display: block; width: 100%; margin: 0 auto;
       text-align: center !important;
+      /* v23.9.387: full value always visible, never
+         clipped to "10 min le" against Actual Due. */
+      overflow: visible !important; text-overflow: clip !important;
+      white-space: nowrap;
     }
     .etf-cells-hidden { visibility: hidden !important; }
     /* v23.9.385: Time Left + Actual Due header titles SHOW
@@ -930,7 +946,7 @@
       pointer-events: none; z-index: 900;
     }
     .cbt-own-title {
-      position: fixed; width: 140px; box-sizing: border-box;
+      position: fixed; width: 175px; box-sizing: border-box;
       display: flex; align-items: center; justify-content: center;
       text-align: center; white-space: nowrap; overflow: visible;
       visibility: visible !important; opacity: 1 !important;
@@ -4003,6 +4019,7 @@
           row.classList.contains('job-card-header'));
         cbtSyncDueWidth(found.col, dueCol);
       }
+      if (timeCol) cbtSyncTimeLeftWidth(timeCol);
     });
   }
 
@@ -4433,19 +4450,44 @@
      anything. Steady state writes nothing. */
   var _cbtDueWidthLock = { px: 140, candidate: 0, candidateCount: 0 };
   function cbtSyncDueWidth(btCol, dueCol) {
-    /* v23.9.384: only our Actual Due cell, fixed 140px
-       reserved space, centered, never moves. Native
-       columns untouched. Steady state zero writes. */
+    /* v23.9.387: only our Actual Due cell, own separated
+       fixed 155px space with a 22px gap after Time Left,
+       centered, never moves/squeezes. Native columns
+       untouched. Steady state zero writes. */
     if (!dueCol || !dueCol.style) return;
     try {
-      var px = '140px';
+      var px = '155px';
       if (dueCol.style.getPropertyValue &&
-          dueCol.style.getPropertyValue('width') === px) return;
+          dueCol.style.getPropertyValue('width') === px &&
+          dueCol.style.getPropertyValue('margin-left') === '22px') return;
       dueCol.style.setProperty('flex', '0 0 ' + px, 'important');
       dueCol.style.setProperty('width', px, 'important');
-      dueCol.style.setProperty('min-width', '0', 'important');
+      dueCol.style.setProperty('min-width', px, 'important');
       dueCol.style.setProperty('max-width', px, 'important');
+      dueCol.style.setProperty('margin-left', '22px', 'important');
     } catch(eDueW) {}
+  }
+
+  /* v23.9.387: Time Left own separated fixed 175px
+     space, inline-locked like Actual Due so a reused
+     row heals and the live flex row cannot squeeze
+     "10 min left" into "10 min le". Steady zero writes.
+     Bootstrap's col-lg-2 percentage class is stripped
+     from OUR cell only — it fought the fixed width. */
+  function cbtSyncTimeLeftWidth(timeCol) {
+    if (!timeCol || !timeCol.style) return;
+    try {
+      if (timeCol.classList && timeCol.classList.contains('col-lg-2')) {
+        timeCol.classList.remove('col-lg-2');
+      }
+      var px = '175px';
+      if (timeCol.style.getPropertyValue &&
+          timeCol.style.getPropertyValue('width') === px) return;
+      timeCol.style.setProperty('flex', '0 0 ' + px, 'important');
+      timeCol.style.setProperty('width', px, 'important');
+      timeCol.style.setProperty('min-width', px, 'important');
+      timeCol.style.setProperty('max-width', px, 'important');
+    } catch(eTlW) {}
   }
 
   /* v23.9.384: heal a row reused from v381-v383 — remove
@@ -4749,7 +4791,7 @@
          that column; until then it shows the "—" placeholder. */
       if (!existingCol) {
         existingCol = document.createElement('div');
-        existingCol.className = 'col-lg-2 etf-col-cell';
+        existingCol.className = 'etf-col-cell';
         existingCol.style.cssText = 'padding-left:5px;padding-right:5px;';
         row.appendChild(existingCol);
       }
@@ -4761,6 +4803,7 @@
             existingCol.nextElementSibling.classList.contains('etf-due-cell'))) {
         phDriverCol.parentNode.insertBefore(existingCol, phDriverCol);
       }
+      cbtSyncTimeLeftWidth(existingCol);
       cbtEnsureDueCell(row, existingCol, isHeader, phDriverCol);
       if (existingCol) {
         if (isHeader) {
@@ -4794,6 +4837,7 @@
       }
       var dueCol = cbtEnsureDueCell(row, existingCol, isHeader,
         cbtDriverAssignmentCol(row, isHeader));
+      cbtSyncTimeLeftWidth(existingCol);
       cbtSyncDueWidth(btCol, dueCol);
       if (isHeader) {
         cbtEnsureHeaderTitle(existingCol, 'Time Left');
@@ -4820,7 +4864,7 @@
       return;
     }
     var newCol = document.createElement('div');
-    newCol.className = 'col-lg-2 etf-col-cell';
+    newCol.className = 'etf-col-cell';
     newCol.style.cssText = 'padding-left:5px;padding-right:5px;';
     if (isHeader) {
       newCol.innerHTML = '<span class="etf-col-header"><span class="etf-col-title-wrap">Time Left</span></span>';
@@ -4838,6 +4882,7 @@
     if (btCol.parentNode) btCol.parentNode.insertBefore(newCol, btCol.nextSibling);
     var dueCol = cbtEnsureDueCell(row, newCol, isHeader,
       cbtDriverAssignmentCol(row, isHeader));
+    cbtSyncTimeLeftWidth(newCol);
     cbtSyncDueWidth(btCol, dueCol);
     if (!isHeader) cbtSyncDueSpan(row, dueCol, btMs, true);
     syncTimeLeftTypography(btCol, newCol, isHeader);
@@ -4976,7 +5021,13 @@
   }
 
   function tickTimers() {
-    if (document.hidden || !isDashboardView()) return;
+    /* v23.9.387: own titles only on /dash — hide
+       immediately on jobdetails/any other page (user
+       Dec 29, 2026 5:29pm photo). The old early return
+       ran before any hide, so the fixed overlay stayed
+       over the jobdetails page. */
+    if (!isDashboardView()) { cbtHideOwnTitles(); return; }
+    if (document.hidden) return;
     try { cbtTimerHostPass(true); } catch(eTick) {}
     /* v23.9.386: own titles heal/realign on the 1s tick. */
     try { cbtEnsureOwnTitles(); } catch(eOwnTick) {}
@@ -18447,6 +18498,8 @@
         _histPushQueued=false;_weeklyPushQueued=false;
         cbtScheduleReportRefresh();
       }
+      /* v23.9.387: own titles hide immediately off /dash */
+      if (!isDashboardView()) { try { cbtHideOwnTitles(); } catch(eOwnRoute) {} }
       if (!isDashboardView()) { detachMainPanel(); } /* v23.9.362: task/other page parks it exactly as left, no collapse */
       _fastMountUntil = Date.now() + 15000;
       cbtSchedulePackageFit();
