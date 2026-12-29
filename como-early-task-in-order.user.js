@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.383
+// @version      23.9.384
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399F0'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399F1'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399F0', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.383');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399F1', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.384');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -855,8 +855,8 @@
        appearing can never move the screen. No col- class: the
        Batch Target column finders must never mistake it. */
     .etf-due-cell {
-      flex: 0 0 11% !important; width: 11% !important;
-      min-width: 0 !important; max-width: 11% !important;
+      flex: 0 0 140px !important; width: 140px !important;
+      min-width: 0 !important; max-width: 140px !important;
       float: left; position: relative; z-index: 1; overflow: hidden;
       display: flex; align-items: center; justify-content: center;
       text-align: center; padding-left: 8px; padding-right: 8px;
@@ -887,8 +887,8 @@
        reserved on the job-cards page so the scrollbar
        appearing/disappearing cannot change the width. */
     .etf-col-cell {
-      flex: 0 0 11% !important; width: 11% !important;
-      min-width: 0 !important; max-width: 11% !important;
+      flex: 0 0 140px !important; width: 140px !important;
+      min-width: 0 !important; max-width: 140px !important;
       box-sizing: border-box; overflow: hidden;
     }
     .etf-col-cell, .etf-due-cell {
@@ -904,36 +904,11 @@
     }
     .etf-cells-hidden { visibility: hidden !important; }
     html:has(div.container-fluid.job-cards) { scrollbar-gutter: stable; }
-    /* v23.9.381: EVERY task-list title gets its own fixed
-       reserved space, like Time Left/Actual Due (user
-       Dec 29, 2026 4:43pm: Destination Cart, Task
-       Assignment, and all the other titles basically).
-       Native columns were Bootstrap col-lg-* flex %, which
-       grew/shrank as cells/rows came and went and moved
-       the dashboard. cbtLockNativeColumns sets each native
-       column once to a fixed px width by title and never
-       recalculates it; this class keeps it from squeezing,
-       transitioning, or wrapping, and header titles stay
-       centered on one line, full title visible. */
-    /* v23.9.382: percent shares (set inline by
-       cbtLockNativeColumns, normalized to exactly 100%)
-       replace v381 fixed px, which overflowed the real
-       9-column row and squeezed/overlapped titles (user
-       Dec 29, 2026 4:45pm photo). Row fits its container,
-       every title own space, one line, no overlap. */
-    .cbt-fixed-row {
-      flex-wrap: nowrap !important; width: 100% !important;
-      max-width: 100% !important; box-sizing: border-box;
-    }
-    .cbt-fixed-col {
-      box-sizing: border-box; overflow: hidden;
-      padding-left: 4px; padding-right: 4px;
-      transition: none !important; animation: none !important;
-    }
-    .cbt-fixed-col-title {
-      text-align: center !important; white-space: nowrap;
-      overflow: hidden; text-overflow: clip;
-    }
+    /* v23.9.384: native titles/columns left exactly how
+       COMO had them (user Dec 29, 2026 5:11pm: titles not
+       showing, "leave the title how it was"). v381/v382
+       native locking removed; only our Time Left/Actual
+       Due cells above keep fixed reserved space. */
 
     /* ══════════════════════════════════════
        BATCHER TIMER PANEL — main board
@@ -4424,28 +4399,46 @@
      anything. Steady state writes nothing. */
   var _cbtDueWidthLock = { px: 140, candidate: 0, candidateCount: 0 };
   function cbtSyncDueWidth(btCol, dueCol) {
-    /* v23.9.382: Actual Due own reserved percent share of
-       the row (normalized with every other column to
-       exactly 100% by cbtLockNativeColumns), never a fixed
-       px that can overflow/squeeze the row. Number size
-       still matches Batch Target typography. Steady state
-       zero writes. */
+    /* v23.9.384: only our Actual Due cell, fixed 140px
+       reserved space, centered, never moves. Native
+       columns untouched. Steady state zero writes. */
     if (!dueCol || !dueCol.style) return;
     try {
-      if (dueCol.parentNode) {
-        cbtLockNativeColumns(dueCol.parentNode,
-          !!(dueCol.parentNode.classList &&
-             dueCol.parentNode.classList.contains('job-card-header')));
-        return;
-      }
-      var pct = '11%';
+      var px = '140px';
       if (dueCol.style.getPropertyValue &&
-          dueCol.style.getPropertyValue('width') === pct) return;
-      dueCol.style.setProperty('flex', '0 0 ' + pct, 'important');
-      dueCol.style.setProperty('width', pct, 'important');
+          dueCol.style.getPropertyValue('width') === px) return;
+      dueCol.style.setProperty('flex', '0 0 ' + px, 'important');
+      dueCol.style.setProperty('width', px, 'important');
       dueCol.style.setProperty('min-width', '0', 'important');
-      dueCol.style.setProperty('max-width', pct, 'important');
+      dueCol.style.setProperty('max-width', px, 'important');
     } catch(eDueW) {}
+  }
+
+  /* v23.9.384: heal a row reused from v381-v383 — remove
+     the native-locking classes/inline percent widths so
+     native titles show exactly how COMO had them. Rows
+     never locked: zero writes. Our own cells keep their
+     fixed space (CSS/inline 140px). */
+  function cbtHealNativeColumns(row) {
+    try {
+      if (row.classList && row.classList.contains('cbt-fixed-row')) {
+        row.classList.remove('cbt-fixed-row');
+      }
+      Array.from(row.querySelectorAll(':scope > div')).forEach(function(col){
+        if (!col.classList) return;
+        var locked = col.classList.contains('cbt-fixed-col') ||
+                     col.classList.contains('cbt-fixed-col-title');
+        if (!locked) return;
+        col.classList.remove('cbt-fixed-col');
+        col.classList.remove('cbt-fixed-col-title');
+        if (col.style && col.style.removeProperty) {
+          col.style.removeProperty('flex');
+          col.style.removeProperty('width');
+          col.style.removeProperty('min-width');
+          col.style.removeProperty('max-width');
+        }
+      });
+    } catch(eHealCols) {}
   }
 
   /* Native Driver Assignment column: header row matches its
@@ -4500,94 +4493,6 @@
     return cell;
   }
 
-  /* v23.9.382: every task-list column gets its own
-     reserved percent share of the row by title role,
-     normalized so all shares sum to exactly 100% of the
-     available width (user Dec 29, 2026 4:45pm photo:
-     v381 fixed px assumed 4 native columns; the real row
-     — Id, packages count, Destination Cart, Task
-     Assignment, Batch Target, Time Left, Actual Due,
-     Driver Assignment, Progress — overflowed, titles
-     squeezed/overlapped, Time Left title vanished).
-     Task rows map the heading label index onto native
-     columns (own Time Left/Actual Due filtered out, like
-     Batch Target/Driver Assignment); before the heading
-     streams in, index presets match the photo order.
-     Shares are set once per column set and only rewritten
-     when they actually change: steady state zero writes,
-     nothing moves in/out through live updates, new
-     carts, reload, PPST fill, or sorting. */
-  function cbtColShare(label, idx, nativeCount) {
-    var key = String(label || '').replace(/\s+/g, ' ').trim().toLowerCase();
-    if (key) {
-      if (/^id$/.test(key)) return 8;
-      if (/package|count|quantity|pkgs|^#$/.test(key)) return 5;
-      if (/destination/.test(key)) return 11;
-      if (/^cart/.test(key)) return 8;
-      if (/task\s*assignment/.test(key)) return 13;
-      if (/batch\s*target/.test(key)) return 11;
-      if (/driver\s*assignment/.test(key)) return 13;
-      if (/progress/.test(key)) return 17;
-      return 10;
-    }
-    var presets = nativeCount >= 7
-      ? [8, 5, 11, 13, 11, 13, 17]
-      : [11, 13, 11, 13, 17, 10, 10];
-    return presets[idx] || 10;
-  }
-  function cbtLockNativeColumns(row, isHeader) {
-    try {
-      if (row.classList && row.classList.add &&
-          !row.classList.contains('cbt-fixed-row')) {
-        row.classList.add('cbt-fixed-row');
-      }
-      var native = Array.from(row.querySelectorAll(':scope > div[class*="col-"]'))
-        .filter(function(col){ return !col.classList.contains('etf-col-cell') && !col.classList.contains('etf-due-cell'); });
-      var own = Array.from(row.querySelectorAll(':scope > .etf-col-cell, :scope > .etf-due-cell'));
-      if (!native.length && !own.length) return;
-      var labels = null;
-      if (!isHeader) {
-        var heading = document.querySelector('div.row.job-card-header');
-        if (heading) {
-          labels = Array.from(heading.querySelectorAll(':scope > div[class*="col-"]'))
-            .filter(function(col){ return !col.classList.contains('etf-col-cell') && !col.classList.contains('etf-due-cell'); });
-        }
-      }
-      var entries = native.map(function(col, i){
-        var label = isHeader ? (col.textContent || '')
-          : (labels && labels[i] ? (labels[i].textContent || '') : '');
-        return { col: col, share: cbtColShare(label, i, native.length), title: isHeader };
-      });
-      own.forEach(function(col){
-        entries.push({ col: col, share: 11, title: false });
-      });
-      var total = entries.reduce(function(a, e){ return a + e.share; }, 0) || 1;
-      var pcts = entries.map(function(e){
-        return Math.round(e.share / total * 10000) / 100;
-      });
-      var drift = Math.round((100 - pcts.reduce(function(a, p){ return a + p; }, 0)) * 100) / 100;
-      if (drift && pcts.length) {
-        var big = pcts.indexOf(Math.max.apply(null, pcts));
-        pcts[big] = Math.round((pcts[big] + drift) * 100) / 100;
-      }
-      entries.forEach(function(e, i){
-        var col = e.col, pct = pcts[i].toFixed(2) + '%';
-        if (col.classList && col.classList.add) {
-          if (!col.classList.contains('cbt-fixed-col')) col.classList.add('cbt-fixed-col');
-          if (e.title && !col.classList.contains('cbt-fixed-col-title')) {
-            col.classList.add('cbt-fixed-col-title');
-          }
-        }
-        if (!col.style || !col.style.getPropertyValue || !col.style.setProperty) return;
-        if (col.style.getPropertyValue('width') === pct) return;
-        col.style.setProperty('flex', '0 0 ' + pct, 'important');
-        col.style.setProperty('width', pct, 'important');
-        col.style.setProperty('min-width', '0', 'important');
-        col.style.setProperty('max-width', pct, 'important');
-      });
-    } catch(eLockCols) {}
-  }
-
   function injectRowTimer(row) {
     /* v23.9.379: cells hidden in place while the row sat in
        an excluded section come back by unhiding — same
@@ -4611,8 +4516,8 @@
       existingCols[duplicateIndex].remove();
     }
     var isHeader = row.classList.contains('job-card-header');
-    /* v23.9.381: every title/column own fixed space. */
-    cbtLockNativeColumns(row, isHeader);
+    /* v23.9.384: native titles left how they were. */
+    cbtHealNativeColumns(row);
     if (isHeader && existingCol) {
       try {
         var clockIcon = existingCol.querySelector('.etf-col-icon');
@@ -4681,7 +4586,6 @@
           }
         }
       }
-      cbtLockNativeColumns(row, isHeader);
       return;
     }
     var btCol  = found.col;
@@ -4698,7 +4602,6 @@
         }
         syncTimeLeftTypography(btCol, existingCol, true);
         syncTimeLeftTypography(btCol, dueCol, true);
-        cbtLockNativeColumns(row, isHeader);
         return;
       }
       var rawMatch = (btCol.textContent || '').match(/\d{1,2}:\d{2}\s*(?:AM|PM)/i);
@@ -4717,7 +4620,6 @@
       syncTimeLeftTypography(btCol, existingCol, false);
       syncTimeLeftTypography(btCol, dueCol, false);
       cbtSyncDueSpan(row, dueCol, updatedTarget, true);
-      cbtLockNativeColumns(row, isHeader);
       return;
     }
     var newCol = document.createElement('div');
@@ -4743,7 +4645,6 @@
     if (!isHeader) cbtSyncDueSpan(row, dueCol, btMs, true);
     syncTimeLeftTypography(btCol, newCol, isHeader);
     syncTimeLeftTypography(btCol, dueCol, isHeader);
-    cbtLockNativeColumns(row, isHeader);
   }
 
   /* Hoisted: this was a literal inside a doubly-nested loop that runs for
