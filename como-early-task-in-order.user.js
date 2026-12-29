@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.388
+// @version      23.9.390
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399F5'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399F7'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399F5', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.388');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399F7', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.390');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -842,35 +842,20 @@
        Time Left cell before the countdown — between the Batch
        Target and Time Left columns, no new column/header, and
        rows without it are untouched. */
-    /* v23.9.383: Actual Due time text always gray, never
-       changes color going late or overdue (user Dec 29,
-       2026 4:48pm; supersedes v380 normal/orange/red). */
     .etf-due {
-      font-size: inherit; font-weight: inherit; color: #808080;
-      font-family: inherit;
+      font-size: inherit; font-weight: 700; color: #e3b341;
+      font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
       white-space: nowrap;
     }
     /* v23.9.374: Actual Due tile — reserved fixed width in EVERY
        header/row (blank on correct-time carts), so the time
        appearing can never move the screen. No col- class: the
        Batch Target column finders must never mistake it. */
-    /* v23.9.387: Actual Due own separated space, moved
-       right with a clear 22px gap after Time Left (user
-       Dec 29, 2026 5:28pm photo: values touching,
-       "10 min le 5:30 PM"). min-width locked to the
-       same px so the live flex row can never squeeze
-       it, overflow visible so the time never truncates. */
     .etf-due-cell {
-      flex: 0 0 155px !important; width: 155px !important;
-      min-width: 155px !important; max-width: 155px !important;
-      margin-left: 22px !important;
-      float: left; position: relative; z-index: 1; overflow: visible;
+      flex: 0 0 118px; width: 118px; min-width: 118px; max-width: 118px;
       display: flex; align-items: center; justify-content: center;
-      text-align: center; padding-left: 10px; padding-right: 10px;
+      text-align: center; padding-left: 5px; padding-right: 5px;
       box-sizing: border-box;
-    }
-    .etf-due-cell .etf-col-header {
-      overflow: hidden; text-overflow: clip; letter-spacing: normal;
     }
     .etf-col-header {
       font-size: inherit; font-weight: 400; color: #333;
@@ -884,92 +869,6 @@
       transform: translateY(-50%); line-height: 1;
     }
     .etf-col-cell { display: flex; align-items: center; justify-content: center; text-align: center; }
-    /* v23.9.379: stop the page moving in/out (user Dec 29,
-       2026 4:27pm). Time Left gets the same fixed reserved
-       width as Actual Due (was col-lg-2 flex %, which grew
-       and shrank as cells/rows came and went); neither cell
-       ever transitions; the due span keeps its height when
-       blank; excluded-section cells hide in place keeping
-       their space; and the page scrollbar gutter is always
-       reserved on the job-cards page so the scrollbar
-       appearing/disappearing cannot change the width. */
-    /* v23.9.387: Time Left own separated fixed 175px
-       space — wide enough for the full "10 min left"
-       at Batch Target size, min-width locked so it
-       cannot squeeze, overflow visible, no truncation. */
-    .etf-col-cell {
-      flex: 0 0 175px !important; width: 175px !important;
-      min-width: 175px !important; max-width: 175px !important;
-      box-sizing: border-box; overflow: visible;
-      padding-left: 10px; padding-right: 10px;
-    }
-    .etf-col-cell, .etf-due-cell {
-      transition: none !important; animation: none !important;
-    }
-    .etf-due { display: inline-block; min-height: 1em; }
-    /* v23.9.379 (4:29pm): time writing centered in the
-       middle of both tiles, header and numbers alike. */
-    .etf-col-cell .etf-timeleft, .etf-due-cell .etf-due,
-    .etf-col-cell .etf-col-header, .etf-due-cell .etf-col-header {
-      display: block; width: 100%; margin: 0 auto;
-      text-align: center !important;
-      /* v23.9.387: full value always visible, never
-         clipped to "10 min le" against Actual Due. */
-      overflow: visible !important; text-overflow: clip !important;
-      white-space: nowrap;
-    }
-    .etf-cells-hidden { visibility: hidden !important; }
-    /* v23.9.385: Time Left + Actual Due header titles SHOW
-       (user Dec 29, 2026 5:15pm photo: native titles show,
-       ours blank over showing values), each in its own
-       reserved fixed 140px space, centered, full visible,
-       never move/squeeze. Header cells can never be
-       hidden in place like excluded-section task rows. */
-    .job-card-header .etf-col-cell,
-    .job-card-header .etf-due-cell {
-      visibility: visible !important; opacity: 1 !important;
-    }
-    .job-card-header .etf-col-header {
-      visibility: visible !important; opacity: 1 !important;
-      overflow: visible; white-space: nowrap;
-    }
-    html:has(div.container-fluid.job-cards) { scrollbar-gutter: stable; }
-    /* v23.9.386: own Time Left + Actual Due titles (user
-       Dec 29, 2026 5:21pm: titles still not showing).
-       Native-header injection does not render live, so
-       these are OUR fixed overlay cells aligned above
-       the value columns, each own fixed 140px reserved
-       space, centered, always visible, never move the
-       page (fixed + pointer-events none). */
-    #cbt-own-titles {
-      position: fixed; left: 0; top: 0; width: 0; height: 0;
-      pointer-events: none; z-index: 900;
-    }
-    /* v23.9.388: all titles evenly spaced (user Dec 29,
-       2026 5:34pm). Overlay copies of all eight titles
-       at evenly spaced centers; this band in the header
-       background covers the uneven native titles under
-       them so nothing doubles or touches. Native
-       columns/values untouched — no native locking. */
-    .cbt-own-title-band {
-      position: fixed; box-sizing: border-box;
-      visibility: visible !important; opacity: 1 !important;
-      transition: none !important; animation: none !important;
-    }
-    .cbt-own-title {
-      position: fixed; width: 175px; box-sizing: border-box;
-      display: flex; align-items: center; justify-content: center;
-      text-align: center; white-space: nowrap; overflow: visible;
-      visibility: visible !important; opacity: 1 !important;
-      color: #333; font-weight: 400;
-      font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
-      transition: none !important; animation: none !important;
-    }
-    /* v23.9.384: native titles/columns left exactly how
-       COMO had them (user Dec 29, 2026 5:11pm: titles not
-       showing, "leave the title how it was"). v381/v382
-       native locking removed; only our Time Left/Actual
-       Due cells above keep fixed reserved space. */
 
     /* ══════════════════════════════════════
        BATCHER TIMER PANEL — main board
@@ -3413,7 +3312,7 @@
      itself. Otherwise every timer/stat/table update can wake another observer,
      which creates needless feedback work on the Amazon page. */
   var CBT_OWN_UI_SELECTOR =
-    '#cbt-panel,#cbt-tp,#cbt-profile-overlay,#cbt-qr-overlay,#cbt-afa-overlay,#cbt-ac-drop,#cbt-trk-panel,#cbt-trk-zoom,#cbt-park-host,.etf-col-cell,.etf-due-cell,.cbt-missing-probe-frame,#cbt-own-titles';
+    '#cbt-panel,#cbt-tp,#cbt-profile-overlay,#cbt-qr-overlay,#cbt-afa-overlay,#cbt-ac-drop,#cbt-trk-panel,#cbt-trk-zoom,#cbt-park-host,.etf-col-cell,.etf-due-cell,.cbt-missing-probe-frame';
 
   function cbtIsOwnUiNode(node) {
     if (!node) return false;
@@ -3611,28 +3510,20 @@
         var labels = Array.from(heading.querySelectorAll(':scope > div[class*="col-"]')).filter(function(col){ return !col.classList.contains('etf-col-cell') && !col.classList.contains('etf-due-cell'); });
         targetIndex = labels.findIndex(function(col){ return /batch\s*target/i.test(col.textContent || ''); });
       }
-      if (targetIndex >= 0) {
-        /* v23.9.377: heading label exists — the mapped Batch
-           Target column is the ONLY sort key (user Dec 29,
-           2026 4:20pm: sorting use Batch Target, reload
-           disorders). Blank/short streaming row: last good
-           target, else null (sorts last until its Batch
-           Target text arrives, then the time mutation
-           re-sorts synchronously). NEVER fall through to
-           min(all times in card): another native time
-           (assignment/driver) pinned cards wrong on reload,
-           and caching that guess as last-good kept them
-           wrong. Actual Due cannot interfere: no col- class,
-           filtered above, own-UI in the scan below. */
-        if (columns[targetIndex]) {
-          var targetMatch = (columns[targetIndex].textContent || '').match(/\b(\d{1,2}:\d{2}\s*(?:AM|PM))\b/i);
-          if (targetMatch) {
-            var mappedMs = parseTime(targetMatch[1]);
-            if (mappedMs != null && isFinite(mappedMs)) _cbtSortLastTarget.set(card, mappedMs);
-            return mappedMs;
-          }
+      if (targetIndex >= 0 && columns[targetIndex]) {
+        var targetMatch = (columns[targetIndex].textContent || '').match(/\b(\d{1,2}:\d{2}\s*(?:AM|PM))\b/i);
+        if (targetMatch) {
+          var mappedMs = parseTime(targetMatch[1]);
+          if (mappedMs != null && isFinite(mappedMs)) _cbtSortLastTarget.set(card, mappedMs);
+          return mappedMs;
         }
-        return _cbtSortLastTarget.has(card) ? _cbtSortLastTarget.get(card) : null;
+        /* v23.9.369: mapped column transiently blank mid-render.
+           Reuse this card's last good target instead of guessing
+           the minimum of every time in the card (v23.9.263
+           fallback), which flipped the card and flipped it back
+           when the column repainted. Only a card that has never
+           shown a mapped target falls through to the scan. */
+        if (_cbtSortLastTarget.has(card)) return _cbtSortLastTarget.get(card);
       }
     }
     /* textContent does not force a layout flush; innerText can. */
@@ -3650,9 +3541,9 @@
     if (!matches) return _cbtSortLastTarget.has(card) ? _cbtSortLastTarget.get(card) : null;
     var times = matches.map(parseTime).filter(Boolean);
     if (!times.length) return _cbtSortLastTarget.has(card) ? _cbtSortLastTarget.get(card) : null;
-    /* v23.9.377: no-heading scan is a guess — use it for this
-       pass only, never cache it as last-good. */
-    return Math.min.apply(null, times);
+    var scanMs = Math.min.apply(null, times);
+    _cbtSortLastTarget.set(card, scanMs);
+    return scanMs;
   }
 
   function sortNow(container) {
@@ -3792,33 +3683,12 @@
     _sortObserver.observe(container, { childList: true, subtree: true, characterData: true, characterDataOldValue: true });
     _attached = container;
 
-    /* v23.9.377: stop watching the whole document only once
-       the attached container actually has cards AND a Batch
-       Target heading is readable. On reload the first
-       container can be an empty placeholder Angular replaces,
-       or cards stream before the heading (which may live
-       OUTSIDE the container, where the local observer never
-       sees it arrive) — disconnecting at first attach left
-       the list disordered with no trigger to re-sort. The
-       body watcher below re-attaches/sorts in the mutation
-       microtask and disconnects itself once both exist, so
-       steady state has no document-wide observer. */
+    /* Once we have the actual job-card container, stop watching the entire
+       Angular document. The local container observer above is sufficient. */
     try {
-      if (bodyWatcher && cbtSortReady(container)) {
-        bodyWatcher.disconnect();
-        _bodyWatcherStarted = false;
-      }
+      if (bodyWatcher) bodyWatcher.disconnect();
+      _bodyWatcherStarted = false;
     } catch(e) {}
-  }
-
-  function cbtSortReady(container) {
-    try {
-      if (!container || !container.querySelector('job-card')) return false;
-      var heading = (container.querySelector &&
-        container.querySelector('div.row.job-card-header')) ||
-        document.querySelector('div.row.job-card-header');
-      return !!heading;
-    } catch(e) { return false; }
   }
 
   function getContainer() {
@@ -3834,16 +3704,7 @@
      so Back/Operations Dashboard never shows one unsorted frame. */
   var bodyWatcher = new MutationObserver(function () {
     var c = getContainer();
-    if (!c) return;
-    if (_attached !== c || !_attached.isConnected) { attach(c); return; }
-    /* Same container: heading/cards may have just streamed in
-       (heading possibly outside the container). Sort now,
-       synchronously before paint; disconnect once ready. */
-    try { sortNow(c); } catch(eSortReady) {}
-    if (cbtSortReady(c)) {
-      try { bodyWatcher.disconnect(); } catch(e) {}
-      _bodyWatcherStarted = false;
-    }
+    if (c) attach(c);
   });
 
   function ensureSortAttachment() {
@@ -3858,9 +3719,7 @@
     var c = getContainer();
     if (c) {
       if (_attached !== c || !_attached || !_attached.isConnected) attach(c);
-      if (cbtSortReady(c)) return;
-      /* Attached but cards/heading still streaming: keep the
-         body watcher armed (falls through to arming below). */
+      return;
     }
 
     /* Only while the container does not exist do we need a document-wide
@@ -3930,107 +3789,38 @@
   }
 
   var _timeLeftTypographyCache = { header: null, row: null };
-  /* v23.9.377: Actual Due numbers EXACTLY Batch Target size
-     (user Dec 29, 2026 4:20pm). The old sync copied only
-     fontSize/lineHeight and cached forever — a first capture
-     before COMO styles settled stuck small, and .etf-due
-     forced its own weight/family. Now size + weight + family
-     + line-height are copied from the Batch Target time
-     itself, applied !important to the cell AND its inner
-     span, and the cache lives 1s so an early bad capture
-     self-heals on the next tick/inject. */
   function syncTimeLeftTypography(btCol, timeCol, isHeader) {
     if (!btCol || !timeCol || !btCol.isConnected || !timeCol.isConnected) return;
     try {
       var cacheKey = isHeader ? 'header' : 'row';
       var typography = _timeLeftTypographyCache[cacheKey];
-      if (!typography || Date.now() - typography.at > 1000) {
+      if (!typography) {
         var reference = timeLeftTypographyReference(btCol, isHeader) || btCol;
         var style = getComputedStyle(reference);
-        var captured = {
-          at: Date.now(),
+        typography = {
           fontSize: style.fontSize || '',
-          fontWeight: style.fontWeight || '',
-          fontFamily: style.fontFamily || '',
           lineHeight: style.lineHeight && style.lineHeight !== 'normal' ? style.lineHeight : ''
         };
-        /* v23.9.379: settle-lock. A capture that alternates
-           as column widths move must never rewrite sizes
-           back and forth (page in/out, user Dec 29, 2026
-           4:27pm): a new typography is adopted only after
-           the SAME capture is seen twice in a row; an
-           alternating capture is never adopted. The first
-           capture still adopts immediately, and an early
-           bad capture still self-heals once the settled
-           value repeats. */
-        var sigOf = function(t) {
-          return [t.fontSize, t.fontWeight, t.fontFamily, t.lineHeight].join('|');
-        };
-        if (!typography) {
-          typography = captured;
-        } else if (sigOf(captured) === sigOf(typography)) {
-          typography.at = captured.at;
-          typography._candidate = null; typography._candidateCount = 0;
-        } else if (typography._candidate &&
-                   sigOf(captured) === sigOf(typography._candidate)) {
-          typography._candidateCount = (typography._candidateCount || 1) + 1;
-          typography.at = captured.at;
-          if (typography._candidateCount >= 2) typography = captured;
-        } else {
-          typography._candidate = captured;
-          typography._candidateCount = 1;
-          typography.at = captured.at;
-        }
         _timeLeftTypographyCache[cacheKey] = typography;
       }
-      var targets = [timeCol];
-      try {
-        var inner = timeCol.querySelector &&
-          timeCol.querySelector('.etf-due,.etf-col-header,.etf-timeleft');
-        if (inner && inner !== timeCol) targets.push(inner);
-      } catch(eInner) {}
-      var props = [['font-size', typography.fontSize],
-        ['font-weight', typography.fontWeight],
-        ['font-family', typography.fontFamily],
-        ['line-height', typography.lineHeight]];
-      targets.forEach(function(el) {
-        if (!el.style) return;
-        props.forEach(function(pair) {
-          if (!pair[1]) return;
-          /* v23.9.379: write only on change — steady-state
-             injects/ticks make zero style writes. */
-          if (el.style.getPropertyValue &&
-              el.style.getPropertyValue(pair[0]) === pair[1]) return;
-          if (el.style.setProperty) el.style.setProperty(pair[0], pair[1], 'important');
-          else el.style[pair[0]] = pair[1];
-        });
-      });
+      if (typography.fontSize) timeCol.style.fontSize = typography.fontSize;
+      if (typography.lineHeight) timeCol.style.lineHeight = typography.lineHeight;
     } catch(e) {}
   }
 
   function syncAllTimeLeftTypography() {
-    /* v23.9.379: do NOT clear the settle-locked typography
-       here. This runs on resize/zoom AND whenever the host
-       count changes (every new cart), and clearing made
-       sizes/widths recapture and move the page in/out.
-       Settled values are re-applied to every row as-is; a
-       genuine zoom change still adopts through the
-       seen-twice capture rule in syncTimeLeftTypography. */
+    /* Browser zoom and responsive breakpoints fire resize. Invalidate the two
+       cached values once, then reuse them across every task row. */
+    _timeLeftTypographyCache.header = null;
+    _timeLeftTypographyCache.row = null;
     document.querySelectorAll('div.row.job-card-header, job-card').forEach(function(host){
       var row = host.matches && host.matches('div.row.job-card-header')
         ? host : host.querySelector('div.row');
       if (!row) return;
       var timeCol = row.querySelector(':scope > .etf-col-cell');
-      var dueCol = row.querySelector(':scope > .etf-due-cell');
       var found = findBatchTargetCol(row);
-      if (found && timeCol) syncTimeLeftTypography(found.col, timeCol,
+      if (timeCol && found) syncTimeLeftTypography(found.col, timeCol,
         row.classList.contains('job-card-header'));
-      if (found && dueCol) {
-        syncTimeLeftTypography(found.col, dueCol,
-          row.classList.contains('job-card-header'));
-        cbtSyncDueWidth(found.col, dueCol);
-      }
-      if (timeCol) cbtSyncTimeLeftWidth(timeCol);
     });
   }
 
@@ -4420,10 +4210,7 @@
     var span = null;
     try { span = cell.querySelector('.etf-due'); } catch(eQ) {}
     if (!dueMs) {
-      /* v23.9.379: span persists, text cleared — removing
-         and recreating it moved the row in/out. */
-      if (span && span.textContent) span.textContent = '';
-      if (span && span.className !== 'etf-due') span.className = 'etf-due';
+      if (span) span.remove();
       return;
     }
     var text = cbtDueFormat(dueMs); /* v23.9.374: Actual Due column, wrong-time carts only */
@@ -4433,126 +4220,13 @@
       cell.insertBefore(span, cell.firstChild || null);
     }
     if (span.textContent !== text) span.textContent = text;
-    /* v23.9.383: Actual Due always gray (.etf-due CSS),
-       never changes color late/overdue (user Dec 29,
-       2026 4:48pm). No color class ever; a reused span
-       from an older version is reset to plain once. */
-    if (span.className !== 'etf-due') span.className = 'etf-due';
   }
 
-  /* v23.9.378: reserved Actual Due cell, anchored after
-     Time Left and directly before Driver Assignment (order
-     Batch Target -> Time Left -> Actual Due -> Driver
-     Assignment — user Dec 29, 2026 4:24pm; was between
-     Batch Target and Time Left in v376/v377). Always present
-     at fixed width — blank on correct-time carts — so a
-     time appearing moves nothing. A reused old-layout row
-     is re-ordered in place, no dup. */
-  /* v23.9.379: settle-locked Actual Due width. Copying the
-     Batch Target width on every inject chased a moving
-     target: inserting our fixed cells shrinks the native
-     flex columns, the copied width shrank, the native
-     columns grew back, repeat — the page moving in/out
-     (user Dec 29, 2026 4:27pm), and every row could lock
-     a different width. Now ONE px value is locked for
-     every row; it relocks only after the same new width
-     (outside a 24px deadband) is measured twice in a
-     row, so an alternating measurement never moves
-     anything. Steady state writes nothing. */
-  var _cbtDueWidthLock = { px: 140, candidate: 0, candidateCount: 0 };
-  function cbtSyncDueWidth(btCol, dueCol) {
-    /* v23.9.387: only our Actual Due cell, own separated
-       fixed 155px space with a 22px gap after Time Left,
-       centered, never moves/squeezes. Native columns
-       untouched. Steady state zero writes. */
-    if (!dueCol || !dueCol.style) return;
-    try {
-      var px = '155px';
-      if (dueCol.style.getPropertyValue &&
-          dueCol.style.getPropertyValue('width') === px &&
-          dueCol.style.getPropertyValue('margin-left') === '22px') return;
-      dueCol.style.setProperty('flex', '0 0 ' + px, 'important');
-      dueCol.style.setProperty('width', px, 'important');
-      dueCol.style.setProperty('min-width', px, 'important');
-      dueCol.style.setProperty('max-width', px, 'important');
-      dueCol.style.setProperty('margin-left', '22px', 'important');
-    } catch(eDueW) {}
-  }
-
-  /* v23.9.387: Time Left own separated fixed 175px
-     space, inline-locked like Actual Due so a reused
-     row heals and the live flex row cannot squeeze
-     "10 min left" into "10 min le". Steady zero writes.
-     Bootstrap's col-lg-2 percentage class is stripped
-     from OUR cell only — it fought the fixed width. */
-  function cbtSyncTimeLeftWidth(timeCol) {
-    if (!timeCol || !timeCol.style) return;
-    try {
-      if (timeCol.classList && timeCol.classList.contains('col-lg-2')) {
-        timeCol.classList.remove('col-lg-2');
-      }
-      var px = '175px';
-      if (timeCol.style.getPropertyValue &&
-          timeCol.style.getPropertyValue('width') === px) return;
-      timeCol.style.setProperty('flex', '0 0 ' + px, 'important');
-      timeCol.style.setProperty('width', px, 'important');
-      timeCol.style.setProperty('min-width', px, 'important');
-      timeCol.style.setProperty('max-width', px, 'important');
-    } catch(eTlW) {}
-  }
-
-  /* v23.9.384: heal a row reused from v381-v383 — remove
-     the native-locking classes/inline percent widths so
-     native titles show exactly how COMO had them. Rows
-     never locked: zero writes. Our own cells keep their
-     fixed space (CSS/inline 140px). */
-  function cbtHealNativeColumns(row) {
-    try {
-      if (row.classList && row.classList.contains('cbt-fixed-row')) {
-        row.classList.remove('cbt-fixed-row');
-      }
-      Array.from(row.querySelectorAll(':scope > div')).forEach(function(col){
-        if (!col.classList) return;
-        var locked = col.classList.contains('cbt-fixed-col') ||
-                     col.classList.contains('cbt-fixed-col-title');
-        if (!locked) return;
-        col.classList.remove('cbt-fixed-col');
-        col.classList.remove('cbt-fixed-col-title');
-        if (col.style && col.style.removeProperty) {
-          col.style.removeProperty('flex');
-          col.style.removeProperty('width');
-          col.style.removeProperty('min-width');
-          col.style.removeProperty('max-width');
-        }
-      });
-    } catch(eHealCols) {}
-  }
-
-  /* Native Driver Assignment column: header row matches its
-     own label; task rows map the heading label index onto
-     their native columns (own Time Left/Actual Due cells
-     filtered out, exactly like the Batch Target mapping). */
-  function cbtDriverAssignmentCol(row, isHeader) {
-    try {
-      var native = Array.from(row.querySelectorAll(':scope > div[class*="col-"]'))
-        .filter(function(col){ return !col.classList.contains('etf-col-cell') && !col.classList.contains('etf-due-cell'); });
-      if (isHeader) {
-        return native.find(function(col){
-          return /driver\s*assignment/i.test(col.textContent || '');
-        }) || null;
-      }
-      var heading = document.querySelector('div.row.job-card-header');
-      if (!heading) return null;
-      var labels = Array.from(heading.querySelectorAll(':scope > div[class*="col-"]'))
-        .filter(function(col){ return !col.classList.contains('etf-col-cell') && !col.classList.contains('etf-due-cell'); });
-      var idx = labels.findIndex(function(col){
-        return /driver\s*assignment/i.test(col.textContent || '');
-      });
-      return idx >= 0 ? (native[idx] || null) : null;
-    } catch(eDriverCol) { return null; }
-  }
-
-  function cbtEnsureDueCell(row, afterCol, isHeader, beforeCol) {
+  /* v23.9.374: reserved Actual Due cell, anchored immediately
+     before Batch Target (between Task Assignment and Batch
+     Target). Always present at fixed width — blank on
+     correct-time carts — so a time appearing moves nothing. */
+  function cbtEnsureDueCell(row, btCol, isHeader) {
     var cols = row.querySelectorAll(':scope > .etf-due-cell');
     var cell = cols.length ? cols[0] : null;
     for (var dup = 1; dup < cols.length; dup++) cols[dup].remove();
@@ -4560,292 +4234,18 @@
       cell = document.createElement('div');
       cell.className = 'etf-due-cell';
     }
-    if (beforeCol && beforeCol.parentNode && beforeCol !== cell) {
-      /* Directly before Driver Assignment. */
-      if (cell.nextElementSibling !== beforeCol) {
-        beforeCol.parentNode.insertBefore(cell, beforeCol);
-      }
-    } else if (afterCol && afterCol.parentNode) {
-      /* No Driver Assignment column readable: directly after
-         Time Left, so the relative order never flips. */
-      if (afterCol.nextElementSibling !== cell) {
-        afterCol.parentNode.insertBefore(cell, afterCol.nextSibling);
-      }
+    if (btCol && btCol.parentNode) {
+      if (cell.nextElementSibling !== btCol) btCol.parentNode.insertBefore(cell, btCol);
     } else if (!cell.parentNode) {
       row.appendChild(cell);
     }
-    if (isHeader) cbtEnsureHeaderTitle(cell, 'Actual Due');
+    if (isHeader && !cell.querySelector('.etf-col-header')) {
+      cell.innerHTML = '<span class="etf-col-header">Actual Due</span>';
+    }
     return cell;
   }
 
-  /* v23.9.385: a header title cell shows its exact title,
-     unhidden, in its own reserved fixed space. An existing
-     but emptied/hidden title span is healed, not trusted
-     (the old existence-only check left it blank forever).
-     Steady state: zero writes. */
-  function cbtEnsureHeaderTitle(cell, title) {
-    if (!cell) return;
-    try {
-      if (cell.classList && cell.classList.contains('etf-cells-hidden')) {
-        cell.classList.remove('etf-cells-hidden');
-      }
-      var span = cell.querySelector ? cell.querySelector('.etf-col-header') : null;
-      var want = title === 'Time Left'
-        ? '<span class="etf-col-header"><span class="etf-col-title-wrap">Time Left</span></span>'
-        : '<span class="etf-col-header">Actual Due</span>';
-      if (!span || (span.textContent || '').trim() !== title) {
-        cell.innerHTML = want;
-        span = cell.querySelector ? cell.querySelector('.etf-col-header') : null;
-      }
-      [cell, span].forEach(function(el){
-        if (!el || !el.style || !el.style.setProperty) return;
-        if (el.style.getPropertyValue &&
-            el.style.getPropertyValue('visibility') !== 'visible') {
-          el.style.setProperty('visibility', 'visible', 'important');
-        }
-        if (el.style.getPropertyValue &&
-            el.style.getPropertyValue('opacity') !== '1') {
-          el.style.setProperty('opacity', '1', 'important');
-        }
-      });
-    } catch(eHeaderTitle) {}
-  }
-
-  /* v23.9.386: own Time Left + Actual Due titles.
-     v385 forced visibility on spans injected into the
-     native Angular header row and live they still did
-     not show (Dec 29, 2026 5:21pm photo: blank gap over
-     showing values) — that header injection is replaced
-     or clipped by Angular re-render. Bypass it: OUR
-     fixed overlay cells, aligned by rect to the reserved
-     Time Left / Actual Due columns, each own fixed
-     140px space, exact text, native style sampled from
-     Batch Target, centered, recreated if removed,
-     repositioned only when geometry changes. Native
-     titles untouched. Steady state: zero writes. */
-  var _cbtOwnTitles = null;
-  var _cbtOwnTitlesSig = '';
-  var _cbtOwnTitlesListening = false;
-  function cbtHideOwnTitles() {
-    if (_cbtOwnTitles && _cbtOwnTitles.style &&
-        _cbtOwnTitles.style.display !== 'none') {
-      _cbtOwnTitles.style.display = 'none';
-    }
-    _cbtOwnTitlesSig = '';
-  }
-  /* v23.9.388: all titles evenly spaced in between,
-     perfect (user Dec 29, 2026 5:34pm photo: Actual
-     Due/Driver Assignment touching, Progress far
-     right). Overlay only — native columns/values are
-     never locked, moved, or resized (v381/v382 native
-     locking hid/squeezed titles, reverted v384).
-     Measure each column center, then place our copies
-     of all eight titles at evenly spaced centers
-     between the first (Id) and last (Progress)
-     centers, each own equal slot, centered, full
-     visible, no touching; an opaque band in the
-     sampled header background covers the uneven
-     native titles beneath so nothing doubles. Any
-     native title column unmeasurable: fall back to
-     the v387 Time Left + Actual Due overlay. */
-  function cbtEnsureOwnTitles() {
-    try {
-      if (!isDashboardView() || document.hidden || !document.body) {
-        cbtHideOwnTitles();
-        return;
-      }
-      var header = document.querySelector('div.row.job-card-header');
-      if (!header || !header.getBoundingClientRect) {
-        cbtHideOwnTitles();
-        return;
-      }
-      var tlCell = header.querySelector(':scope > .etf-col-cell');
-      var dueCell = header.querySelector(':scope > .etf-due-cell');
-      if (!tlCell || !dueCell) {
-        /* Header cells eaten by a re-render: align to the
-           first task row's value columns instead. */
-        var cards = document.querySelectorAll('job-card');
-        for (var ci = 0; ci < cards.length && (!tlCell || !dueCell); ci++) {
-          var crow = cards[ci].querySelector
-            ? cards[ci].querySelector('div.row') : null;
-          if (!crow) continue;
-          tlCell = tlCell || crow.querySelector(':scope > .etf-col-cell');
-          dueCell = dueCell || crow.querySelector(':scope > .etf-due-cell');
-        }
-      }
-      if (!tlCell || !dueCell ||
-          !tlCell.getBoundingClientRect || !dueCell.getBoundingClientRect) {
-        cbtHideOwnTitles();
-        return;
-      }
-      var hr = header.getBoundingClientRect();
-      var tr = tlCell.getBoundingClientRect();
-      var dr = dueCell.getBoundingClientRect();
-      if (!hr.height || !tr.width || !dr.width ||
-          hr.bottom < 0 ||
-          (window.innerHeight && hr.top > window.innerHeight)) {
-        cbtHideOwnTitles();
-        return;
-      }
-      /* Native title style sampled from Batch Target. */
-      var fontSize = '', fontWeight = '', fontFamily = '', bg = '';
-      var native = [];
-      try {
-        native = Array.from(
-          header.querySelectorAll(':scope > div[class*="col-"]'))
-          .filter(function(col){
-            return !col.classList.contains('etf-col-cell') &&
-                   !col.classList.contains('etf-due-cell');
-          });
-        var bt = native.find(function(col){
-          return /batch\s*target/i.test(col.textContent || '');
-        }) || native[0] || header;
-        var cs = window.getComputedStyle ? window.getComputedStyle(bt) : null;
-        if (cs) {
-          fontSize = cs.fontSize || '';
-          fontWeight = cs.fontWeight || '';
-          fontFamily = cs.fontFamily || '';
-        }
-        var hs = window.getComputedStyle ? window.getComputedStyle(header) : null;
-        if (hs && hs.backgroundColor &&
-            hs.backgroundColor !== 'rgba(0, 0, 0, 0)' &&
-            hs.backgroundColor !== 'transparent') {
-          bg = hs.backgroundColor;
-        }
-      } catch(eOwnStyle) {}
-      /* Measure every title column center. */
-      function nativeCol(re) {
-        return native.find(function(col){
-          return re.test((col.textContent || '').trim());
-        }) || null;
-      }
-      function centerOf(el) {
-        if (!el || !el.getBoundingClientRect) return null;
-        var r = el.getBoundingClientRect();
-        if (!r || !r.width) return null;
-        return r.left + r.width / 2;
-      }
-      var plan = [
-        ['Id', centerOf(nativeCol(/^id$/i))],
-        ['Destination Cart', centerOf(nativeCol(/destination/i))],
-        ['Task Assignment', centerOf(nativeCol(/task\s*assignment/i))],
-        ['Batch Target', centerOf(nativeCol(/batch\s*target/i))],
-        ['Time Left', tr.left + tr.width / 2],
-        ['Actual Due', dr.left + dr.width / 2],
-        ['Driver Assignment', centerOf(nativeCol(/driver\s*assignment/i))],
-        ['Progress', centerOf(nativeCol(/progress/i))]
-      ];
-      var even = plan.every(function(p){ return p[1] !== null; }) &&
-        plan[7][1] > plan[0][1];
-      var titles, centers, slot;
-      if (even) {
-        /* Evenly spaced centers between Id and Progress. */
-        slot = (plan[7][1] - plan[0][1]) / 7;
-        titles = plan.map(function(p){ return p[0]; });
-        centers = plan.map(function(p, i){ return plan[0][1] + i * slot; });
-      } else {
-        titles = ['Time Left', 'Actual Due'];
-        centers = [plan[4][1], plan[5][1]];
-        slot = 0;
-      }
-      var sig = [even ? 'even' : 'two',
-        Math.round(hr.left || 0), Math.round(hr.top),
-        Math.round(hr.width || 0), Math.round(hr.height),
-        centers.map(function(c){ return Math.round(c); }).join(','),
-        Math.round(slot), fontSize, fontWeight, fontFamily, bg].join('|');
-      var wantChildren = titles.length + (even ? 1 : 0);
-      if (_cbtOwnTitles && _cbtOwnTitles.isConnected &&
-          _cbtOwnTitles.children.length === wantChildren &&
-          sig === _cbtOwnTitlesSig) return;
-      if (!_cbtOwnTitles || !_cbtOwnTitles.isConnected) {
-        _cbtOwnTitles = document.createElement('div');
-        _cbtOwnTitles.id = 'cbt-own-titles';
-        document.body.appendChild(_cbtOwnTitles);
-      }
-      if (_cbtOwnTitles.children.length !== wantChildren) {
-        _cbtOwnTitles.innerHTML = '';
-        if (even) {
-          var band = document.createElement('div');
-          band.className = 'cbt-own-title-band';
-          _cbtOwnTitles.appendChild(band);
-        }
-        titles.forEach(function(title){
-          var el = document.createElement('div');
-          el.className = 'cbt-own-title';
-          el.textContent = title;
-          _cbtOwnTitles.appendChild(el);
-        });
-      }
-      var kids = _cbtOwnTitles.children;
-      var ki = 0;
-      if (even) {
-        var bandEl = kids[ki++];
-        bandEl.style.left = Math.round(hr.left || 0) + 'px';
-        bandEl.style.top = Math.round(hr.top) + 'px';
-        bandEl.style.width = Math.round(hr.width || 0) + 'px';
-        bandEl.style.height = Math.round(hr.height) + 'px';
-        bandEl.style.background = bg || '#ffffff';
-        bandEl.style.visibility = 'visible';
-        bandEl.style.opacity = '1';
-      }
-      /* Narrow slots: shrink title text a little so
-         full titles never touch their neighbours. */
-      var fsPx = parseFloat(fontSize) || 13;
-      if (even && slot < 140) {
-        fsPx = Math.max(10, Math.floor(fsPx * slot / 140));
-      }
-      var rects = [tr, dr];
-      for (var ti = 0; ti < titles.length; ti++) {
-        var tel = kids[ki++];
-        if (!tel) continue;
-        if (tel.textContent !== titles[ti]) {
-          tel.textContent = titles[ti];
-        }
-        if (even) {
-          tel.style.left = Math.round(centers[ti] - slot / 2) + 'px';
-          tel.style.width = Math.round(slot) + 'px';
-        } else {
-          tel.style.left = Math.round(rects[ti].left) + 'px';
-          tel.style.width = Math.round(rects[ti].width) + 'px';
-        }
-        tel.style.top = Math.round(hr.top) + 'px';
-        tel.style.height = Math.round(hr.height) + 'px';
-        tel.style.fontSize = fsPx + 'px';
-        if (fontWeight) tel.style.fontWeight = fontWeight;
-        if (fontFamily) tel.style.fontFamily = fontFamily;
-        tel.style.background = even ? (bg || '#ffffff') : (bg || 'transparent');
-        tel.style.visibility = 'visible';
-        tel.style.opacity = '1';
-      }
-      if (_cbtOwnTitles.style.display === 'none') {
-        _cbtOwnTitles.style.display = '';
-      }
-      _cbtOwnTitlesSig = sig;
-      if (!_cbtOwnTitlesListening && window.addEventListener) {
-        _cbtOwnTitlesListening = true;
-        window.addEventListener('scroll', cbtEnsureOwnTitles,
-          { passive: true, capture: true });
-        window.addEventListener('resize', cbtEnsureOwnTitles,
-          { passive: true });
-      }
-    } catch(eOwnTitles) {}
-  }
-
   function injectRowTimer(row) {
-    /* v23.9.379: cells hidden in place while the row sat in
-       an excluded section come back by unhiding — same
-       nodes, same reserved space, nothing moves. */
-    try {
-      Array.prototype.concat.call(
-        Array.from(row.querySelectorAll(':scope > .etf-col-cell')),
-        Array.from(row.querySelectorAll(':scope > .etf-due-cell')))
-        .forEach(function(col){
-          if (col.classList && col.classList.remove &&
-              col.classList.contains('etf-cells-hidden')) {
-            col.classList.remove('etf-cells-hidden');
-          }
-        });
-    } catch(eUnhide) {}
     /* COMO can reuse a row while navigating into a task and back. Keep one
        Time Left cell only, then re-anchor it after Batch Target every time. */
     var existingCols = row.querySelectorAll(':scope > .etf-col-cell');
@@ -4854,16 +4254,6 @@
       existingCols[duplicateIndex].remove();
     }
     var isHeader = row.classList.contains('job-card-header');
-    /* v23.9.384: native titles left how they were. */
-    cbtHealNativeColumns(row);
-    if (isHeader && existingCol) {
-      try {
-        var clockIcon = existingCol.querySelector('.etf-col-icon');
-        if (clockIcon && clockIcon !== existingCol && clockIcon.remove) {
-          clockIcon.remove();
-        }
-      } catch(eClock) {}
-    }
     var found = findBatchTargetCol(row);
     if (!found) {
       /* v23.9.249: NEVER delete the Time Left cell just because the Batch
@@ -4884,25 +4274,18 @@
          every live re-render. The cell is appended to the row now and
          the next pass that finds the Batch Target re-anchors it after
          that column; until then it shows the "—" placeholder. */
+      cbtEnsureDueCell(row, null, isHeader);
       if (!existingCol) {
         existingCol = document.createElement('div');
-        existingCol.className = 'etf-col-cell';
+        existingCol.className = 'col-lg-2 etf-col-cell';
         existingCol.style.cssText = 'padding-left:5px;padding-right:5px;';
         row.appendChild(existingCol);
       }
-      var phDriverCol = cbtDriverAssignmentCol(row, isHeader);
-      if (phDriverCol && phDriverCol.parentNode &&
-          existingCol.nextElementSibling !== phDriverCol &&
-          !(existingCol.nextElementSibling &&
-            existingCol.nextElementSibling.classList &&
-            existingCol.nextElementSibling.classList.contains('etf-due-cell'))) {
-        phDriverCol.parentNode.insertBefore(existingCol, phDriverCol);
-      }
-      cbtSyncTimeLeftWidth(existingCol);
-      cbtEnsureDueCell(row, existingCol, isHeader, phDriverCol);
       if (existingCol) {
         if (isHeader) {
-          cbtEnsureHeaderTitle(existingCol, 'Time Left');
+          if (!existingCol.querySelector('.etf-col-title-wrap')) {
+            existingCol.innerHTML = '<span class="etf-col-header"><span class="etf-col-title-wrap"><span class="etf-col-icon" aria-hidden="true">\u23F1</span>Time Left</span></span>';
+          }
         } else {
           var phEl = existingCol.querySelector('.etf-timeleft');
           if (!phEl) {
@@ -4926,18 +4309,16 @@
       return;
     }
     var btCol  = found.col;
+    var dueCol = cbtEnsureDueCell(row, btCol, isHeader);
     if (existingCol) {
       if (btCol.nextElementSibling !== existingCol && btCol.parentNode) {
         btCol.parentNode.insertBefore(existingCol, btCol.nextSibling);
       }
-      var dueCol = cbtEnsureDueCell(row, existingCol, isHeader,
-        cbtDriverAssignmentCol(row, isHeader));
-      cbtSyncTimeLeftWidth(existingCol);
-      cbtSyncDueWidth(btCol, dueCol);
       if (isHeader) {
-        cbtEnsureHeaderTitle(existingCol, 'Time Left');
+        if (!existingCol.querySelector('.etf-col-title-wrap')) {
+          existingCol.innerHTML = '<span class="etf-col-header"><span class="etf-col-title-wrap"><span class="etf-col-icon" aria-hidden="true">\u23F1</span>Time Left</span></span>';
+        }
         syncTimeLeftTypography(btCol, existingCol, true);
-        syncTimeLeftTypography(btCol, dueCol, true);
         return;
       }
       var rawMatch = (btCol.textContent || '').match(/\d{1,2}:\d{2}\s*(?:AM|PM)/i);
@@ -4954,15 +4335,14 @@
       var cls = 'etf-timeleft ' + display.cls;
       if (timerEl.className !== cls) timerEl.className = cls;
       syncTimeLeftTypography(btCol, existingCol, false);
-      syncTimeLeftTypography(btCol, dueCol, false);
       cbtSyncDueSpan(row, dueCol, updatedTarget, true);
       return;
     }
     var newCol = document.createElement('div');
-    newCol.className = 'etf-col-cell';
+    newCol.className = 'col-lg-2 etf-col-cell';
     newCol.style.cssText = 'padding-left:5px;padding-right:5px;';
     if (isHeader) {
-      newCol.innerHTML = '<span class="etf-col-header"><span class="etf-col-title-wrap">Time Left</span></span>';
+      newCol.innerHTML = '<span class="etf-col-header"><span class="etf-col-title-wrap"><span class="etf-col-icon" aria-hidden="true">\u23F1</span>Time Left</span></span>';
     } else {
       var btRaw = btCol.textContent.replace(/[^\d:APMapm\s]/g, '').trim();
       var m2 = btRaw.match(/\d{1,2}:\d{2}\s*(?:AM|PM)/i);
@@ -4975,13 +4355,8 @@
       }
     }
     if (btCol.parentNode) btCol.parentNode.insertBefore(newCol, btCol.nextSibling);
-    var dueCol = cbtEnsureDueCell(row, newCol, isHeader,
-      cbtDriverAssignmentCol(row, isHeader));
-    cbtSyncTimeLeftWidth(newCol);
-    cbtSyncDueWidth(btCol, dueCol);
     if (!isHeader) cbtSyncDueSpan(row, dueCol, btMs, true);
     syncTimeLeftTypography(btCol, newCol, isHeader);
-    syncTimeLeftTypography(btCol, dueCol, isHeader);
   }
 
   /* Hoisted: this was a literal inside a doubly-nested loop that runs for
@@ -5055,11 +4430,6 @@
         try { refreshTimerHost(host); } catch (eHost) {}
       });
     } finally { _cbtSectionMemo = null; _cbtSiblingMemo = null; }
-    /* v23.9.386: own titles aligned over the columns. */
-    try { cbtEnsureOwnTitles(); } catch(eOwnInject) {}
-    /* v23.9.377: cells just injected/re-anchored — heal-sort
-       the attached container in the same pass. */
-    try { if (_attached && _attached.isConnected) sortNow(_attached); } catch(eInjectSort) {}
   }
 
   /* v23.9.253: the 1s tick used to do two full row scans (a
@@ -5116,22 +4486,8 @@
   }
 
   function tickTimers() {
-    /* v23.9.387: own titles only on /dash — hide
-       immediately on jobdetails/any other page (user
-       Dec 29, 2026 5:29pm photo). The old early return
-       ran before any hide, so the fixed overlay stayed
-       over the jobdetails page. */
-    if (!isDashboardView()) { cbtHideOwnTitles(); return; }
-    if (document.hidden) return;
+    if (document.hidden || !isDashboardView()) return;
     try { cbtTimerHostPass(true); } catch(eTick) {}
-    /* v23.9.386: own titles heal/realign on the 1s tick. */
-    try { cbtEnsureOwnTitles(); } catch(eOwnTick) {}
-    /* v23.9.377: heal-sort on the existing 1s tick — if any
-       reload mutation was missed (container replaced, heading
-       outside, placeholder fill), order is Batch Target
-       earliest-first within a second, never stuck disordered.
-       Signature skip: steady state writes nothing. */
-    try { if (_attached && _attached.isConnected) sortNow(_attached); } catch(eTickSort) {}
   }
 
   function cbtReassertMissingTimers() {
@@ -5167,25 +4523,8 @@
   function refreshTimerHost(host) {
     if (!host || !host.isConnected) return;
 
-    /* v23.9.385: the header host is never an excluded
-       section. Judging it excluded hid its Time Left/
-       Actual Due title cells in place (space kept, titles
-       invisible — Dec 29, 2026 5:15pm photo) and blocked
-       the only unhide/title path, while task rows below
-       showed their values. */
-    var isHeaderHost = !!(host.matches &&
-      host.matches('div.row.job-card-header'));
-    if (!isHeaderHost && isInExcludedSection(host)) {
-      /* v23.9.379: hide in place, keeping the reserved
-         space — removing the cells and re-adding them when
-         section detection flipped moved the page in/out.
-         Rows that never had cells still get none. */
-      try { host.querySelectorAll('.etf-col-cell, .etf-due-cell').forEach(function(col){
-        if (col.classList && col.classList.add &&
-            !col.classList.contains('etf-cells-hidden')) {
-          col.classList.add('etf-cells-hidden');
-        }
-      }); } catch(e) {}
+    if (isInExcludedSection(host)) {
+      try { host.querySelectorAll('.etf-col-cell, .etf-due-cell').forEach(function(col){ col.remove(); }); } catch(e) {}
       return;
     }
 
@@ -5207,8 +4546,6 @@
     _cbtSiblingMemo = new WeakMap();
     try { for (var i = 0; i < hosts.length; i++) { try { refreshTimerHost(hosts[i]); } catch (eFlushHost) {} } }
     finally { _cbtSectionMemo = null; _cbtSiblingMemo = null; }
-    /* v23.9.386: own titles heal after header replacement. */
-    try { cbtEnsureOwnTitles(); } catch(eOwnFlush) {}
     try { afaScheduleStaleCycleAutoComplete(700); } catch(e2) {}
   }
 
@@ -5267,19 +4604,13 @@
       }
     }
 
-    if (!foundRelevant) return;
+    if (!foundRelevant || _timerMutationPending) return;
     try { p1hScheduleVisibleScan(); } catch(eP1h) {}
-    /* v23.9.379: flush SYNCHRONOUSLY in this mutation
-       microtask, before paint — like the v374 sorter. The
-       old rAF wait (plus dropping every host queued while
-       a flush was pending) let a re-rendered row paint
-       WITHOUT its Time Left/Actual Due cells — wide — then
-       shrink when the cells returned a frame or a tick
-       later, over and over on live updates: the page
-       moving in/out (user Dec 29, 2026 4:27pm). Coalescing
-       is within this one mutation batch only; steady-state
-       injects write nothing (settle-locks above). */
-    flushTimerMutationHosts();
+    _timerMutationPending = true;
+    var raf = (typeof requestAnimationFrame === 'function')
+      ? requestAnimationFrame
+      : function(cb){ return setTimeout(cb, 16); };
+    raf(flushTimerMutationHosts);
   });
 
   /* ══════════════════════════════════════════
@@ -18593,8 +17924,6 @@
         _histPushQueued=false;_weeklyPushQueued=false;
         cbtScheduleReportRefresh();
       }
-      /* v23.9.387: own titles hide immediately off /dash */
-      if (!isDashboardView()) { try { cbtHideOwnTitles(); } catch(eOwnRoute) {} }
       if (!isDashboardView()) { detachMainPanel(); } /* v23.9.362: task/other page parks it exactly as left, no collapse */
       _fastMountUntil = Date.now() + 15000;
       cbtSchedulePackageFit();
