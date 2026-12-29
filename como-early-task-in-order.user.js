@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.359
+// @version      23.9.360
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399DS'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399DT'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399DS', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.359');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399DT', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.360');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -861,6 +861,23 @@
       box-shadow: 0 4px 20px rgba(13,27,42,0.10), 0 1px 4px rgba(13,27,42,0.06);
       font-family: var(--cb-sans); color: var(--cb-text);
       margin-bottom: 16px; overflow: hidden;
+    }
+    /* v23.9.360: put-down = down, instantly, no expand bounce
+       (user Dec 28, 2026 9:07pm). The collapsed class is set in the
+       same frame as the click, before any inline style write, and
+       CSS forces body/tabs/search/drag to zero height with no
+       transition or animation — nothing can flash or grow a little
+       while collapsing, remounting, or returning from another page. */
+    #cbt-panel, #cbt-panel #cbt-header, #cbt-panel #cbt-stats-bar {
+      transition: none !important; animation: none !important;
+    }
+    #cbt-panel.cbt-collapsed #cbt-body,
+    #cbt-panel.cbt-collapsed #cbt-tabs,
+    #cbt-panel.cbt-collapsed #cbt-unified-search,
+    #cbt-panel.cbt-collapsed #cbt-drag-bottom {
+      display: none !important;
+      height: 0 !important; min-height: 0 !important; max-height: 0 !important;
+      transition: none !important; animation: none !important;
     }
     #cbt-header {
       display: flex; align-items: center; justify-content: space-between;
@@ -5031,8 +5048,9 @@
     }
     if (!panel) return;
     try {
+      try { panel.classList.add('cbt-collapsed'); } catch(eCls2) {}
       var body = panel.querySelector('#cbt-body');
-      if (body) { body.style.display = 'none'; body.style.minHeight = '0'; }
+      if (body) { body.style.display = 'none'; body.style.height = '0'; body.style.maxHeight = '0'; body.style.minHeight = '0'; }
       var tabs = panel.querySelector('#cbt-tabs');
       if (tabs) tabs.style.display = 'none';
       var searchBar = panel.querySelector('#cbt-unified-search');
@@ -9683,6 +9701,9 @@
   function buildPanel() {
     var panel2 = document.createElement('div');
     panel2.id = 'cbt-panel';
+    /* v23.9.360: born collapsed when the persisted state is down —
+       no expanded flash on build/remount/return. */
+    try { if (cbtMountCollapsed()) panel2.classList.add('cbt-collapsed'); } catch(eBornCollapsed) {}
     panel2.innerHTML =
       '<div id="cbt-header">' +
         '<span id="cbt-title">Batcher Timers</span>' +
@@ -10105,13 +10126,15 @@
         body0.style.maxHeight = h0 + 'px';
       }
       if (collapsed0) {
-        if (body0) { body0.style.display = 'none'; body0.style.minHeight = '0'; }
+        try { _panel2Ref.classList.add('cbt-collapsed'); } catch(eCls3) {}
+        if (body0) { body0.style.display = 'none'; body0.style.height = '0'; body0.style.maxHeight = '0'; body0.style.minHeight = '0'; }
         if (tabs0) tabs0.style.display = 'none';
         if (search0) search0.style.display = 'none';
         if (drag0) drag0.style.display = 'none';
         if (collapse0) collapse0.textContent = '▼';
         _cbtPanelCollapsed = true;
       } else {
+        try { _panel2Ref.classList.remove('cbt-collapsed'); } catch(eCls4) {}
         if (body0) { body0.style.display = ''; if (!body0.style.minHeight || body0.style.minHeight === '0px') body0.style.minHeight = (parseFloat(savedH) || 350) + 'px'; }
         if (tabs0) tabs0.style.display = '';
         if (search0) search0.style.display = '';
@@ -10138,6 +10161,11 @@
 
     _mountFails = 0;              /* mounted successfully */
     try { applyUiScale(); } catch(ex) {}   /* restore the saved size */
+    /* v23.9.360: final word on mount — if he put it down, it mounts
+       down and stays down (returning from a different page included). */
+    if (cbtMountCollapsed() && typeof _panel2Ref._cbtApplyCollapse === 'function') {
+      try { _panel2Ref._cbtApplyCollapse(true); } catch(eReassert) {}
+    }
 
     /* Only render the tab the user can actually see. Hidden tabs keep their
        data in storage/cache and render normally the moment the user clicks
@@ -10487,6 +10515,10 @@
 
     function applyMainCollapseState() {
       _cbtPanelCollapsed = isCollapsed; /* v23.9.227: the one flag every polling/render guard reads */
+      /* v23.9.360: class FIRST, same frame — CSS zeroes the body
+         before any inline write, so collapse can never expand a
+         little or flash open. Manual expand removes it instantly. */
+      try { panel2.classList.toggle('cbt-collapsed', !!isCollapsed); } catch(eCls) {}
       var body = panel2.querySelector('#cbt-body');
       var tabs = panel2.querySelector('#cbt-tabs');
       var searchBar = panel2.querySelector('#cbt-unified-search');
@@ -10495,7 +10527,7 @@
       if (!isFinite(savedH) || savedH < 350) savedH = 350;
 
       if (isCollapsed) {
-        if (body) { body.style.display = 'none'; body.style.minHeight = '0'; }
+        if (body) { body.style.display = 'none'; body.style.height = '0'; body.style.maxHeight = '0'; body.style.minHeight = '0'; }
         if (tabs) tabs.style.display = 'none';
         if (searchBar) searchBar.style.display = 'none';
         if (drag) drag.style.display = 'none';
@@ -17132,6 +17164,8 @@
       cbtSchedulePackageFit();
       try { ensureSortAttachment(); } catch(e0) {}
       if (isDashboardView()) {
+        /* v23.9.360: back on /dash — put-down stays down. */
+        if (cbtMountCollapsed()) { try { cbtCollapsePanelLikeReload(); } catch(eStayDown) {} }
         cbtQuickDashboardMount();
         /* Angular may insert the mount anchor after history changes. Use one
            bounded retry chain, cancelled by a newer route, not a new observer.
