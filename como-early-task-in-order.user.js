@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.371
+// @version      23.9.372
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399E4'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399E5'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399E4', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.371');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399E5', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.372');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -3811,7 +3811,46 @@
      fetch, polling or interval; the 1s tick sync is a Map
      lookup that writes only on change. */
   var _cbtDueById = new Map(), _cbtDueByRef = new Map();
-  var CBT_DUE_TTL_MS = 30 * 60000;
+  /* v23.9.372: 6h TTL + localStorage persist, so a PPST captured
+     on the cart page still shows after reload/return to /dash. */
+  var CBT_DUE_TTL_MS = 6 * 3600000;
+  var CBT_DUE_STORE_KEY = 'cbt_due_ppst_v372';
+  var _cbtDueLoaded = false, _cbtDueSaveTimer = null;
+  function cbtDueLoadPersisted() {
+    if (_cbtDueLoaded) return;
+    _cbtDueLoaded = true;
+    try {
+      var raw = localStorage.getItem(CBT_DUE_STORE_KEY);
+      if (!raw) return;
+      var data = JSON.parse(raw), now = Date.now();
+      [['byId', _cbtDueById], ['byRef', _cbtDueByRef]].forEach(function(pair) {
+        var bag = data && data[pair[0]];
+        if (!bag || typeof bag !== 'object') return;
+        for (var k in bag) {
+          var e = bag[k];
+          if (e && e.ms && e.at && now - e.at <= CBT_DUE_TTL_MS &&
+              !_cbtDueById.has(k) && !_cbtDueByRef.has(k)) {
+            pair[1].set(String(k), { ms: e.ms, at: e.at, src: e.src || 'dom' });
+          }
+        }
+      });
+    } catch(eDueLoad) {}
+  }
+  function cbtDuePersist() {
+    if (_cbtDueSaveTimer !== null) return;
+    _cbtDueSaveTimer = setTimeout(function() {
+      _cbtDueSaveTimer = null;
+      try {
+        var now = Date.now(), out = { byId: {}, byRef: {} };
+        [['byId', _cbtDueById], ['byRef', _cbtDueByRef]].forEach(function(pair) {
+          pair[1].forEach(function(e, k) {
+            if (now - e.at <= CBT_DUE_TTL_MS) out[pair[0]][k] = e;
+          });
+        });
+        localStorage.setItem(CBT_DUE_STORE_KEY, JSON.stringify(out));
+      } catch(eDueSave) {}
+    }, 250);
+  }
   var _cbtDueFmt = null, _cbtDueFmtTz = '';
 
   function cbtDueValueMs(value, tier) {
@@ -3881,10 +3920,16 @@
       var v = obj[k];
       if (v == null || typeof v === 'function') continue;
       var norm = String(k).replace(/[^a-z0-9]/gi, '').toLowerCase();
-      if (norm.indexOf('ppst') !== -1) {
+      /* v23.9.372: v371 names missed the real payload field.
+         Tier 1 also takes pick/pack-start spellings; tier 2
+         dueBy/shipBy/cutoff/promised variants. Names must still
+         say PPST/due/ship/cutoff — created/updated/batchTarget
+         and other unrelated timestamps are never guessed. */
+      if (norm.indexOf('ppst') !== -1 ||
+          /pickpack|packstart|pickstart|packby|pickby/.test(norm)) {
         var ms1 = cbtDueValueMs(v, 1);
         if (ms1) return ms1;
-      } else if (!tier2 && /(^|job|delivery|promise|promised)due(time|date|timestamp|datetime)?$/.test(norm)) {
+      } else if (!tier2 && /(dueby|shipby|cutoff|promised|promise|deliverydue|jobdue|^due(time|date|timestamp|datetime)?$)/.test(norm)) {
         tier2 = cbtDueValueMs(v, 2);
       }
     }
@@ -3913,24 +3958,38 @@
     return found;
   }
 
-  function cbtDueRemember(id, ref, ms) {
+  function cbtDueRemember(id, ref, ms, src) {
     if (!ms) return;
-    var entry = { ms: ms, at: Date.now() };
+    cbtDueLoadPersisted();
+    var entry = { ms: ms, at: Date.now(), src: src || 'payload' };
     if (id) _cbtDueById.set(String(id), entry);
     if (ref) _cbtDueByRef.set(String(ref), entry);
     [_cbtDueById, _cbtDueByRef].forEach(function(map) {
       while (map.size > 1000) map.delete(map.keys().next().value);
     });
+    cbtDuePersist();
   }
 
-  function cbtDueForget(id, ref) {
-    if (id) _cbtDueById.delete(String(id));
-    if (ref) _cbtDueByRef.delete(String(ref));
+  /* A payload with no PPST field must not erase a PPST read off
+     the cart page itself (v371 forget did exactly that risk). */
+  function cbtDueForget(id, ref, keepDom) {
+    var changed = false;
+    [[_cbtDueById, id], [_cbtDueByRef, ref]].forEach(function(pair) {
+      if (!pair[1]) return;
+      var e = pair[0].get(String(pair[1]));
+      if (e && !(keepDom && e.src === 'dom')) {
+        pair[0].delete(String(pair[1])); changed = true;
+      }
+    });
+    if (changed) cbtDuePersist();
   }
 
   function cbtDueLookup(id, ref) {
+    cbtDueLoadPersisted();
+    /* Ref fallback even when an id resolved: detail-page id and
+       row jobId can differ in prefix, short ref is the join. */
     var entry = (id && _cbtDueById.get(String(id))) ||
-      (!id && ref && _cbtDueByRef.get(String(ref))) || null;
+      (ref && _cbtDueByRef.get(String(ref))) || null;
     if (!entry) return null;
     if (Date.now() - entry.at > CBT_DUE_TTL_MS) {
       cbtDueForget(id, ref);
@@ -3993,6 +4052,44 @@
     return { id: id, ref: ref };
   }
 
+  /* v23.9.372: capture PPST off the cart detail page itself.
+     Photo shape: "Id: <store>_CHECKIN_SERVICE_PUP-<uuid>" ...
+     "PPST (clock) 12/29/26 4:15 PM". Throttled + signature-
+     skipped; off-dashboard COMO store pages only, so the dash
+     pays nothing. Stored by full id, jobId from URL, and the
+     short ref (first 6 of the uuid segment = row Id text). */
+  var _cbtDueCaptureAt = 0, _cbtDueCaptureSig = '';
+  function cbtCaptureDueFromDetail() {
+    try {
+      if (typeof isDashboardView === 'function' && isDashboardView()) return;
+      if (!document.body) return;
+      var now = Date.now();
+      if (now - _cbtDueCaptureAt < 1500) return;
+      _cbtDueCaptureAt = now;
+      var text = document.body.textContent || '';
+      var pm = text.match(/PPST[^0-9]{0,24}(\d{1,2}\/\d{1,2}\/\d{2,4}\s+\d{1,2}:\d{2}(?::\d{2})?\s*(?:AM|PM)?)/i);
+      if (!pm) return;
+      var ms = cbtDueValueMs(pm[1], 1);
+      if (!ms) return;
+      var id = '';
+      var url = String(location.href || '');
+      var jm = url.match(/[?&]jobId=([^&#]+)/i);
+      if (jm) { try { id = decodeURIComponent(jm[1]); } catch(eDec2) { id = jm[1]; } }
+      var im = text.match(/\bId:\s*([A-Za-z0-9_\-]{8,})/);
+      var detailId = im ? im[1] : '';
+      if (!id) id = detailId;
+      if (!id && !detailId) return;
+      var sig = id + '|' + detailId + '|' + ms;
+      if (sig === _cbtDueCaptureSig) return;
+      _cbtDueCaptureSig = sig;
+      var ref = '';
+      var seg = (detailId || id).split('_').pop() || '';
+      if (/^[0-9a-f]{6}/i.test(seg)) ref = seg.slice(0, 6).toLowerCase();
+      cbtDueRemember(id, ref, ms, 'dom');
+      if (detailId && detailId !== id) cbtDueRemember(detailId, ref, ms, 'dom');
+    } catch(eDueDom) {}
+  }
+
   /* Show "Due h:mm AM/PM" before the countdown only when the
      PPST minute differs from the displayed Batch Target
      minute. Writes only on change; equal/missing removes it. */
@@ -4002,6 +4099,14 @@
     if (btMs != null && isFinite(btMs)) {
       var identity = cbtDueRowIdentity(row, cell, !!force);
       dueMs = cbtDueLookup(identity.id, identity.ref);
+      /* v23.9.372: overdue + no Due = mismatch candidate. Re-queue
+         the existing throttled job-info fetch (deep scan) — the
+         P-1-H negative cache otherwise blocks a recheck for 3min
+         and v371 never showed. Once/min/id, no fetch storm. */
+      if (!dueMs && btMs < Date.now() && identity.id &&
+          typeof cbtDueRequestFetch === 'function') {
+        try { cbtDueRequestFetch(identity); } catch(eDueReq) {}
+      }
       if (dueMs && Math.floor(dueMs / 60000) === Math.floor(btMs / 60000)) dueMs = null;
     }
     var span = null;
@@ -4010,7 +4115,7 @@
       if (span) span.remove();
       return;
     }
-    var text = 'Due ' + cbtDueFormat(dueMs);
+    var text = cbtDueFormat(dueMs); /* v23.9.372: time only, no Due title */
     if (!span) {
       span = document.createElement('span');
       span.className = 'etf-due';
@@ -12412,6 +12517,10 @@
        (onRoute, pollActiveTasks) re-sync then. Skipping the loop entirely
        also skips the per-mutation sort-attachment + panel-mutation work. */
     if (document.hidden) return;
+    /* v23.9.372: cart detail page — capture PPST off the DOM
+       (throttled inside, no-op on /dash). Before the collapsed
+       return below: his normal state must still capture. */
+    try { cbtCaptureDueFromDetail(); } catch(eDueCap) {}
     // Packages is a virtualized, frequently filtered grid. Its row updates
     // need column fitting, not dashboard mounting/sorting/section scans.
     if (cbtPackagePage()) {
@@ -13246,10 +13355,29 @@
         if (assignedCart) _afaJobInfo[id].assignedCart = assignedCart;
         /* v23.9.371: PPST/due from data already collected. */
         try {
-          var _dueMs = cbtDueMsFromPayload(obj, false);
+          var _dueMs = cbtDueMsFromPayload(obj, true);
           if (_dueMs) cbtDueRemember(id, ref, _dueMs);
         } catch(eDueHarvest) {}
       }
+    }
+    /* v23.9.372: detail payloads may carry PPST + id with no
+       shortClientRef — harvest those too, never guess a join. */
+    if (!(typeof ref === 'string' && ref)) {
+      try {
+        var _dueId = null, _named = ['id','jobId','jobID','taskId'];
+        for (var _n = 0; _n < _named.length; _n++) {
+          if (afaLooksLikeJobId(obj[_named[_n]])) { _dueId = obj[_named[_n]]; break; }
+        }
+        if (_dueId) {
+          var _dueMs3 = cbtDueMsFromPayload(obj, true);
+          if (_dueMs3) {
+            var _seg = String(_dueId).split('_').pop() || '';
+            cbtDueRemember(_dueId,
+              /^[0-9a-f]{6}/i.test(_seg) ? _seg.slice(0, 6).toLowerCase() : '',
+              _dueMs3);
+          }
+        }
+      } catch(eDueHarvest2) {}
     }
     for (var k2 in obj) { var v = obj[k2]; if (v && typeof v === 'object') afaRecordJobs(v, depth + 1); }
   }
@@ -13554,7 +13682,7 @@
         try {
           var _dueMs2 = payload ? cbtDueMsFromPayload(payload, true) : null;
           if (_dueMs2) cbtDueRemember(item.id, item.ref, _dueMs2);
-          else if (payload) cbtDueForget(item.id, item.ref);
+          else if (payload) cbtDueForget(item.id, item.ref, true);
         } catch(eDueP1h) {}
         _p1hCache.set(item.id, {
           match: matched,
@@ -13573,6 +13701,28 @@
       var previous = _p1hCache.get(item.id);
       _p1hCache.set(item.id, { match: !!(previous && previous.match), expires: Date.now() + P1H_RETRY_MS });
     }).then(finishRequest, finishRequest);
+  }
+
+  /* v23.9.372: overdue row with no Due re-queues ONE detail read
+     on this same throttled queue (2 parallel, gap-paced), front
+     of queue, at most once a minute per id. Deep PPST scan runs
+     in p1hStartRequest. No new fetch path or interval. */
+  var _cbtDueFetchAt = new Map();
+  function cbtDueRequestFetch(identity) {
+    if (!identity || !identity.id || document.hidden ||
+        !isDashboardView()) return;
+    var now = Date.now(), id = String(identity.id);
+    if (now - (_cbtDueFetchAt.get(id) || 0) < 60000) return;
+    if (_p1hInFlight.has(id)) return;
+    _cbtDueFetchAt.set(id, now);
+    while (_cbtDueFetchAt.size > 500) {
+      _cbtDueFetchAt.delete(_cbtDueFetchAt.keys().next().value);
+    }
+    if (!_p1hQueued.has(id)) {
+      _p1hQueued.add(id);
+      _p1hQueue.unshift({ id: id, ref: identity.ref || '' });
+    }
+    p1hSchedulePump(0);
   }
 
   function p1hProcessQueue() {
@@ -17597,7 +17747,10 @@
           if (Date.now() - returnStarted < 10000) setTimeout(retryDashboardMount, 100);
         })();
       }
-      else panelHealthCheck();
+      else {
+        try { cbtCaptureDueFromDetail(); } catch(eDueCap2) {}
+        panelHealthCheck();
+      }
       // Only mount the search UI for the final route in a rapid navigation
       // burst, after the native history callback has returned.
       routeUiTimer = setTimeout(function(){
