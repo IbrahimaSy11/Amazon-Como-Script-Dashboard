@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.363
+// @version      23.9.364
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399DW'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399DX'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399DW', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.363');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399DX', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.364');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -18839,13 +18839,112 @@
        answer must never stick in cache/persist
        and block the old-package fallbacks. */
     function cbtTrkBagHasItems(res) {
-      return !!(res && res.lists && res.lists.some(
-        function (l) { return l && l.items && l.items.length; }));
+      /* v364: only exact-linked results count.
+         Old cached/persisted unlinked results
+         (no exact flag) are ignored/purged. */
+      return !!(res && res.exact === true && res.lists &&
+        res.lists.length && res.lists.every(
+          function (l) { return l && l.exact === true; }) &&
+        res.lists.some(
+          function (l) { return l.items && l.items.length; }));
     }
     function cbtTrkIdEq(a, b) {
       return String(a == null ? '' : a).trim().toUpperCase() ===
         String(b == null ? '' : b).trim().toUpperCase() &&
         String(a == null ? '' : a).trim() !== '';
+    }
+
+    /* v23.9.364: exact-match only (user Dec 29,
+       2026 12:46pm: "Just make sure that the
+       item is actually correct"). A list shows
+       only if items are linked to this exact
+       bag/package code, or it is the single
+       HWMS list for that code with no other
+       bags and no order/temp contradiction, or
+       the unique order+temp+location/batch
+       match. Never aggregate unrelated lists,
+       never show unlinked fallback items. */
+    function cbtTrkSelectExactLists(lists, ctx) {
+      ctx = ctx || {};
+      var cand = (lists || []).filter(function (l) {
+        return l && ((l.allCount || 0) > 0 ||
+          (l.items && l.items.length) ||
+          (l.otherItems && l.otherItems.length));
+      });
+      var exact = cand.filter(function (l) {
+        return (l.linkedCount || 0) > 0 &&
+          l.items && l.items.length;
+      });
+      if (exact.length) {
+        exact.forEach(function (l) { l.exact = true; });
+        return exact;
+      }
+      var pkg = ctx.pkg || null;
+      var orders = pkg ? ((pkg.orderIds && pkg.orderIds.length)
+        ? pkg.orderIds : [pkg.orderId]).filter(Boolean) : [];
+      function orderMatch(l) {
+        return orders.length && (l.orderIds || []).some(
+          function (o) {
+            return orders.some(function (x) {
+              return cbtTrkIdEq(o, x);
+            });
+          });
+      }
+      function orderOk(l) {
+        return !orders.length || !(l.orderIds || [])
+          .filter(Boolean).length || orderMatch(l);
+      }
+      function tempNorm(v) {
+        return String(v || '').toUpperCase()
+          .replace(/[^A-Z]/g, '');
+      }
+      function tempMatch(l) {
+        var a = tempNorm(pkg && pkg.temperatureZone);
+        var b = tempNorm(l.zone);
+        return !!a && !!b &&
+          (a.indexOf(b) >= 0 || b.indexOf(a) >= 0);
+      }
+      function tempOk(l) {
+        return !tempNorm(pkg && pkg.temperatureZone) ||
+          !tempNorm(l.zone) || tempMatch(l);
+      }
+      function locBatchMatch(l) {
+        if (!pkg) return false;
+        var bag = l.bag || {};
+        var locs = [pkg.locationId,
+          pkg.lastKnownLocation].filter(Boolean);
+        if (bag.location && locs.some(function (x) {
+          return cbtTrkIdEq(bag.location, x);
+        })) return true;
+        return !!(pkg.lastKnownBatchId &&
+          (cbtTrkIdEq(l.plId, pkg.lastKnownBatchId) ||
+           cbtTrkIdEq(bag.batchId, pkg.lastKnownBatchId) ||
+           cbtTrkIdEq(l.batchId, pkg.lastKnownBatchId)));
+      }
+      function promote(l, how) {
+        l.items = (l.otherItems || []).slice();
+        l.otherItems = [];
+        l.exact = true;
+        l.linkedBy = how;
+        return [l];
+      }
+      var codeKey = /^(trackingId|containerId|scannableId|trackingCode|packageId)$/
+        .test(ctx.key || '') &&
+        cbtTrkIdEq(ctx.val, ctx.trackingId);
+      if (codeKey && cand.length === 1 &&
+          !(cand[0].otherBags || []).length &&
+          orderOk(cand[0]) && tempOk(cand[0])) {
+        return promote(cand[0], 'search-code');
+      }
+      var uniq = cand.filter(function (l) {
+        return !(l.otherBags || []).length &&
+          orderMatch(l) && tempMatch(l) &&
+          locBatchMatch(l);
+      });
+      if (uniq.length === 1) {
+        return promote(uniq[0], 'order-temp-loc');
+      }
+      return [];
     }
     function cbtTrkNormTimeSec(t) {
       var n = Number(t) || 0;
@@ -18864,7 +18963,7 @@
        quota/parse failure can never break lookup.
        Painted stale, refreshed behind the paint
        by the existing SWR paths. */
-    var CBT_TRK_PERSIST_KEY = 'cbt_trk_lookup_v1';
+    var CBT_TRK_PERSIST_KEY = 'cbt_trk_lookup_v2_exact'; /* v364: purge unlinked */
     var CBT_TRK_PERSIST_TTL_MS = 60 * 60 * 1000; /* v349 */
     var cbtTrkPersistTimer = null;
     var cbtTrkPersistLoaded = false;
@@ -19284,17 +19383,19 @@
         });
         var items = all.filter(function (i) { return i.inBag; });
         var other = all.filter(function (i) { return !i.inBag; });
+        /* v364: no unlinked fallback. Unlinked
+           items stay in otherItems for exact
+           selection only; they never paint as
+           this bag's items by themselves. */
         var note = '';
-        if (!items.length && other.length) {
-          /* List was found by this code but HWMS
-             did not link items to the bag code:
-             show the list items instead of 0. */
-          items = other; other = [];
-          note = 'HWMS did not link items to this bag code; ' +
-            'showing this procurement list\u2019s items.';
-        }
         return {
           plId: plId, src: src, bag: bag, note: note,
+          allCount: all.length,
+          linkedCount: items.length,
+          bagMatch: !!(bag && (bag.trackingId ||
+            bag.scannableId)),
+          exact: items.length > 0,
+          batchId: meta.batchId || s.batchId || '',
           status: meta.status || s.status,
           zone: String(meta.pickZone || s.pickZone || '').toUpperCase(),
           picker: (meta.associateInfo || s.associateInfo || {}).associateId ||
@@ -19329,8 +19430,11 @@
           return cbtTrkHwmsGet(path, prio, trackingId)
             .then(function (det) {
               var lr = parseList(s, det, src);
-              if (!best ||
-                  lr.items.length > best.items.length) {
+              var score = function (x) {
+                return (x.linkedCount || 0) * 1000 +
+                  (x.allCount || 0);
+              };
+              if (!best || score(lr) > score(best)) {
                 best = lr;
               }
               return lr;
@@ -19344,7 +19448,7 @@
         function attemptBatch(list) {
           return Promise.all(list.map(attemptOne))
             .then(function () {
-              return best && best.items.length
+              return best && (best.linkedCount || 0) > 0
                 ? best : null;
             });
         }
@@ -19354,7 +19458,7 @@
           }
           return attemptOne(windows[i]).then(
             function (lr) {
-              return lr && lr.items.length
+              return lr && (lr.linkedCount || 0) > 0
                 ? lr : attemptSeq(i + 1);
             });
         }
@@ -19381,18 +19485,29 @@
             return Promise.all(sums.map(function (s, li) {
               return detailsFor(s, got.src).then(function (lr) {
                 landed[li] = lr; count++;
-                if (onProgress && count < sums.length &&
-                    lr.items.length) {
-                  try {
-                    onProgress({ trackingId: trackingId,
-                      lists: landed.filter(Boolean),
-                      partial: true });
-                  } catch (eProg) {}
+                if (onProgress && count < sums.length) {
+                  var sel = cbtTrkSelectExactLists(
+                    landed.filter(Boolean),
+                    { trackingId: trackingId, key: key,
+                      val: val,
+                      pkg: cbtTrkPkgForId(trackingId) });
+                  if (sel.length) {
+                    try {
+                      onProgress({ trackingId: trackingId,
+                        lists: sel, exact: true,
+                        partial: true });
+                    } catch (eProg) {}
+                  }
                 }
                 return lr;
               });
             })).then(function (lists) {
-              var res = { trackingId: trackingId, lists: lists };
+              var sel = cbtTrkSelectExactLists(lists,
+                { trackingId: trackingId, key: key,
+                  val: val,
+                  pkg: cbtTrkPkgForId(trackingId) });
+              var res = { trackingId: trackingId,
+                lists: sel, exact: sel.length > 0 };
               return cbtTrkBagHasItems(res) ? res : null;
             });
           }, function () { return null; });
@@ -19655,13 +19770,17 @@
         '';
       var gridStyle = ' style="grid-template-columns:repeat(' +
         tier.cols + ',1fr)"';
-      if (!res.lists.length) {
-        return '<div class="cbt-trk-msg warn">No items found for this code in ' +
-          'HWMS active or historical search' +
+      if (!res.lists.length || !totalItems) {
+        /* v364: honest not-linked, no random items. */
+        return '<div class="cbt-trk-msg warn">Items are not linked to this bag in HWMS, ' +
+          'so no items are shown (wrong items are never guessed)' +
           (res.tried && res.tried.length
             ? ' (tried ' + cbtTrkEsc(res.tried.join(', ')) + ')' : '') +
-          '. HWMS may have purged this old bag’s history, or it was ' +
-          'not a picked bag.</div>';
+          '.</div><div class="cbt-trk-acts">' +
+          '<button class="cbt-trk-btn cbt-trk-showitem" ' +
+          'data-a="items-retry" data-id="' +
+          cbtTrkEsc(res.trackingId || '') +
+          '">Retry</button></div>';
       }
       return res.lists.map(function (l, li) {
         var units = l.items.reduce(function (a, i) { return a + (Number(i.picked) || 0); }, 0);
@@ -21323,7 +21442,7 @@
       (entries || []).forEach(function (en, ei) {
         var res = bags && bags[ei];
         var found = [];
-        if (res && res.lists) {
+        if (res && res.exact === true && res.lists) {
           res.lists.forEach(function (l) {
             (l.items || []).forEach(function (i) {
               found.push(i);
@@ -22159,7 +22278,8 @@
        Show item grid. Same chain/cache/prime/gate as Search
        Package (cbtTrkGetBag); never invents a bag code. */
     function cbtTrkMissingBagId(res) {
-      var lists = (res && res.lists) || [];
+      if (!res || res.exact !== true) return '';
+      var lists = res.lists || [];
       for (var i = 0; i < lists.length; i++) {
         var bag = (lists[i] && lists[i].bag) || {};
         var id = bag.scannableId || bag.trackingId || bag.containerId || '';
@@ -22199,7 +22319,8 @@
           '<div class="cbt-trk-acts">' +
           '<button class="cbt-trk-btn cbt-trk-showitem" ' +
             'data-a="missing-bag-retry">Retry</button>' +
-          ((st.res && (st.res.lists || []).length)
+          ((st.res && st.res.exact === true &&
+            (st.res.lists || []).length)
             ? '<button class="cbt-trk-btn cbt-trk-showitem" ' +
               'data-a="missing-bag-showitem">Show item</button>' : '') +
           '</div>';
@@ -22525,6 +22646,15 @@
         if (!a.disabled) {
           cbtTrkNavAssocQr(
             act === 'assocqr-next' ? 1 : -1);
+        }
+        return;
+      }
+      if (act === 'items-retry') {
+        if (cbtTrkView === 'missingitems' && cbtTrkMissingBag) {
+          cbtTrkOpenMissingBag(cbtTrkMissingBag.packageId, true);
+        } else if (id) {
+          delete bagCache[id]; delete bagCacheAt[id];
+          cbtTrkLoadBag(id);
         }
         return;
       }
@@ -23384,6 +23514,8 @@
             queued: cbtTrkHwmsQueue.length };
         },
         cachedBag: cbtTrkCachedBag,
+        selectExactLists: cbtTrkSelectExactLists,
+        bagHasItems: cbtTrkBagHasItems,
         preloadResults: cbtTrkPreloadResults,
         preloadState: function () {
           return { queued: cbtTrkPreloadQueue.length,
