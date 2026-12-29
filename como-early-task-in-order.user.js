@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.393
+// @version      23.9.394
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399FA'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399FB'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399FA', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.393');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399FB', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.394');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -858,8 +858,12 @@
       text-align: center; padding-left: 8px; padding-right: 8px;
       box-sizing: border-box;
     }
+    /* v23.9.394: Actual Due title same native title color as the
+       other titles (not gray), never changes (user Dec 29, 2026
+       6:26pm correction). Only its time value stays gray. */
     .etf-due-cell .etf-col-header {
       overflow: visible; text-overflow: clip; letter-spacing: normal;
+      color: #333;
     }
     .etf-col-header {
       font-size: inherit; font-weight: 400; color: #333;
@@ -4423,8 +4427,8 @@
       cbtEnsureDueCell(row, existingCol, isHeader, phDriverCol);
       if (existingCol) {
         if (isHeader) {
-          if (!existingCol.querySelector('.etf-col-title-wrap')) {
-            existingCol.innerHTML = '<span class="etf-col-header"><span class="etf-col-title-wrap"><span class="etf-col-icon" aria-hidden="true">\u23F1</span>Time Left</span></span>';
+          if (!existingCol.querySelector('.etf-col-title-wrap') || existingCol.querySelector('.etf-col-icon')) { /* v23.9.394: heal clock emoji off reused Time Left title */
+            existingCol.innerHTML = '<span class="etf-col-header"><span class="etf-col-title-wrap">Time Left</span></span>';
           }
         } else {
           var phEl = existingCol.querySelector('.etf-timeleft');
@@ -4457,8 +4461,8 @@
         cbtDriverAssignmentCol(row, isHeader));
       cbtSyncDueWidth(btCol, dueCol);
       if (isHeader) {
-        if (!existingCol.querySelector('.etf-col-title-wrap')) {
-          existingCol.innerHTML = '<span class="etf-col-header"><span class="etf-col-title-wrap"><span class="etf-col-icon" aria-hidden="true">\u23F1</span>Time Left</span></span>';
+        if (!existingCol.querySelector('.etf-col-title-wrap') || existingCol.querySelector('.etf-col-icon')) { /* v23.9.394: heal clock emoji off reused Time Left title */
+          existingCol.innerHTML = '<span class="etf-col-header"><span class="etf-col-title-wrap">Time Left</span></span>';
         }
         syncTimeLeftTypography(btCol, existingCol, true);
         syncTimeLeftTypography(btCol, dueCol, true);
@@ -4486,7 +4490,7 @@
     newCol.className = 'col-lg-2 etf-col-cell';
     newCol.style.cssText = 'padding-left:5px;padding-right:5px;';
     if (isHeader) {
-      newCol.innerHTML = '<span class="etf-col-header"><span class="etf-col-title-wrap"><span class="etf-col-icon" aria-hidden="true">\u23F1</span>Time Left</span></span>';
+      newCol.innerHTML = '<span class="etf-col-header"><span class="etf-col-title-wrap">Time Left</span></span>';
     } else {
       var btRaw = btCol.textContent.replace(/[^\d:APMapm\s]/g, '').trim();
       var m2 = btRaw.match(/\d{1,2}:\d{2}\s*(?:AM|PM)/i);
