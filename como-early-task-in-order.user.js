@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.396
+// @version      23.9.397
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399FD'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399FE'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399FD', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.396');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399FE', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.397');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -3056,10 +3056,10 @@
       line-height: 1; font-size: 16px; font-variant-numeric: tabular-nums; white-space: nowrap;
       vertical-align: middle; overflow: visible;
     }
-    #cbt-panel .cbt-assoc, #cbt-panel .cbt-name-cell, #cbt-panel .cbt-search-row-name, #cbt-tp .cbt-tp-row-name { cursor: default; }
+    #cbt-panel .cbt-assoc, #cbt-panel .cbt-name-cell, #cbt-panel .cbt-search-row-name, #cbt-tp .cbt-tp-row-name { cursor: pointer; }
 
     /* v23.9.257: profile overlay/card styles removed with the profile
-       view. Names are no longer clickable (cursor: default above stays). */
+       view. v23.9.397: name text click opens Labor Tracking. */
     .cbt-ac-nm { overflow: visible; text-overflow: clip; flex-shrink: 0; }
     .cbt-ac-hd, .cbt-ac-foot, .cbt-ac-none { white-space: nowrap; }
 
@@ -11532,9 +11532,49 @@
 
     });
 
-    /* v23.9.257: profile view removed — no document click/keydown
-       listener opens a profile from a name anywhere. (The visibilitychange
-       listener here only re-rendered the open profile, so it goes too.) */
+    /* v23.9.397: clicking an associate name/login in the
+       dashboard (Live/Today/Weekly/Fastest/Names lists, the
+       shared name-search results, task-panel rows) opens
+       that associate's HWMS Labor Tracking breakdown in a
+       new tab (user Dec 29, 2026 8:41pm photo). Only the
+       name text itself is the link: the rest of the row
+       keeps its existing behavior, and the Search Package
+       associate P-1-H rows (.cbt-trk-assocrow) are not
+       matched here, so their QR click is untouched. The
+       assign-autocomplete names (.cbt-ac-nm) are likewise
+       not matched. */
+    function cbtLaborTrackingUrl(login) {
+      var id = String(login == null ? '' : login).trim().split(/\s+/)[0] || '';
+      if (!/^[A-Za-z0-9._-]+$/.test(id)) return '';
+      return 'https://na.store-management.f3.amazon.dev' +
+        '/labortracking/associatebreakdown/search?associates=' +
+        encodeURIComponent(id) + '&relativeDateTimeRange=days%3A1';
+    }
+    function cbtOpenLaborTracking(login) {
+      var url = cbtLaborTrackingUrl(login);
+      if (!url) return false;
+      window.open(url, '_blank', 'noopener');
+      return true;
+    }
+    function cbtDashboardNameEl(target) {
+      if (!target || !target.closest) return null;
+      var el = target.closest('#cbt-panel .cbt-assoc, #cbt-panel .cbt-name-cell,' +
+        ' #cbt-panel .cbt-search-row-name, #cbt-tp .cbt-tp-row-name');
+      if (!el || el.closest('.cbt-trk-assocrow')) return null;
+      return el;
+    }
+    document.addEventListener('click', function(e) {
+      var el = cbtDashboardNameEl(e.target);
+      if (!el) return;
+      if (cbtOpenLaborTracking(el.textContent)) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    });
+    document.addEventListener('mouseover', function(e) {
+      var el = cbtDashboardNameEl(e.target);
+      if (el && !el.title) el.title = 'Open Labor Tracking';
+    });
 
     document.addEventListener('input', function(e) {
       if (e.target.id === 'cbt-unified-search-input') {
