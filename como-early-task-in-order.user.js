@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.402
+// @version      23.9.403
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399G3'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399G4'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399G3', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.402');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399G4', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.403');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -3094,6 +3094,23 @@
       vertical-align: middle; overflow: visible;
     }
     #cbt-panel .cbt-assoc, #cbt-panel .cbt-name-cell, #cbt-panel .cbt-search-row-name, #cbt-tp .cbt-tp-row-name { cursor: pointer; }
+
+    /* v23.9.403: badge photo next to the name. Fixed 26x26
+       reserved slot inside the name element: the row geometry
+       is identical before load, after load, and when there is
+       no photo (broken img hides in place, slot stays), so
+       nothing moves or shrinks. */
+    #cbt-panel .cbt-badge-photo, #cbt-tp .cbt-badge-photo {
+      display: inline-block; flex: 0 0 26px;
+      width: 26px; min-width: 26px; max-width: 26px;
+      height: 26px; min-height: 26px; max-height: 26px;
+      border-radius: 50%; object-fit: cover;
+      vertical-align: middle; margin-right: 6px;
+      box-sizing: border-box; background: rgba(127,127,127,0.18);
+    }
+    #cbt-panel .cbt-badge-photo-broken, #cbt-tp .cbt-badge-photo-broken {
+      visibility: hidden;
+    }
 
     /* v23.9.257: profile overlay/card styles removed with the profile
        view. v23.9.397: name text click opens Labor Tracking. */
@@ -9716,6 +9733,28 @@
     return rows;
   }
 
+  /* v23.9.403: badge photo next to the associate name (user
+     Dec 30, 2026 5:08pm). Verified live on his work computer:
+     Labor Tracking serves the badge photo at
+     https://badgephotos.corp.amazon.com/?uid=<login> — plain
+     img, predictable from the login, no token/API. Lazy +
+     async decoding, browser cache reuses it across renders;
+     no fetch/polling. Only a single-token login gets a photo:
+     junk/empty/multi-word names keep the reserved empty slot
+     and never guess a photo. A broken/no photo hides in
+     place (onerror), slot stays, no broken icon, no move.
+     Whether COMO CSP img-src allows the badgephotos host is
+     the live check; a plain img needs no @connect. */
+  function cbtBadgePhotoHtml(login) {
+    var id = String(login == null ? '' : login).trim();
+    if (!/^[A-Za-z0-9._-]+$/.test(id)) {
+      return '<span class="cbt-badge-photo cbt-badge-photo-broken" aria-hidden="true"></span>';
+    }
+    return '<img class="cbt-badge-photo" alt="" loading="lazy" decoding="async" ' +
+      'src="https://badgephotos.corp.amazon.com/?uid=' + encodeURIComponent(id) + '" ' +
+      'onerror="this.classList.add(\'cbt-badge-photo-broken\')">';
+  }
+
   function renderHallOfFame() {
     if (cbtIsPanelCollapsed()) return; /* v23.9.227 */
     var tbody = document.getElementById('cbt-hof-tbody');
@@ -9769,7 +9808,7 @@
       var rowCls  = (rk && rk <= 3) ? (' class="cbt-hof-' + rk + '"') : '';
       html += '<tr' + rowCls + '>' +
         '<td><span class="cbt-cw"><span class="cbt-cw-top">' +
-          '<span class="cbt-rank ' + rankCls + '" style="font-size:' + Math.min(16,22 / (String(rankTxt).length * .64)).toFixed(2) + 'px">' + rankTxt + '</span><span class="cbt-assoc">' + afaEsc(e.assoc) +
+          '<span class="cbt-rank ' + rankCls + '" style="font-size:' + Math.min(16,22 / (String(rankTxt).length * .64)).toFixed(2) + 'px">' + rankTxt + '</span><span class="cbt-assoc">' + cbtBadgePhotoHtml(e.assoc) + afaEsc(e.assoc) +
           '</span></span></span></td>' +
         '<td><span class="cbt-hist-meta"' + ((e.legacyRuns || e.legacyPkgs) ? ' title="Verified only; legacy (unverified): ' + e.legacyRuns + ' runs, ' + e.legacyPkgs + ' pkgs"' : '') + '>' + e.runs + '</span></td>' +
         '<td><span class="cbt-hist-meta"' + ((e.legacyRuns || e.legacyPkgs) ? ' title="Verified only; legacy (unverified): ' + e.legacyRuns + ' runs, ' + e.legacyPkgs + ' pkgs"' : '') + '>' + e.pkgs + '</span></td>' +
@@ -11363,9 +11402,9 @@
          to strip — the common case is a plain name span, and cloning
          every name on every Live render was pure DOM churn. */
       var name;
-      if (nodes[i].querySelector('.cbt-rank, .cbt-slow-alert, .cbt-copied-tag')) {
+      if (nodes[i].querySelector('.cbt-rank, .cbt-slow-alert, .cbt-copied-tag, .cbt-badge-photo')) {
         var clone = nodes[i].cloneNode(true);
-        var junk = clone.querySelectorAll('.cbt-rank, .cbt-slow-alert, .cbt-copied-tag');
+        var junk = clone.querySelectorAll('.cbt-rank, .cbt-slow-alert, .cbt-copied-tag, .cbt-badge-photo');
         for (var j=0; j<junk.length; j++) junk[j].remove();
         name = (clone.textContent || '').trim().toLowerCase();
       } else {
@@ -11797,7 +11836,7 @@
       histEntries.forEach(function(e) {
         shown.add(e.assoc.toLowerCase());
         var rateCls = e.avgRate >= WARN_RATE ? 'good' : e.avgRate >= ALERT_RATE ? 'warn' : 'alert';
-        html += '<div class="cbt-search-row"><span class="cbt-search-row-name">' + afaEsc(e.assoc) + '</span>' +
+        html += '<div class="cbt-search-row"><span class="cbt-search-row-name">' + cbtBadgePhotoHtml(e.assoc) + afaEsc(e.assoc) + '</span>' +
         '<span class="cbt-search-row-mid"><span style="display:inline-block;width:45px;text-align:right;">' + e.runs + '</span> runs | <span style="display:inline-block;width:50px;text-align:left;">' + e.totalPkgs + '</span> pkgs</span>' +
         '<span class="cbt-search-row-rate"><span class="cbt-hist-rate ' + rateCls + '">' + e.avgRate.toFixed(1) + '</span></span></div>';
       });
@@ -11821,7 +11860,7 @@
         shown.add(e.assoc.toLowerCase());
         var avgRate = e.totalSec > 0 ? e.totalPkgs / (e.totalSec / 60) : 0; /* v23.9.256 (R10): divide-by-zero guard */
         var rateCls = avgRate >= WARN_RATE ? 'good' : avgRate >= ALERT_RATE ? 'warn' : 'alert';
-        html += '<div class="cbt-search-row"><span class="cbt-search-row-name">' + afaEsc(e.assoc) + '</span>' +
+        html += '<div class="cbt-search-row"><span class="cbt-search-row-name">' + cbtBadgePhotoHtml(e.assoc) + afaEsc(e.assoc) + '</span>' +
         '<span class="cbt-search-row-mid"><span style="display:inline-block;width:45px;text-align:right;">' + e.daysSet.size + '</span> days | <span style="display:inline-block;width:50px;text-align:left;">' + e.totalPkgs + '</span> pkgs</span>' +
         '<span class="cbt-search-row-rate"><span class="cbt-hist-rate ' + rateCls + '">' + (isFinite(avgRate) ? avgRate.toFixed(1) : '—') + '</span></span></div>';
       });
@@ -11918,7 +11957,10 @@
       if (pp.rate.textContent !== vv.rateTxt) pp.rate.textContent = vv.rateTxt;
       var display = vv.slow ? '' : 'none';
       if (pp.slot.style.display !== display) pp.slot.style.display = display;
-      if (vv.assoc != null && pp.assocEl.textContent !== vv.assoc) pp.assocEl.textContent = vv.assoc;
+      if (vv.assoc != null && pp.assocEl.textContent !== vv.assoc) {
+        /* v23.9.403: rebuild badge photo + name together. */
+        pp.assocEl.innerHTML = cbtBadgePhotoHtml(vv.assoc) + afaEsc(vv.assoc);
+      }
       if (vv.ref != null && pp.refEl.textContent !== vv.ref) pp.refEl.textContent = vv.ref;
     }
     /* Move (or insert) each row into its new position, in view order —
@@ -12025,7 +12067,7 @@
          can create a node for a genuinely new key instead of rebuilding
          the whole table. Row keys, classes, titles and the SLOW badge
          are unchanged. */
-      var rowHtml='<tr data-cbt-live-key="'+afaEsc(rowKey)+'"><td><span class="cbt-cw"><span class="cbt-cw-top"><span class="cbt-assoc">'+afaEsc(assoc)+'</span>'+slowAlert+'</span><span class="cbt-ref">'+afaEsc(shortRef)+'</span></span></td>';
+      var rowHtml='<tr data-cbt-live-key="'+afaEsc(rowKey)+'"><td><span class="cbt-cw"><span class="cbt-cw-top"><span class="cbt-assoc">'+cbtBadgePhotoHtml(assoc)+afaEsc(assoc)+'</span>'+slowAlert+'</span><span class="cbt-ref">'+afaEsc(shortRef)+'</span></span></td>';
       rowHtml+='<td title="'+afaEsc(r.timeTitle || '')+'"><span class="cbt-elapsed '+elCls+'" data-start="'+(r.startMs||'')+'" data-live="'+((r.inProgress&&!r.paused)?'1':'0')+'">'+elTxt+'</span></td>';
       rowHtml+='<td><span class="cbt-rate '+rateCls+'" title="'+rateTitle+'">'+rateTxt+'</span></td></tr>';
       views.push({key:rowKey,elCls:elCls,elTxt:elTxt,start:r.startMs||'',live:(r.inProgress&&!r.paused)?'1':'0',
@@ -12303,7 +12345,7 @@
       var rk=e._displayRank||0;
       var rankCls=rk===1?'gold':rk===2?'silver':rk===3?'bronze':'';
       var latestRate=Number(e.lastRate), latestCls=latestRate>=WARN_RATE?'good':latestRate>=ALERT_RATE?'warn':'alert';
-      rowsHtml.push('<tr><td><span class="cbt-cw"><span class="cbt-cw-top"><span class="cbt-rank '+rankCls+'" style="font-size:'+Math.min(16,22 / (String(rk).length * .64)).toFixed(2)+'px">'+rk+'</span><span class="cbt-assoc">'+afaEsc(e.assoc)+'</span></span></span></td>'
+      rowsHtml.push('<tr><td><span class="cbt-cw"><span class="cbt-cw-top"><span class="cbt-rank '+rankCls+'" style="font-size:'+Math.min(16,22 / (String(rk).length * .64)).toFixed(2)+'px">'+rk+'</span><span class="cbt-assoc">'+cbtBadgePhotoHtml(e.assoc)+afaEsc(e.assoc)+'</span></span></span></td>'
         +'<td><span class="cbt-hist-meta">'+e.runs+'</span></td><td><span class="cbt-hist-meta">'+e.totalPkgs+'</span></td>'
         +'<td>'+(bestRate>0?'<span class="cbt-hist-rate '+rateCls+'">'+bestRate.toFixed(1)+'</span>':'<span class="cbt-hist-meta">—</span>')+'</td>'
         +'<td>'+(latestRate>0?'<span class="cbt-hist-rate '+latestCls+'">'+latestRate.toFixed(1)+'</span>':'<span class="cbt-hist-meta">—</span>')+'</td></tr>');
@@ -12352,7 +12394,7 @@
         shown.add(e.assoc.toLowerCase());
         var avgRate=e.totalSec>0?e.totalPkgs/(e.totalSec/60):0;
         var rateCls=avgRate>=WARN_RATE?'good':avgRate>=ALERT_RATE?'warn':'alert';
-        html+='<div class="cbt-search-row"><span class="cbt-search-row-name">'+afaEsc(e.assoc)+'</span>' +
+        html+='<div class="cbt-search-row"><span class="cbt-search-row-name">'+cbtBadgePhotoHtml(e.assoc)+afaEsc(e.assoc)+'</span>' +
         '<span class="cbt-search-row-mid"><span style="display:inline-block;width:45px;text-align:right;">'+e.daysSet.size+'</span> days | <span style="display:inline-block;width:50px;text-align:left;">'+e.totalPkgs+'</span> pkgs</span>' +
         '<span class="cbt-search-row-rate"><span class="cbt-hist-rate '+rateCls+'">'+avgRate.toFixed(1)+'</span></span></div>';
       });
@@ -12483,7 +12525,7 @@
       var rk=e._displayRank||0;
       var rankCls=rk===1?'gold':rk===2?'silver':rk===3?'bronze':'';
       var latestRate=Number(e.lastRate), latestCls=latestRate>=WARN_RATE?'good':latestRate>=ALERT_RATE?'warn':'alert';
-      rowsHtml.push('<tr><td><span class="cbt-cw"><span class="cbt-cw-top"><span class="cbt-rank '+rankCls+'" style="font-size:'+Math.min(16,22 / (String(rk).length * .64)).toFixed(2)+'px">'+rk+'</span><span class="cbt-assoc">'+afaEsc(e.assoc)+'</span></span></span></td>'
+      rowsHtml.push('<tr><td><span class="cbt-cw"><span class="cbt-cw-top"><span class="cbt-rank '+rankCls+'" style="font-size:'+Math.min(16,22 / (String(rk).length * .64)).toFixed(2)+'px">'+rk+'</span><span class="cbt-assoc">'+cbtBadgePhotoHtml(e.assoc)+afaEsc(e.assoc)+'</span></span></span></td>'
         +'<td><span class="cbt-hist-meta">'+e.runs+'</span></td>'
         +'<td><span class="cbt-hist-meta">'+e.totalPkgs+'</span></td>'
         +'<td>'+(bestRate>0?'<span class="cbt-hist-rate '+rateCls+'">'+bestRate.toFixed(1)+'</span>':'<span class="cbt-hist-meta">—</span>')+'</td>'
@@ -12533,7 +12575,7 @@
     matches = prioritizeNameMatches(matches, term, function(n){ return n; });
     var html = '<div class="cbt-search-result-section">SAVED NAMES</div>';
     matches.slice(0, 50).forEach(function(n){
-      html += '<div class="cbt-search-row"><span class="cbt-search-row-name cbt-name-cell">' + afaEsc(n) + '</span>' +
+      html += '<div class="cbt-search-row"><span class="cbt-search-row-name cbt-name-cell">' + cbtBadgePhotoHtml(n) + afaEsc(n) + '</span>' +
         '<span class="cbt-search-row-mid"></span>' +
         '<span class="cbt-search-row-rate" style="color:#aaa;">—</span></div>';
     });
@@ -12625,7 +12667,7 @@
        explicitly instead. Search still filters the FULL sorted list above,
        not just the first 100 rows. */
     var _rowFor = function(n){
-      return '<tr><td style="text-align:left;"><span class="cbt-name-cell">' + n + '</span></td></tr>';
+      return '<tr><td style="text-align:left;"><span class="cbt-name-cell">' + cbtBadgePhotoHtml(n) + n + '</span></td></tr>';
     };
     var _buildChunk = function(start, count){
       var out = [];
@@ -12677,7 +12719,7 @@
       entries.forEach(function(e){
         shown.add(e.assoc.toLowerCase());
         var rateCls=e.avgRate>=WARN_RATE?'good':e.avgRate>=ALERT_RATE?'warn':'alert';
-        html+='<div class="cbt-search-row"><span class="cbt-search-row-name">'+afaEsc(e.assoc)+'</span>' +
+        html+='<div class="cbt-search-row"><span class="cbt-search-row-name">'+cbtBadgePhotoHtml(e.assoc)+afaEsc(e.assoc)+'</span>' +
         '<span class="cbt-search-row-mid"><span style="display:inline-block;width:45px;text-align:right;">'+e.runs+'</span> runs | <span style="display:inline-block;width:50px;text-align:left;">'+e.totalPkgs+'</span> pkgs</span>' +
         '<span class="cbt-search-row-rate"><span class="cbt-hist-rate '+rateCls+'">'+e.avgRate.toFixed(1)+'</span></span></div>';
       });
@@ -12758,7 +12800,7 @@
           var r = cbtComputeLiveRow(d); /* v23.9.370: same live rate as the Live table (owner rebase/pause included), not computeRow alone */
           var displayName = d.associateId||d.associate||d.driverAssignment||d.shortClientRef||'—';
           var rc = !r.scanRate?'color:#aaa':r.scanRate>=WARN_RATE?'color:#2a9d2a':r.scanRate>=ALERT_RATE?'color:#e6a817':'color:#cc0000';
-          html += '<div class="cbt-tp-row"><span class="cbt-tp-row-name">' + String(displayName).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;') + '</span><span class="cbt-tp-row-mid"></span><span class="cbt-tp-row-rate" style="' + rc + ';">' + (r.scanRate?r.scanRate.toFixed(1):'—') + '</span></div>';
+          html += '<div class="cbt-tp-row"><span class="cbt-tp-row-name">' + cbtBadgePhotoHtml(displayName) + String(displayName).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;') + '</span><span class="cbt-tp-row-mid"></span><span class="cbt-tp-row-rate" style="' + rc + ';">' + (r.scanRate?r.scanRate.toFixed(1):'—') + '</span></div>';
         }
       }
       } catch(eTpLiveRow) {}
@@ -12800,7 +12842,7 @@
       if (e.assoc.toLowerCase().indexOf(term) !== -1 && !seen.has(e.assoc.toLowerCase())) {
         seen.add(e.assoc.toLowerCase());
         var rc = e.avgRate>=WARN_RATE?'color:#2a9d2a':e.avgRate>=ALERT_RATE?'color:#e6a817':'color:#cc0000';
-        html += '<div class="cbt-tp-row"><span class="cbt-tp-row-name">' + afaEsc(e.assoc) + '</span><span class="cbt-tp-row-mid"></span><span class="cbt-tp-row-rate" style="' + rc + ';">' + e.avgRate.toFixed(1) + '</span></div>';
+        html += '<div class="cbt-tp-row"><span class="cbt-tp-row-name">' + cbtBadgePhotoHtml(e.assoc) + afaEsc(e.assoc) + '</span><span class="cbt-tp-row-mid"></span><span class="cbt-tp-row-rate" style="' + rc + ';">' + e.avgRate.toFixed(1) + '</span></div>';
       }
       } catch(eTpHistRow) {}
     });
@@ -12820,7 +12862,7 @@
         seen.add(e.assoc.toLowerCase());
         var avg = e.totalSec>0 ? e.totalPkgs/(e.totalSec/60) : 0; /* v23.9.256 (R10): divide-by-zero guard */
         var rc = avg>=WARN_RATE?'color:#2a9d2a':avg>=ALERT_RATE?'color:#e6a817':'color:#cc0000';
-        html += '<div class="cbt-tp-row"><span class="cbt-tp-row-name">' + afaEsc(e.assoc) + '</span><span class="cbt-tp-row-mid"></span><span class="cbt-tp-row-rate" style="' + rc + ';">' + (isFinite(avg) ? avg.toFixed(1) : '—') + '</span></div>';
+        html += '<div class="cbt-tp-row"><span class="cbt-tp-row-name">' + cbtBadgePhotoHtml(e.assoc) + afaEsc(e.assoc) + '</span><span class="cbt-tp-row-mid"></span><span class="cbt-tp-row-rate" style="' + rc + ';">' + (isFinite(avg) ? avg.toFixed(1) : '—') + '</span></div>';
       }
       } catch(eTpWeekRow) {}
     });
