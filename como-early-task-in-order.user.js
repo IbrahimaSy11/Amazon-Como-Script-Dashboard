@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.401
+// @version      23.9.402
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399G2'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399G3'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399G2', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.401');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399G3', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.402');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -792,6 +792,21 @@
 
   function cbtApplicationReady() {
     if (cbtAuthCircuitOpen() || cbtAuthPage()) return false;
+    return isOutboundSite() || (isComoSite() && /\/store\/[^/]+(?:\/|$)/i.test(location.pathname));
+  }
+
+  /* v23.9.402: local UI/core startup must not wait out the
+     15-minute auth circuit. The circuit pauses script READS
+     after a native 401/403/redirect (cbtApplicationReady and
+     cbtNativeSessionRecent still gate every fetch/poll), but
+     in v401 it also blocked start() itself — and panelWatcher,
+     the health/fast-mount intervals and injectPanel all live
+     inside startCoreFeatures, so one transient auth response
+     during reload meant no dashboard until he reloaded again
+     (user Dec 30, 2026 3:27pm). A real auth page still blocks
+     startup; the panel mount itself is local DOM only. */
+  function cbtStartupReady() {
+    if (cbtAuthPage()) return false;
     return isOutboundSite() || (isComoSite() && /\/store\/[^/]+(?:\/|$)/i.test(location.pathname));
   }
 
@@ -3316,14 +3331,28 @@
      feeling without removing or changing any feature. */
   function cbtAfterFirstPaint(fn, delay) {
     delay = delay == null ? 140 : delay;
+    /* v23.9.402: rAF does not fire in a hidden/occluded tab and
+       can starve on a busy reload; in v401 startCoreFeatures
+       sat behind two rAF callbacks with no fallback, so the
+       watcher/health/inject path could wait indefinitely.
+       Race rAF against a short timeout, run fn exactly once. */
+    var done = false;
+    function run() {
+      if (done) return;
+      done = true;
+      try { fn(); } catch(e) {}
+    }
     var raf = (typeof requestAnimationFrame === 'function')
       ? requestAnimationFrame
       : function(cb){ return setTimeout(cb, 16); };
-    raf(function(){
+    try {
       raf(function(){
-        setTimeout(function(){ try { fn(); } catch(e) {} }, delay);
+        raf(function(){
+          setTimeout(run, delay);
+        });
       });
-    });
+    } catch(eRaf) {}
+    setTimeout(run, delay + 250);
   }
 
   /* Same idea, but scheduled for the next animation frame instead of a
@@ -10963,7 +10992,28 @@
     var el = document.querySelector('utilization.dashboard-utilization') ||
              document.querySelector('utilization');
     if (el && el.parentNode) return { el: el, mode: 'before' };
+    /* v23.9.402: utilization late/replaced/renamed used to mean
+       no panel for the whole reload. Once dashboard content is
+       actually on screen (job-cards container, header or a
+       card — /dash only, isDashboardView already gated), mount
+       temporarily before that content and relocate the same
+       node before <utilization> when it appears. With no
+       dashboard content yet, still wait: better absent than
+       on a loading/auth shell. */
+    var fb = document.querySelector('div.container-fluid.job-cards') ||
+             document.querySelector('.job-card-header') ||
+             document.querySelector('job-card');
+    if (fb && fb.parentNode) return { el: fb, mode: 'before', fallback: true };
     return null;
+  }
+
+  /* v23.9.402: a fallback-mounted panel must move to the real
+     anchor once <utilization> exists; a connected panel in the
+     fallback spot is not "mounted correctly" forever. */
+  function cbtPanelNeedsRelocate(panel) {
+    if (!panel || !panel.isConnected || panel._cbtParked || !panel._cbtFallbackMount) return false;
+    var mount = findMountPoint();
+    return !!(mount && !mount.fallback);
   }
 
   /* v23.9.249: pin the panel width to its mount container, measured
@@ -11052,7 +11102,14 @@
       try { existing.remove(); } catch(eStalePanel2) {}
       existing = null;
     }
-    if (existing && existing.isConnected && !wasParked) return;
+    /* v23.9.402: fall through only to relocate a fallback mount
+       to <utilization>; a correctly mounted panel still returns
+       here and is never rebuilt or duplicated. */
+    var needsRelocate = typeof cbtPanelNeedsRelocate === 'function' && cbtPanelNeedsRelocate(existing);
+    if (existing && existing.isConnected && !wasParked && !needsRelocate) {
+      if (existing.style && existing.style.display === 'none') existing.style.display = '';
+      if (existing && existing.isConnected && !wasParked) return;
+    }
     /* v23.9.253: a DOM panel that is NOT the cached node (a stale twin
        from a second injection) is removed so two #cbt-panel nodes can
        never coexist. */
@@ -11070,6 +11127,14 @@
 
     var mount = findMountPoint();
     if (!mount) return;
+    if (needsRelocate && mount.fallback) return; /* anchor vanished again; stay put */
+    /* v23.9.402: an early (pre-core) mount must not paint
+       unstyled — ensure the sheet exists before inserting. */
+    try {
+      if (typeof style !== 'undefined' && style && !style.isConnected) {
+        (document.head || document.documentElement).appendChild(style);
+      }
+    } catch(eMountStyle) {}
 
     _panel2Ref.style.position = '';
     _panel2Ref.style.top = '';
@@ -11136,6 +11201,7 @@
       if (wasParked) { try { _panel2Ref._cbtParked = true; _panel2Ref.style.display = 'none'; } catch(eRepark) {} }
       return;
     }
+    try { _panel2Ref._cbtFallbackMount = !!mount.fallback; } catch(eFallbackFlag) {}
     try { cbtAnchorPanelWidth(_panel2Ref, mount.el.parentNode); } catch(eAnchorMount) {}
     try { cbtEnsureBranding(); cbtStartBrandObserver(); } catch(eBrandMount) {}
 
@@ -11157,7 +11223,9 @@
        fresh fetch if stale) carry the visible strip. An expanded unpark
        still re-renders, so the visible tab is fresh. */
     if (!(wasParked && cbtIsPanelCollapsed())) {
-      try { renderActiveSearchTab(); } catch(ex) { try { renderLive(); } catch(ex2) {} }
+      if (!needsRelocate) {
+        try { renderActiveSearchTab(); } catch(ex) { try { renderLive(); } catch(ex2) {} }
+      }
     }
 
     /* If the backend answered during the short mount window, make sure the
@@ -11190,6 +11258,10 @@
     if (!isDashboardView()) { detachMainPanel(); _mountFails = 0; return; }
 
     var p = document.getElementById('cbt-panel');
+    /* v23.9.402: relocate a fallback mount / heal a stray
+       display:none instead of believing any connected panel. */
+    if (typeof cbtPanelNeedsRelocate === 'function' && cbtPanelNeedsRelocate(p)) { injectPanel(); _mountFails = 0; return; }
+    if (p && p.isConnected && !p._cbtParked && p.style && p.style.display === 'none') p.style.display = '';
     /* v23.9.251: a parked panel is connected but NOT mounted — fall through
        to injectPanel() so it is unparked, instead of returning early. */
     if (p && p.isConnected && !p._cbtParked) { _mountFails = 0; return; }
@@ -13043,13 +13115,20 @@
 
     var mp = document.getElementById('cbt-panel');
     if (!mp || !mp.isConnected || mp._cbtParked) injectPanel();
+    else if (typeof cbtPanelNeedsRelocate === 'function' && cbtPanelNeedsRelocate(mp)) injectPanel();
   }, 50);
 
   var _cbtQuickMountPending = false;
   function cbtQuickDashboardMount() {
     if (document.hidden || !isDashboardView()) return;
     var panel = document.getElementById('cbt-panel');
-    if (panel && panel.isConnected && !panel._cbtParked) return;
+    /* v23.9.402: fallback mount + real anchor now present =
+       relocate synchronously, same node, before next paint. */
+    if (typeof cbtPanelNeedsRelocate === 'function' && cbtPanelNeedsRelocate(panel)) { try { injectPanel(); } catch(eRelocate) {} return; }
+    if (panel && panel.isConnected && !panel._cbtParked) {
+      if (panel.style && panel.style.display === 'none') panel.style.display = '';
+      return;
+    }
     /* v23.9.251: UNPARK SYNCHRONOUSLY. Moving the parked node back is just
        an insertBefore — it is safe inside observer delivery and history
        callbacks, and it puts the panel in the DOM in the same
@@ -13071,6 +13150,14 @@
   }
 
   var _cbtLastPageMutation=0;
+  var _cbtPanelWatcherStarted = false;
+  function cbtStartPanelWatcher() {
+    if (_cbtPanelWatcherStarted) return;
+    try {
+      panelWatcher.observe(document.documentElement, { childList: true, subtree: true });
+      _cbtPanelWatcherStarted = true;
+    } catch(ePanelWatch) {}
+  }
   var panelWatcher = new MutationObserver(function(mutations) {
     /* v23.9.243: a hidden tab needs no live DOM reaction — the browser
        delivers a backlog of mutations on return, and the catch-up paths
@@ -18485,9 +18572,7 @@
       try { panelHealthCheck(); taskPanelHealthCheck(); } catch(e4) {}
     });
 
-    try {
-      panelWatcher.observe(document.documentElement, { childList: true, subtree: true });
-    } catch(e5) {}
+    try { cbtStartPanelWatcher(); } catch(e5) {}
 
     try { ensureSortAttachment(); } catch(e6) {}
     try { if (isDashboardView()) injectPanel(); } catch(e7) {}
@@ -18753,15 +18838,21 @@
 
   }
 
+  var _cbtStartRetryPending = false;
   function start() {
     if (_cbtStartupDone) return;
-    if (!cbtApplicationReady()) {
-      setTimeout(start, 1500);
+    /* v23.9.402: cbtStartupReady, not cbtApplicationReady —
+       the auth circuit pauses reads, never the local panel. */
+    if (!cbtStartupReady()) {
+      if (!_cbtStartRetryPending) {
+        _cbtStartRetryPending = true;
+        setTimeout(function(){ _cbtStartRetryPending = false; start(); }, 250);
+      }
       return;
     }
     _cbtStartupDone = true;
-    MY_DEVICE_ID = getDeviceId();
-    cbtScopeReportStorage();
+    try { MY_DEVICE_ID = getDeviceId(); } catch(eDevice) {}
+    try { cbtScopeReportStorage(); } catch(eScope) {}
     /* Mount visible UI first. Background initialization must not hold up the
        dashboard; preserve migration ordering before starting shared sync. */
     cbtAfterFirstPaint(function(){
@@ -24716,11 +24807,34 @@
      once attached. No new interval, no polling. */
   try { ensureSortAttachment(); } catch(eSortEarly) {}
 
+  /* v23.9.402: arm the panel watcher and try a mount NOW, at
+     script execution — not only after DOMContentLoaded +
+     application-ready + first paint inside startCoreFeatures.
+     An anchor already in the DOM (late injection / cached
+     reload) mounts immediately; an anchor Angular renders
+     later is caught by the watcher mutation. Storage is
+     scoped first so an early render reads this store's data;
+     start() re-scoping later is idempotent. Auth page / off
+     /dash: cbtQuickDashboardMount and isDashboardView gate
+     this to nothing. */
+  try {
+    if (cbtStartupReady()) {
+      try { cbtScopeReportStorage(); } catch(eEarlyScope) {}
+      cbtStartPanelWatcher();
+      cbtQuickDashboardMount();
+    }
+  } catch(eEarlyMount) {}
+
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', start);
   } else {
     start();
   }
+  /* v23.9.402: injection-timing fallbacks — start() is
+     idempotent with a single retry chain, so a missed
+     DOMContentLoaded cannot strand startup until a reload. */
+  try { window.addEventListener('load', start); } catch(eLoadStart) {}
+  try { window.addEventListener('pageshow', start); } catch(eShowStart) {}
 
 })();
 
