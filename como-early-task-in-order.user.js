@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.400
+// @version      23.9.401
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399G1'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399G2'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399G1', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.400');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399G2', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.401');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -837,12 +837,13 @@
     .etf-timeleft.overdue  { color: #f85149; font-weight: 700; }
     .etf-timeleft.critical { color: #e3b341; }
     .etf-timeleft.ok       { color: #3fb950; }
-    /* v23.9.393: PPST actual due time, only on carts whose PPST
-       minute differs from the displayed Batch Target. Gray like
-       Batch Target before its time, never orange (user Dec 29,
-       2026 6:16pm). v23.9.398: red only when it reaches its
-       time — at/after the Actual Due minute (user Dec 29,
-       2026 9:00pm). */
+    /* v23.9.393: PPST actual due time. Gray like Batch Target
+       before its time, never orange (user Dec 29, 2026
+       6:16pm). v23.9.398: red only when it reaches its time —
+       at/after the Actual Due minute (user Dec 29, 2026
+       9:00pm). v23.9.401: shown only when the Actual Due
+       minute is later than the Batch Target minute; earlier
+       or equal stays blank (user Dec 30, 2026 5:17am). */
     .etf-due {
       font-size: inherit; font-weight: inherit; color: #808080 !important;
       font-family: inherit;
@@ -4332,9 +4333,11 @@
     } catch(eDueDom) {}
   }
 
-  /* Show "Due h:mm AM/PM" before the countdown only when the
-     PPST minute differs from the displayed Batch Target
-     minute. Writes only on change; equal/missing removes it. */
+  /* v23.9.401 formula (user Dec 30, 2026 5:17am): show
+     Actual Due only when the PPST minute is LATER than the
+     displayed Batch Target minute. Batch 5:35 / Actual 5:15
+     blank; Batch 5:10 / Actual 5:15 shows 5:15; equal blank.
+     Writes only on change; earlier/equal/missing removes it. */
   function cbtSyncDueSpan(row, cell, btMs, force) {
     if (!cell) return;
     var dueMs = null;
@@ -4350,7 +4353,7 @@
           typeof cbtDueRequestFetch === 'function') {
         try { cbtDueRequestFetch(identity, btMs < Date.now()); } catch(eDueReq) {}
       }
-      if (dueMs && Math.floor(dueMs / 60000) === Math.floor(btMs / 60000)) dueMs = null;
+      if (dueMs && Math.floor(dueMs / 60000) <= Math.floor(btMs / 60000)) dueMs = null;
     }
     var span = null;
     try { span = cell.querySelector('.etf-due'); } catch(eQ) {}
@@ -4358,7 +4361,7 @@
       if (span) span.remove();
       return;
     }
-    var text = cbtDueFormat(dueMs); /* v23.9.374: Actual Due column, wrong-time carts only */
+    var text = cbtDueFormat(dueMs); /* v23.9.401: Actual Due column, later-than-Batch-Target carts only */
     if (!span) {
       span = document.createElement('span');
       cell.insertBefore(span, cell.firstChild || null);
