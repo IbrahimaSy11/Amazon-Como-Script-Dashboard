@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.409
+// @version      23.9.410
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399GA'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399GB'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399GA', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.409');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399GB', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.410');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -963,10 +963,14 @@
     }
     /* v23.9.408: 190px -> 198px for 32px photo, full
        username still shows, stable fixed basis. */
+    /* v23.9.410: 198px -> 214px (user Dec 30, 2026 6:05pm:
+       ASSIGNABLE/UNASSIGNABLE clipped, live pitch ~140px).
+       Label rows carry no avatar slot, so the full label
+       starts at the avatar position and clears the clock. */
     .cbt-native-assoc-cell, .cbt-native-assoc-head-cell {
-      flex: 0 0 198px !important; flex-shrink: 0 !important;
-      width: 198px !important; min-width: 198px !important;
-      max-width: 198px !important; box-sizing: border-box;
+      flex: 0 0 214px !important; flex-shrink: 0 !important;
+      width: 214px !important; min-width: 214px !important;
+      max-width: 214px !important; box-sizing: border-box;
     }
     .cbt-native-assoc-cell {
       display: flex !important; align-items: center;
@@ -979,6 +983,19 @@
     .cbt-native-assoc-cell .cbt-native-assoc-name * {
       flex: 0 0 auto !important; flex-shrink: 0 !important;
       width: auto !important; min-width: max-content !important;
+      max-width: none !important;
+      overflow: visible !important; text-overflow: clip !important;
+      white-space: nowrap !important;
+    }
+    /* v23.9.410: ASSIGNABLE/UNASSIGNABLE label cell — no
+       reserved avatar slot, label at avatar position,
+       full text, never clipped, no clock overlap. */
+    .cbt-native-assoc-cell.cbt-native-assoc-label-cell
+      .cbt-native-assoc-name,
+    .cbt-native-assoc-cell.cbt-native-assoc-label-cell
+      .cbt-native-assoc-name * {
+      flex: 0 0 auto !important; flex-shrink: 0 !important;
+      min-width: max-content !important;
       max-width: none !important;
       overflow: visible !important; text-overflow: clip !important;
       white-space: nowrap !important;
@@ -4598,9 +4615,13 @@
      fixed slot as the cell's first child; idempotent across
      the 10s refresh and native re-renders (same login =
      same node, zero writes; duplicates removed; a replaced
-     row gets the slot on its first inject). ASSIGNABLE /
-     UNASSIGNABLE / junk / multi-word cell text keeps the
-     reserved empty slot and never guesses a photo. */
+     row gets the slot on its first inject). Junk /
+     multi-word cell text keeps the reserved empty slot
+     and never guesses a photo. v23.9.410: ASSIGNABLE /
+     UNASSIGNABLE get NO slot (label starts at the avatar
+     position, full text) and badge src loads only near
+     the viewport, so reload does not fetch/decode every
+     row's photo at once (user Dec 30, 2026 6:05pm lag). */
   function cbtTaskAssignmentCol(row, isHeader) {
     try {
       var native = Array.from(row.querySelectorAll(':scope > div[class*="col-"]'))
@@ -4619,6 +4640,64 @@
       });
       return idx >= 0 ? (native[idx] || null) : null;
     } catch(eTaskCol) { return null; }
+  }
+
+  /* v23.9.410: viewport-gated badge loading. Pending src
+     lives in dataset; the real src is set only when the
+     row is near the viewport, so below-fold rows make no
+     request and no decode on reload. Once set, src is
+     never reassigned on refresh (browser cache reuse). */
+  var cbtBadgeObserver = null;
+  function cbtBadgeLoad(slot) {
+    try {
+      var want = slot && slot.dataset.cbtBadgeSrc;
+      if (want && slot.getAttribute('src') !== want) {
+        slot.setAttribute('src', want);
+      }
+    } catch(eBadgeLoad) {}
+  }
+  function cbtBadgeUnqueue(slot) {
+    try {
+      if (cbtBadgeObserver && slot && slot._cbtBadgeObserved) {
+        cbtBadgeObserver.unobserve(slot);
+      }
+      if (slot) slot._cbtBadgeObserved = false;
+    } catch(eBadgeUnqueue) {}
+  }
+  function cbtBadgeNearViewport(slot) {
+    try {
+      if (!slot || !slot.getBoundingClientRect) return true;
+      var vh = (typeof window !== 'undefined' && window.innerHeight) || 0;
+      if (!vh) return true;
+      var r = slot.getBoundingClientRect();
+      return r.bottom > -240 && r.top < vh + 240;
+    } catch(eBadgeNear) { return true; }
+  }
+  function cbtBadgeQueueLoad(slot) {
+    try {
+      if (!slot || !slot.dataset.cbtBadgeSrc) return;
+      if (slot.getAttribute('src') === slot.dataset.cbtBadgeSrc) return;
+      if (typeof IntersectionObserver !== 'undefined') {
+        if (!cbtBadgeObserver) {
+          cbtBadgeObserver = new IntersectionObserver(function(entries) {
+            entries.forEach(function(entry) {
+              if (entry.isIntersecting || entry.intersectionRatio > 0) {
+                cbtBadgeUnqueue(entry.target);
+                cbtBadgeLoad(entry.target);
+              }
+            });
+          }, { rootMargin: '240px 0px' });
+        }
+        if (!slot._cbtBadgeObserved) {
+          slot._cbtBadgeObserved = true;
+          cbtBadgeObserver.observe(slot);
+        }
+      } else if (cbtBadgeNearViewport(slot)) {
+        /* No IntersectionObserver: existing 10s/mutation
+           scan re-checks the rect, offscreen stays unloaded. */
+        cbtBadgeLoad(slot);
+      }
+    } catch(eBadgeQueue) { cbtBadgeLoad(slot); }
   }
 
   function cbtSyncNativeBadgePhoto(row, isHeader) {
@@ -4640,42 +4719,67 @@
         cell.classList.add('cbt-native-assoc-cell');
       }
       var raw = (cell.textContent || '').trim();
-      var login = (/^[A-Za-z0-9._-]+$/.test(raw) &&
-        !/^(ASSIGNABLE|UNASSIGNABLE)$/i.test(raw)) ? raw : '';
+      var isLabel = /^(ASSIGNABLE|UNASSIGNABLE)$/i.test(raw);
+      var login = (/^[A-Za-z0-9._-]+$/.test(raw) && !isLabel) ? raw : '';
+      if (isLabel) {
+        if (!cell.classList.contains('cbt-native-assoc-label-cell')) {
+          cell.classList.add('cbt-native-assoc-label-cell');
+        }
+      } else if (cell.classList.contains('cbt-native-assoc-label-cell')) {
+        cell.classList.remove('cbt-native-assoc-label-cell');
+      }
       var slots = cell.querySelectorAll(':scope > .cbt-native-badge-photo');
       var slot = slots.length ? slots[0] : null;
       for (var dup = 1; dup < slots.length; dup++) slots[dup].remove();
-      var wantTag = login ? 'IMG' : 'SPAN';
-      if (slot && slot.tagName !== wantTag) { slot.remove(); slot = null; }
-      if (!slot) {
-        slot = document.createElement(login ? 'img' : 'span');
-        slot.className = 'cbt-native-badge-photo' +
-          (login ? '' : ' cbt-badge-photo-broken');
-        cell.insertBefore(slot, cell.firstChild);
-      } else if (cell.firstChild !== slot) {
-        cell.insertBefore(slot, cell.firstChild);
+      if (isLabel) {
+        /* v23.9.410: no reserved avatar slot — the label
+           starts at the avatar position, fully showed. */
+        if (slot) { cbtBadgeUnqueue(slot); slot.remove(); slot = null; }
+      } else {
+        var wantTag = login ? 'IMG' : 'SPAN';
+        if (slot && slot.tagName !== wantTag) {
+          cbtBadgeUnqueue(slot); slot.remove(); slot = null;
+        }
+        if (!slot) {
+          slot = document.createElement(login ? 'img' : 'span');
+          slot.className = 'cbt-native-badge-photo' +
+            (login ? '' : ' cbt-badge-photo-broken');
+          cell.insertBefore(slot, cell.firstChild);
+        } else if (cell.firstChild !== slot) {
+          cell.insertBefore(slot, cell.firstChild);
+        }
       }
       if (login) {
         var src = 'https://badgephotos.corp.amazon.com/?uid=' +
           encodeURIComponent(login);
+        if (slot.getAttribute('loading') !== 'lazy') slot.setAttribute('loading', 'lazy');
+        if (slot.getAttribute('decoding') !== 'async') slot.setAttribute('decoding', 'async');
+        if (slot.getAttribute('fetchpriority') !== 'low') slot.setAttribute('fetchpriority', 'low');
+        if (slot.getAttribute('width') !== '32') slot.setAttribute('width', '32');
+        if (slot.getAttribute('height') !== '32') slot.setAttribute('height', '32');
+        if (slot.getAttribute('alt') !== '') slot.setAttribute('alt', '');
+        if (slot.dataset.cbtBadgeLogin !== login) slot.dataset.cbtBadgeLogin = login;
+        if (slot.dataset.cbtBadgeSrc !== src) slot.dataset.cbtBadgeSrc = src;
         if (slot.getAttribute('src') !== src) {
-          slot.setAttribute('src', src);
+          /* New/changed login: drop any stale photo, then
+             load only near the viewport (v23.9.410 lag).
+             Same src on refresh: untouched, cache reuse. */
+          if (slot.getAttribute('src')) slot.removeAttribute('src');
           if (slot.classList.contains('cbt-badge-photo-broken')) {
             slot.classList.remove('cbt-badge-photo-broken');
           }
+          cbtBadgeQueueLoad(slot);
         }
-        if (slot.getAttribute('loading') !== 'lazy') slot.setAttribute('loading', 'lazy');
-        if (slot.getAttribute('decoding') !== 'async') slot.setAttribute('decoding', 'async');
-        if (slot.getAttribute('alt') !== '') slot.setAttribute('alt', '');
-        if (slot.dataset.cbtBadgeLogin !== login) slot.dataset.cbtBadgeLogin = login;
         if (slot.dataset.cbtLogin) delete slot.dataset.cbtLogin;
         if (slot.title) slot.title = '';
         if (!slot._cbtBadgeErrBound) {
           slot._cbtBadgeErrBound = true;
           slot.onerror = function(){ this.classList.add('cbt-badge-photo-broken'); };
         }
-      } else {
+      } else if (slot) {
+        cbtBadgeUnqueue(slot);
         if (slot.dataset.cbtBadgeLogin) delete slot.dataset.cbtBadgeLogin;
+        if (slot.dataset.cbtBadgeSrc) delete slot.dataset.cbtBadgeSrc;
         if (slot.dataset.cbtLogin) delete slot.dataset.cbtLogin;
         if (slot.title) slot.title = '';
       }
@@ -4683,12 +4787,12 @@
          full login. v23.9.407: no Labor click/title/cursor
          on Tasks list; native row click stays normal. */
       var candidate = null;
-      if (login) {
+      if (login || isLabel) {
         var els = cell.querySelectorAll('*');
         for (var i = 0; i < els.length; i++) {
           if (els[i] !== slot &&
               !els[i].classList.contains('cbt-native-badge-photo') &&
-              (els[i].textContent || '').trim() === login) {
+              (els[i].textContent || '').trim() === raw) {
             candidate = els[i];
           }
         }
@@ -4702,7 +4806,7 @@
           if (marked[m].title) marked[m].title = '';
         }
       }
-      if (candidate && candidate !== cell || candidate === cell && login) {
+      if (candidate && (login || isLabel)) {
         if (!candidate.classList.contains('cbt-native-assoc-name')) {
           candidate.classList.add('cbt-native-assoc-name');
         }
