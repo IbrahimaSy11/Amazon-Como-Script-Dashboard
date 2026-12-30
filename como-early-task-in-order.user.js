@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.398
+// @version      23.9.399
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399FF'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399G0'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399FF', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.398');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399G0', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.399');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -863,7 +863,11 @@
     }
     /* v23.9.394: Actual Due title same native title color as the
        other titles (not gray), never changes (user Dec 29, 2026
-       6:26pm correction). Title never changes color. */
+       6:26pm correction). Title never changes color. v23.9.399:
+       #333 is only the fallback — header typography sync copies
+       the native Batch Target title's computed color onto the
+       Time Left and Actual Due titles, so both match the other
+       titles exactly (user Dec 30, 2026 4:58am). */
     .etf-due-cell .etf-col-header {
       overflow: visible; text-overflow: clip; letter-spacing: normal;
       color: #333;
@@ -3862,16 +3866,37 @@
     try {
       var cacheKey = isHeader ? 'header' : 'row';
       var typography = _timeLeftTypographyCache[cacheKey];
-      if (!typography || Date.now() - typography.at > 1000) {
+      /* v23.9.399: row writing shrank/expanded every 10s (user
+         Dec 30, 2026 4:58am video). The 1s cache TTL made every
+         10s injectAllTimers scan re-capture computed typography,
+         and every inject rewrote all four props !important even
+         when unchanged — a capture taken mid native re-render
+         applied a different size and reflowed the whole row.
+         Now capture only until two consecutive captures agree
+         (an early bad capture still self-heals, v377), then the
+         size is frozen; resize/host-count changes still
+         invalidate via syncAllTimeLeftTypography. Writes below
+         are idempotent: unchanged typography writes nothing. */
+      if (!typography || (!typography.stable &&
+          Date.now() - typography.at > 1000)) {
         var reference = timeLeftTypographyReference(btCol, isHeader) || btCol;
         var style = getComputedStyle(reference);
-        typography = {
+        var captured = {
           at: Date.now(),
           fontSize: style.fontSize || '',
           fontWeight: style.fontWeight || '',
           fontFamily: style.fontFamily || '',
-          lineHeight: style.lineHeight && style.lineHeight !== 'normal' ? style.lineHeight : ''
+          lineHeight: style.lineHeight && style.lineHeight !== 'normal' ? style.lineHeight : '',
+          color: style.color || '',
+          stable: false
         };
+        if (typography &&
+            captured.fontSize === typography.fontSize &&
+            captured.fontWeight === typography.fontWeight &&
+            captured.fontFamily === typography.fontFamily &&
+            captured.lineHeight === typography.lineHeight &&
+            captured.color === typography.color) captured.stable = true;
+        typography = captured;
         _timeLeftTypographyCache[cacheKey] = typography;
       }
       var targets = [timeCol];
@@ -3884,12 +3909,25 @@
         ['font-weight', typography.fontWeight],
         ['font-family', typography.fontFamily],
         ['line-height', typography.lineHeight]];
+      /* v23.9.399: Time Left + Actual Due titles same color as
+         the other titles — copy the native Batch Target title's
+         computed color, header cells only. Row values keep
+         their own colors (countdown state, Actual Due
+         gray/red) exactly as v398. */
+      if (isHeader && typography.color) props.push(['color', typography.color]);
       targets.forEach(function(el) {
         if (!el.style) return;
         props.forEach(function(pair) {
           if (!pair[1]) return;
-          if (el.style.setProperty) el.style.setProperty(pair[0], pair[1], 'important');
-          else el.style[pair[0]] = pair[1];
+          if (el.style.setProperty && el.style.getPropertyValue) {
+            if (el.style.getPropertyValue(pair[0]) !== pair[1] ||
+                (el.style.getPropertyPriority &&
+                 el.style.getPropertyPriority(pair[0]) !== 'important')) {
+              el.style.setProperty(pair[0], pair[1], 'important');
+            }
+          } else if (el.style[pair[0]] !== pair[1]) {
+            el.style[pair[0]] = pair[1];
+          }
         });
       });
     } catch(e) {}
@@ -3912,7 +3950,7 @@
       if (found && dueCol) {
         syncTimeLeftTypography(found.col, dueCol,
           row.classList.contains('job-card-header'));
-        cbtSyncDueWidth(found.col, dueCol);
+        cbtSyncDueWidth(found.col, dueCol, true);
       }
     });
   }
@@ -4327,20 +4365,44 @@
      at fixed width — blank on correct-time carts — so a
      time appearing moves nothing. A reused old-layout row
      is re-ordered in place, no dup. */
-  function cbtSyncDueWidth(btCol, dueCol) {
+  var _cbtDueWidthPx = null;
+  function cbtSyncDueWidth(btCol, dueCol, force) {
     if (!btCol || !dueCol || !dueCol.style) return;
     try {
-      var w = btCol.getBoundingClientRect
-        ? btCol.getBoundingClientRect().width : 0;
-      if (!(w > 60)) w = btCol.offsetWidth || 0;
-      if (!(w > 60)) return;
-      var px = Math.round(w) + 'px';
-      if (dueCol.style.getPropertyValue &&
-          dueCol.style.getPropertyValue('width') === px) return;
-      dueCol.style.setProperty('flex', '0 0 ' + px, 'important');
-      dueCol.style.setProperty('width', px, 'important');
-      dueCol.style.setProperty('min-width', px, 'important');
-      dueCol.style.setProperty('max-width', px, 'important');
+      /* v23.9.399: steady state does nothing at all — no
+         getBoundingClientRect layout read, no style write.
+         v398 measured the Batch Target column and rewrote
+         flex/width/min/max on every 10s inject whenever the
+         rounded width moved 1px; that width feeds back into
+         the flex row, so native writing oscillated with it.
+         The width is measured once, kept inside an 8px
+         deadband, applied to new cells from cache (a row
+         Angular replaces gets the final size at once, no
+         shrink-then-expand settle), and re-measured only on
+         the resize/host-count sync (force). */
+      var current = dueCol.style.getPropertyValue
+        ? dueCol.style.getPropertyValue('width') : '';
+      if (!force && _cbtDueWidthPx && current === _cbtDueWidthPx) return;
+      var px = _cbtDueWidthPx;
+      if (force || !px) {
+        var w = btCol.getBoundingClientRect
+          ? btCol.getBoundingClientRect().width : 0;
+        if (!(w > 60)) w = btCol.offsetWidth || 0;
+        if (!(w > 60)) return;
+        var measured = Math.round(w);
+        var cached = px ? parseInt(px, 10) : 0;
+        if (!cached || Math.abs(measured - cached) > 8) px = measured + 'px';
+        _cbtDueWidthPx = px;
+      }
+      [['flex', '0 0 ' + px], ['width', px],
+       ['min-width', px], ['max-width', px]].forEach(function(pair) {
+        if (!dueCol.style.getPropertyValue ||
+            dueCol.style.getPropertyValue(pair[0]) !== pair[1] ||
+            (dueCol.style.getPropertyPriority &&
+             dueCol.style.getPropertyPriority(pair[0]) !== 'important')) {
+          dueCol.style.setProperty(pair[0], pair[1], 'important');
+        }
+      });
     } catch(eDueW) {}
   }
 
@@ -4491,8 +4553,16 @@
         timerEl = document.createElement('span');
         existingCol.replaceChildren(timerEl);
       }
-      if (updatedTarget) timerEl.dataset.target = String(updatedTarget);
-      else timerEl.removeAttribute('data-target');
+      /* v23.9.399: idempotent — the 10s scan must not rewrite
+         the attribute (and invalidate the row) when the target
+         is unchanged. */
+      if (updatedTarget) {
+        if (timerEl.dataset.target !== String(updatedTarget)) {
+          timerEl.dataset.target = String(updatedTarget);
+        }
+      } else if (timerEl.hasAttribute && timerEl.hasAttribute('data-target')) {
+        timerEl.removeAttribute('data-target');
+      }
       if (timerEl.textContent !== display.text) timerEl.textContent = display.text;
       var cls = 'etf-timeleft ' + display.cls;
       if (timerEl.className !== cls) timerEl.className = cls;
