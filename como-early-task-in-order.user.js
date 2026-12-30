@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.411
+// @version      23.9.412
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399GC'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399GD'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399GC', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.411');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399GD', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.412');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -965,7 +965,8 @@
        capped at the row width; nothing may push the row
        past 100% at any browser zoom. */
     .cbt-native-assoc-row {
-      flex-wrap: nowrap !important;
+      display: flex !important; align-items: center;
+      flex-wrap: nowrap !important; column-gap: 10px;
       width: 100% !important; max-width: 100% !important;
       box-sizing: border-box !important;
     }
@@ -973,9 +974,98 @@
     .cbt-native-assoc-row > .etf-col-cell,
     .cbt-native-assoc-row > .etf-due-cell {
       max-width: 100% !important; box-sizing: border-box !important;
+      padding-left: 4px !important; padding-right: 4px !important;
     }
-    .cbt-native-assoc-row > div[class*="col-"]:not(.cbt-native-assoc-cell):not(.cbt-native-assoc-head-cell):not(.etf-col-cell):not(.etf-due-cell) {
-      flex-shrink: 1 !important; min-width: 0 !important;
+    /* v23.9.412: spacing perfect on any screen/device,
+       monitor included (user Dec 30, 2026 6:19pm photo:
+       ASSIGNABLE clipped, username touching Batch Target
+       clock, Assignment title clipped). Columns tagged
+       by heading role in cbtSyncNativeColumnSpacing.
+       Less important columns shrink first (shrink 3-4,
+       low floors); Task Assignment/Batch Target/Time
+       Left keep floors that fit their full text, so
+       nothing overlaps at 800-1920px or any zoom. */
+    .cbt-native-assoc-row > .cbt-col-id {
+      flex: 0 2 84px !important; min-width: 56px !important;
+    }
+    .cbt-native-assoc-row > .cbt-col-destination {
+      flex: 0 3 76px !important; min-width: 42px !important;
+    }
+    .cbt-native-assoc-row > .cbt-col-carts {
+      flex: 0 3 76px !important; min-width: 46px !important;
+    }
+    .cbt-native-assoc-row > .cbt-col-batch-target {
+      flex: 1 1 140px !important; min-width: 118px !important;
+      white-space: nowrap !important; overflow: visible !important;
+    }
+    .cbt-native-assoc-row > .etf-col-cell {
+      flex: 1 1 128px !important; min-width: 108px !important;
+      white-space: nowrap !important;
+    }
+    .cbt-native-assoc-row > .cbt-col-driver {
+      flex: 1 4 160px !important; min-width: 58px !important;
+    }
+    .cbt-native-assoc-row > .cbt-col-progress {
+      flex: 1 4 160px !important; min-width: 68px !important;
+    }
+    /* Titles full, even spacing: header cells never clip
+       their title text into the next title. */
+    .cbt-native-assoc-row.job-card-header > div[class*="col-"],
+    .cbt-native-assoc-row.job-card-header > .etf-col-cell,
+    .cbt-native-assoc-row.job-card-header > .etf-due-cell {
+      overflow: visible !important; white-space: nowrap !important;
+      text-overflow: clip !important;
+    }
+    .cbt-native-assoc-row.job-card-header > div[class*="col-"] *,
+    .cbt-native-assoc-row.job-card-header > .etf-col-cell *,
+    .cbt-native-assoc-row.job-card-header > .etf-due-cell * {
+      overflow: visible !important; white-space: nowrap !important;
+      text-overflow: clip !important; max-width: none !important;
+    }
+    /* Medium screens / zoomed-in monitor. */
+    .cbt-native-assoc-row.cbt-native-medium { column-gap: 8px; }
+    .cbt-native-assoc-row.cbt-native-medium > .cbt-col-batch-target {
+      min-width: 112px !important;
+    }
+    .cbt-native-assoc-row.cbt-native-medium > .etf-col-cell {
+      min-width: 100px !important;
+    }
+    .cbt-native-assoc-row.cbt-native-medium > .cbt-col-driver,
+    .cbt-native-assoc-row.cbt-native-medium > .cbt-col-progress {
+      min-width: 50px !important;
+    }
+    /* Narrow screens: photo/name/label still full,
+       less important columns give up the space. */
+    .cbt-native-assoc-row.cbt-native-compact { column-gap: 6px; }
+    .cbt-native-assoc-row.cbt-native-compact > div[class*="col-"],
+    .cbt-native-assoc-row.cbt-native-compact > .etf-col-cell,
+    .cbt-native-assoc-row.cbt-native-compact > .etf-due-cell {
+      padding-left: 2px !important; padding-right: 2px !important;
+    }
+    .cbt-native-assoc-row.cbt-native-compact > .cbt-col-id {
+      min-width: 48px !important;
+    }
+    .cbt-native-assoc-row.cbt-native-compact > .cbt-col-destination,
+    .cbt-native-assoc-row.cbt-native-compact > .cbt-col-carts {
+      min-width: 36px !important;
+    }
+    .cbt-native-assoc-row.cbt-native-compact > .cbt-col-batch-target {
+      min-width: 106px !important;
+    }
+    .cbt-native-assoc-row.cbt-native-compact > .etf-col-cell {
+      min-width: 94px !important;
+    }
+    .cbt-native-assoc-row.cbt-native-compact > .etf-due-cell {
+      min-width: min(92px, 100%) !important;
+    }
+    .cbt-native-assoc-row.cbt-native-compact > .cbt-col-driver,
+    .cbt-native-assoc-row.cbt-native-compact > .cbt-col-progress {
+      min-width: 44px !important;
+    }
+    .cbt-native-assoc-row.cbt-native-compact .cbt-native-badge-photo {
+      flex-basis: 28px; width: 28px; min-width: 28px; max-width: 28px;
+      height: 28px; min-height: 28px; max-height: 28px;
+      margin-right: 5px;
     }
     /* v23.9.408: 190px -> 198px for 32px photo, full
        username still shows, stable fixed basis. */
@@ -989,12 +1079,35 @@
        fits full UNASSIGNABLE and 32px photo + username —
        so zooming back in returns to normal width instead
        of crushing Batch Target/Time Left. */
+    /* v23.9.412: 148px floor was too small on the monitor
+       photo — inner max-content text spilled past the
+       cell and touched the Batch Target clock. Floor
+       176px (compact 164px) fits 32px photo + full
+       username / full UNASSIGNABLE plus the guaranteed
+       14px right padding gap inside the cell, ceiling
+       232px so wide monitors get even spacing, and the
+       less important columns shrink instead. */
     .cbt-native-assoc-cell, .cbt-native-assoc-head-cell {
-      flex: 0 1 214px !important; flex-shrink: 1 !important;
-      width: min(214px, 100%) !important;
-      min-width: min(148px, 100%) !important;
-      max-width: min(214px, 100%) !important;
+      flex: 0 1 232px !important; flex-shrink: 1 !important;
+      width: min(232px, 100%) !important;
+      min-width: min(176px, 100%) !important;
+      max-width: min(232px, 100%) !important;
+      padding-right: 14px !important;
       box-sizing: border-box;
+    }
+    .cbt-native-assoc-row.cbt-native-medium
+      > .cbt-native-assoc-cell,
+    .cbt-native-assoc-row.cbt-native-medium
+      > .cbt-native-assoc-head-cell {
+      min-width: min(170px, 100%) !important;
+      padding-right: 12px !important;
+    }
+    .cbt-native-assoc-row.cbt-native-compact
+      > .cbt-native-assoc-cell,
+    .cbt-native-assoc-row.cbt-native-compact
+      > .cbt-native-assoc-head-cell {
+      min-width: min(164px, 100%) !important;
+      padding-right: 10px !important;
     }
     .cbt-native-assoc-cell {
       display: flex !important; align-items: center;
@@ -1036,6 +1149,15 @@
       box-shadow: 0 4px 20px rgba(13,27,42,0.10), 0 1px 4px rgba(13,27,42,0.06);
       font-family: var(--cb-sans); color: var(--cb-text);
       margin-bottom: 16px; overflow: hidden;
+    }
+    /* v23.9.412: panel spacing on any screen/device —
+       never wider than its parent, stats wrap instead
+       of crushing on narrow widths. */
+    @media (max-width: 760px) {
+      #cbt-panel { max-width: 100% !important; min-width: 0 !important; }
+      #cbt-header { padding: 10px 12px; flex-wrap: wrap; row-gap: 6px; }
+      #cbt-stats-bar { flex-wrap: wrap; }
+      .cbt-stat-card { flex: 1 1 30%; min-width: 0; }
     }
     /* v23.9.360: put-down = down, instantly, no expand bounce
        (user Dec 28, 2026 9:07pm). The collapsed class is set in the
@@ -4756,11 +4878,85 @@
     } catch(eBadgeQueue) { cbtBadgeLoad(slot); }
   }
 
+  /* v23.9.412: responsive native column spacing, any
+     screen/device, monitor included (user Dec 30, 2026
+     6:19pm). Pure width plan: floors for full text +
+     guaranteed gaps; less important columns shrink
+     first. At every width 800-1920 the floors+gaps fit
+     inside the row, so no column overlaps the next. */
+  function cbtNativeColumnPlan(width) {
+    var w = Math.max(0, Math.round(Number(width) || 0));
+    var mode = w <= 850 ? 'compact' : (w <= 1150 ? 'medium' : 'wide');
+    var plan = mode === 'compact' ? {
+      mode: mode, gap: 6, id: 48, destination: 36, carts: 36,
+      taskAssignment: 164, taskGap: 10, batchTarget: 106,
+      timeLeft: 94, actualDue: 92, driver: 44, progress: 44
+    } : mode === 'medium' ? {
+      mode: mode, gap: 8, id: 56, destination: 42, carts: 46,
+      taskAssignment: 170, taskGap: 12, batchTarget: 112,
+      timeLeft: 100, actualDue: 104, driver: 50, progress: 50
+    } : {
+      mode: mode, gap: 10, id: 56, destination: 42, carts: 46,
+      taskAssignment: 176, taskGap: 14, batchTarget: 118,
+      timeLeft: 108, actualDue: 104, driver: 58, progress: 68
+    };
+    plan.floorTotal = plan.id + plan.destination + plan.carts +
+      plan.taskAssignment + plan.batchTarget + plan.timeLeft +
+      plan.actualDue + plan.driver + plan.progress + plan.gap * 8;
+    plan.fits = plan.floorTotal <= w;
+    return plan;
+  }
+  var _cbtNativeColRoles = [
+    [/^id$/i, 'cbt-col-id'],
+    [/destination/i, 'cbt-col-destination'],
+    [/cart/i, 'cbt-col-carts'],
+    [/task\s*assignment/i, 'cbt-col-task-assignment'],
+    [/batch\s*target/i, 'cbt-col-batch-target'],
+    [/driver\s*assignment/i, 'cbt-col-driver'],
+    [/progress/i, 'cbt-col-progress']
+  ];
+  function cbtSyncNativeColumnSpacing(row, isHeader) {
+    try {
+      var native = Array.from(row.querySelectorAll(':scope > div[class*="col-"]'))
+        .filter(function(col){ return !col.classList.contains('etf-col-cell') && !col.classList.contains('etf-due-cell'); });
+      var labels = native;
+      if (!isHeader) {
+        var heading = document.querySelector('div.row.job-card-header');
+        if (heading) {
+          labels = Array.from(heading.querySelectorAll(':scope > div[class*="col-"]'))
+            .filter(function(col){ return !col.classList.contains('etf-col-cell') && !col.classList.contains('etf-due-cell'); });
+        }
+      }
+      native.forEach(function(col, idx) {
+        var text = ((labels[idx] && labels[idx].textContent) || '').trim();
+        _cbtNativeColRoles.forEach(function(pair) {
+          var has = col.classList.contains(pair[1]);
+          if (pair[0].test(text)) {
+            if (!has) col.classList.add(pair[1]);
+          } else if (has) {
+            col.classList.remove(pair[1]);
+          }
+        });
+      });
+      var width = row.clientWidth ||
+        (typeof window !== 'undefined' && window.innerWidth) || 0;
+      var mode = cbtNativeColumnPlan(width).mode;
+      ['compact', 'medium', 'wide'].forEach(function(m) {
+        var cls = 'cbt-native-' + m;
+        var has = row.classList.contains(cls);
+        if (m === mode && !has) row.classList.add(cls);
+        if (m !== mode && has) row.classList.remove(cls);
+      });
+      return mode;
+    } catch(eColSpacing) { return null; }
+  }
+
   function cbtSyncNativeBadgePhoto(row, isHeader) {
     try {
       if (!row.classList.contains('cbt-native-assoc-row')) {
         row.classList.add('cbt-native-assoc-row');
       }
+      cbtSyncNativeColumnSpacing(row, isHeader);
       if (isHeader) {
         row.querySelectorAll('.cbt-native-badge-photo').forEach(function(el){ el.remove(); });
         var headCell = cbtTaskAssignmentCol(row, true);
