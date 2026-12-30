@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.406
+// @version      23.9.407
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399G7'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399G8'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399G7', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.406');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399G8', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.407');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -927,12 +927,13 @@
       border-radius: 50%; object-fit: cover;
       vertical-align: middle; margin-right: 6px;
       box-sizing: border-box; background: rgba(127,127,127,0.18);
-      cursor: pointer;
+      /* v23.9.407: no Labor link press on Tasks list. */
+      cursor: default;
     }
     .cbt-native-badge-photo.cbt-badge-photo-broken {
       visibility: hidden; cursor: default;
     }
-    .cbt-native-assoc-name { cursor: pointer; }
+    .cbt-native-assoc-name { cursor: default; }
     /* v23.9.405: photo same line as name (user Dec 30, 2026
        5:19pm photo: badge stacked above the login). The
        native Task Assignment cell is a flex row: fixed 26px
@@ -944,20 +945,39 @@
        titles stay aligned; 24px photo + full login fit with
        no ellipsis/clip. Fixed basis = stable, no move/shrink
        on refresh; other columns flex around it. */
+    /* v23.9.407: live inspect Dec 30, 2026 5:33pm found
+       column ~124px not 176 and inner name ~40px hard-clipped
+       (overflow hidden, parent shrink, name not direct child
+       so v406 direct-child rule missed it). Cell/head fixed
+       190px non-shrink; every inner wrapper + name span
+       flex none, min-width max-content, max-width none,
+       overflow visible; row nowrap, sibling columns shrink
+       (own Time Left/Actual Due excluded) so no h-scroll. */
+    .cbt-native-assoc-row {
+      flex-wrap: nowrap !important; max-width: 100% !important;
+    }
+    .cbt-native-assoc-row > div[class*="col-"]:not(.cbt-native-assoc-cell):not(.cbt-native-assoc-head-cell):not(.etf-col-cell):not(.etf-due-cell) {
+      flex-shrink: 1 !important; min-width: 0 !important;
+    }
     .cbt-native-assoc-cell, .cbt-native-assoc-head-cell {
-      flex: 0 0 176px !important;
-      width: 176px !important; min-width: 176px !important;
-      max-width: 176px !important; box-sizing: border-box;
+      flex: 0 0 190px !important; flex-shrink: 0 !important;
+      width: 190px !important; min-width: 190px !important;
+      max-width: 190px !important; box-sizing: border-box;
     }
     .cbt-native-assoc-cell {
       display: flex !important; align-items: center;
       flex-wrap: nowrap; white-space: nowrap;
       overflow: visible !important;
     }
-    .cbt-native-assoc-cell > .cbt-native-assoc-name {
-      flex: 0 0 auto; min-width: max-content;
+    .cbt-native-assoc-cell > *:not(.cbt-native-badge-photo),
+    .cbt-native-assoc-cell .cbt-native-assoc-wrap,
+    .cbt-native-assoc-cell .cbt-native-assoc-name,
+    .cbt-native-assoc-cell .cbt-native-assoc-name * {
+      flex: 0 0 auto !important; flex-shrink: 0 !important;
+      width: auto !important; min-width: max-content !important;
+      max-width: none !important;
       overflow: visible !important; text-overflow: clip !important;
-      white-space: nowrap;
+      white-space: nowrap !important;
     }
 
     /* ══════════════════════════════════════
@@ -4611,6 +4631,9 @@
 
   function cbtSyncNativeBadgePhoto(row, isHeader) {
     try {
+      if (!row.classList.contains('cbt-native-assoc-row')) {
+        row.classList.add('cbt-native-assoc-row');
+      }
       if (isHeader) {
         row.querySelectorAll('.cbt-native-badge-photo').forEach(function(el){ el.remove(); });
         var headCell = cbtTaskAssignmentCol(row, true);
@@ -4652,19 +4675,21 @@
         if (slot.getAttribute('loading') !== 'lazy') slot.setAttribute('loading', 'lazy');
         if (slot.getAttribute('decoding') !== 'async') slot.setAttribute('decoding', 'async');
         if (slot.getAttribute('alt') !== '') slot.setAttribute('alt', '');
-        if (slot.dataset.cbtLogin !== login) slot.dataset.cbtLogin = login;
-        if (slot.title !== 'Open Labor Tracking') slot.title = 'Open Labor Tracking';
+        if (slot.dataset.cbtBadgeLogin !== login) slot.dataset.cbtBadgeLogin = login;
+        if (slot.dataset.cbtLogin) delete slot.dataset.cbtLogin;
+        if (slot.title) slot.title = '';
         if (!slot._cbtBadgeErrBound) {
           slot._cbtBadgeErrBound = true;
           slot.onerror = function(){ this.classList.add('cbt-badge-photo-broken'); };
         }
-      } else if (slot.dataset.cbtLogin) {
-        delete slot.dataset.cbtLogin;
+      } else {
+        if (slot.dataset.cbtBadgeLogin) delete slot.dataset.cbtBadgeLogin;
+        if (slot.dataset.cbtLogin) delete slot.dataset.cbtLogin;
+        if (slot.title) slot.title = '';
       }
-      /* Mark the native name element (deepest element whose
-         text is exactly the login; the cell itself when the
-         login is a direct text node) so name/photo click can
-         open Labor Tracking without touching the row click. */
+      /* Mark native name + inner wrappers so CSS un-clips
+         full login. v23.9.407: no Labor click/title/cursor
+         on Tasks list; native row click stays normal. */
       var candidate = null;
       if (login) {
         var els = cell.querySelectorAll('*');
@@ -4682,15 +4707,23 @@
         if (marked[m] !== candidate) {
           marked[m].classList.remove('cbt-native-assoc-name');
           if (marked[m].dataset.cbtLogin) delete marked[m].dataset.cbtLogin;
-          if (marked[m].title === 'Open Labor Tracking') marked[m].title = '';
+          if (marked[m].title) marked[m].title = '';
         }
       }
       if (candidate && candidate !== cell || candidate === cell && login) {
         if (!candidate.classList.contains('cbt-native-assoc-name')) {
           candidate.classList.add('cbt-native-assoc-name');
         }
-        if (candidate.dataset.cbtLogin !== login) candidate.dataset.cbtLogin = login;
-        if (candidate.title !== 'Open Labor Tracking') candidate.title = 'Open Labor Tracking';
+        if (candidate.dataset.cbtLogin) delete candidate.dataset.cbtLogin;
+        if (candidate.title) candidate.title = '';
+        var wrapEl = candidate.parentNode;
+        while (wrapEl && wrapEl !== cell) {
+          if (wrapEl.classList &&
+              !wrapEl.classList.contains('cbt-native-assoc-wrap')) {
+            wrapEl.classList.add('cbt-native-assoc-wrap');
+          }
+          wrapEl = wrapEl.parentNode;
+        }
       }
     } catch(eNativeBadge) {}
   }
@@ -5009,7 +5042,7 @@
 
     if (isInExcludedSection(host)) {
       try { host.querySelectorAll('.etf-col-cell, .etf-due-cell, .cbt-native-badge-photo').forEach(function(col){ col.remove(); }); } catch(e) {}
-      try { host.querySelectorAll('.cbt-native-assoc-name').forEach(function(el){ el.classList.remove('cbt-native-assoc-name'); if (el.dataset.cbtLogin) delete el.dataset.cbtLogin; }); } catch(e2) {}
+      try { host.querySelectorAll('.cbt-native-assoc-name').forEach(function(el){ el.classList.remove('cbt-native-assoc-name'); if (el.dataset.cbtLogin) delete el.dataset.cbtLogin; if (el.title) el.title = ''; }); } catch(e2) {}
       return;
     }
 
@@ -11952,23 +11985,10 @@
         e.stopPropagation();
       }
     });
-    /* v23.9.404: native Task Assignment name/photo click
-       opens Labor Tracking. Capture phase + stopPropagation
-       so the native row click never fires; only the marked
-       name element / badge photo is the link. Guarded so
-       re-attaching panel events never stacks listeners. */
-    if (!document.documentElement.hasAttribute('data-cbt-native-badge-click')) {
-      document.documentElement.setAttribute('data-cbt-native-badge-click', '1');
-      document.addEventListener('click', function(e) {
-        var el = e.target && e.target.closest &&
-          e.target.closest('.cbt-native-badge-photo[data-cbt-login], .cbt-native-assoc-name[data-cbt-login]');
-        if (!el) return;
-        if (cbtOpenLaborTracking(el.dataset.cbtLogin)) {
-          e.preventDefault();
-          e.stopPropagation();
-        }
-      }, true);
-    }
+    /* v23.9.407: native Tasks name/photo Labor press removed
+       (user Dec 30, 2026 5:33pm). No capture listener, title,
+       or pointer cursor there; native row click normal.
+       Dashboard panel name click above kept. */
     document.addEventListener('mouseover', function(e) {
       var el = cbtDashboardNameEl(e.target);
       if (el && !el.title) el.title = 'Open Labor Tracking';
