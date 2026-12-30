@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.405
+// @version      23.9.406
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399G6'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399G7'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399G6', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.405');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399G7', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.406');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -921,9 +921,9 @@
        broken, or ASSIGNABLE-empty, so rows never move or
        shrink on the 10s refresh. */
     .cbt-native-badge-photo {
-      display: inline-block; flex: 0 0 26px;
-      width: 26px; min-width: 26px; max-width: 26px;
-      height: 26px; min-height: 26px; max-height: 26px;
+      display: inline-block; flex: 0 0 24px;
+      width: 24px; min-width: 24px; max-width: 24px;
+      height: 24px; min-height: 24px; max-height: 24px;
       border-radius: 50%; object-fit: cover;
       vertical-align: middle; margin-right: 6px;
       box-sizing: border-box; background: rgba(127,127,127,0.18);
@@ -938,12 +938,25 @@
        native Task Assignment cell is a flex row: fixed 26px
        photo left, name right, nowrap, vertically centered.
        No stacking, so no row-height increase. */
+    /* v23.9.406: username fully showed (user Dec 30, 2026
+       5:27pm photo: login clipped). Task Assignment column
+       widened to a fixed 176px, heading cell same width so
+       titles stay aligned; 24px photo + full login fit with
+       no ellipsis/clip. Fixed basis = stable, no move/shrink
+       on refresh; other columns flex around it. */
+    .cbt-native-assoc-cell, .cbt-native-assoc-head-cell {
+      flex: 0 0 176px !important;
+      width: 176px !important; min-width: 176px !important;
+      max-width: 176px !important; box-sizing: border-box;
+    }
     .cbt-native-assoc-cell {
       display: flex !important; align-items: center;
       flex-wrap: nowrap; white-space: nowrap;
+      overflow: visible !important;
     }
     .cbt-native-assoc-cell > .cbt-native-assoc-name {
-      min-width: 0; overflow: hidden; text-overflow: ellipsis;
+      flex: 0 0 auto; min-width: max-content;
+      overflow: visible !important; text-overflow: clip !important;
       white-space: nowrap;
     }
 
@@ -2232,8 +2245,10 @@
       overflow: hidden;
     }
     .cbt-cw-top .cbt-assoc {
-      flex: 0 1 auto;
-      overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0;
+      /* v23.9.406: full username, never ellipsis/clip. */
+      flex: 0 0 auto;
+      overflow: visible; text-overflow: clip; white-space: nowrap;
+      min-width: max-content;
     }
     .cbt-live-status-slot {
       flex: 0 0 auto;
@@ -3131,8 +3146,11 @@
     #cbt-panel .cbt-assoc, #cbt-panel .cbt-name-cell,
     #cbt-panel .cbt-search-row-name, #cbt-tp .cbt-tp-row-name {
       display: inline-flex; align-items: center;
-      flex-wrap: nowrap; white-space: nowrap; max-width: 100%;
+      flex-wrap: nowrap; white-space: nowrap;
+      /* v23.9.406: full username showed, no clip. */
+      overflow: visible; text-overflow: clip; min-width: max-content;
     }
+    #cbt-panel .cbt-cw-top { overflow: visible; }
 
     /* v23.9.403: badge photo next to the name. Fixed 26x26
        reserved slot inside the name element: the row geometry
@@ -4595,6 +4613,10 @@
     try {
       if (isHeader) {
         row.querySelectorAll('.cbt-native-badge-photo').forEach(function(el){ el.remove(); });
+        var headCell = cbtTaskAssignmentCol(row, true);
+        if (headCell && !headCell.classList.contains('cbt-native-assoc-head-cell')) {
+          headCell.classList.add('cbt-native-assoc-head-cell');
+        }
         return;
       }
       var cell = cbtTaskAssignmentCol(row, false);
