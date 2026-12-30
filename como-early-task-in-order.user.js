@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.410
+// @version      23.9.411
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399GB'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399GC'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399GB', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.410');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399GC', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.411');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -870,8 +870,13 @@
        appearing can never move the screen. No col- class: the
        Batch Target column finders must never mistake it. */
     .etf-due-cell {
-      flex: 0 0 140px !important; width: 140px !important;
-      min-width: 140px !important; max-width: 140px !important;
+      /* v23.9.411: responsive like Task Assignment — the
+         inline width from cbtSyncDueWidth is clamped
+         104-160px and cleared on zoom, this is the CSS
+         ceiling/floor before that sync runs. */
+      flex: 0 1 140px !important; width: min(140px, 100%) !important;
+      min-width: min(104px, 100%) !important;
+      max-width: min(160px, 100%) !important;
       float: left; position: relative; z-index: 1; overflow: visible;
       display: flex; align-items: center; justify-content: center;
       text-align: center; padding-left: 8px; padding-right: 8px;
@@ -955,8 +960,19 @@
        flex none, min-width max-content, max-width none,
        overflow visible; row nowrap, sibling columns shrink
        (own Time Left/Actual Due excluded) so no h-scroll. */
+    /* v23.9.411: zoom out then in left the dashboard long
+       (user Dec 30, 2026 6:11pm photos). Row + every cell
+       capped at the row width; nothing may push the row
+       past 100% at any browser zoom. */
     .cbt-native-assoc-row {
-      flex-wrap: nowrap !important; max-width: 100% !important;
+      flex-wrap: nowrap !important;
+      width: 100% !important; max-width: 100% !important;
+      box-sizing: border-box !important;
+    }
+    .cbt-native-assoc-row > div[class*="col-"],
+    .cbt-native-assoc-row > .etf-col-cell,
+    .cbt-native-assoc-row > .etf-due-cell {
+      max-width: 100% !important; box-sizing: border-box !important;
     }
     .cbt-native-assoc-row > div[class*="col-"]:not(.cbt-native-assoc-cell):not(.cbt-native-assoc-head-cell):not(.etf-col-cell):not(.etf-due-cell) {
       flex-shrink: 1 !important; min-width: 0 !important;
@@ -967,10 +983,18 @@
        ASSIGNABLE/UNASSIGNABLE clipped, live pitch ~140px).
        Label rows carry no avatar slot, so the full label
        starts at the avatar position and clears the clock. */
+    /* v23.9.411: responsive, not fixed non-shrink. 214px
+       ceiling at low zoom (never longer), shrinks to a
+       148px floor on narrow/zoomed-in rows — 148px still
+       fits full UNASSIGNABLE and 32px photo + username —
+       so zooming back in returns to normal width instead
+       of crushing Batch Target/Time Left. */
     .cbt-native-assoc-cell, .cbt-native-assoc-head-cell {
-      flex: 0 0 214px !important; flex-shrink: 0 !important;
-      width: 214px !important; min-width: 214px !important;
-      max-width: 214px !important; box-sizing: border-box;
+      flex: 0 1 214px !important; flex-shrink: 1 !important;
+      width: min(214px, 100%) !important;
+      min-width: min(148px, 100%) !important;
+      max-width: min(214px, 100%) !important;
+      box-sizing: border-box;
     }
     .cbt-native-assoc-cell {
       display: flex !important; align-items: center;
@@ -1208,10 +1232,8 @@
 
     /* ── Data cells ── */
     .cbt-name-cell {
-      font-size: 13px; font-weight: 700; color: var(--cb-text); cursor: pointer;
-      transition: color 0.15s;
+      font-size: 13px; font-weight: 700; color: var(--cb-text); cursor: default;
     }
-    .cbt-name-cell:hover { color: var(--cb-blue); }
     .cbt-assoc {
       /* Locked metrics: a LOW row's name must render identically to every
          other name. Without a fixed line-height the inline LOW badge
@@ -1219,11 +1241,9 @@
       font-size: 14px !important; font-weight: 700 !important;
       letter-spacing: normal !important; line-height: 1.3 !important;
       font-family: var(--cb-sans) !important;
-      color: var(--cb-text); cursor: pointer;
+      color: var(--cb-text); cursor: default;
       display: inline-block; vertical-align: middle;
-      transition: color 0.15s;
     }
-    .cbt-assoc:hover { color: var(--cb-blue); }
     .cbt-ref { display: block; font-size: 10px; color: var(--cb-text3); font-family: var(--cb-mono); margin-top: 1px; }
     .cbt-elapsed {
       font-family: var(--cb-mono); font-size: 14px; font-weight: 700;
@@ -1469,9 +1489,8 @@
       display: table-cell; width: 35%; font-size: 13px; font-weight: 700;
       color: var(--cb-text); text-align: left; vertical-align: middle;
       padding: 5px 4px 5px 12px; overflow: hidden; text-overflow: ellipsis;
-      white-space: nowrap; cursor: pointer; transition: color 0.15s;
+      white-space: nowrap; cursor: default;
     }
-    .cbt-search-row-name:hover { color: var(--cb-blue) !important; }
     .cbt-search-row-mid {
       display: table-cell; width: 40%; font-size: 12px; color: var(--cb-text3);
       text-align: center; vertical-align: middle; padding: 5px 4px;
@@ -1827,10 +1846,8 @@
     #cbt-panel.dark #cbt-table tbody tr:hover td, #cbt-panel.dark #cbt-hist-table tbody tr:hover td,
     #cbt-panel.dark #cbt-weekly-table tbody tr:hover td, #cbt-panel.dark #cbt-names-table tbody tr:hover td { background: #1c2333 !important; }
     #cbt-panel.dark .cbt-assoc { color: #c9d1d9 !important; }
-    #cbt-panel.dark .cbt-assoc:hover { color: #58a6ff !important; }
-    #cbt-panel.dark .cbt-name-cell { color: #c9d1d9 !important; }
-    #cbt-panel.dark .cbt-name-cell:hover { color: #58a6ff !important; }
-    #cbt-panel.dark .cbt-hist-meta { color: #c9d1d9 !important; }
+        #cbt-panel.dark .cbt-name-cell { color: #c9d1d9 !important; }
+        #cbt-panel.dark .cbt-hist-meta { color: #c9d1d9 !important; }
     #cbt-panel.dark .cbt-elapsed { background: rgba(0,200,83,0.07) !important; }
     #cbt-panel.dark .cbt-elapsed.warn { background: rgba(255,171,0,0.07) !important; }
     #cbt-panel.dark .cbt-elapsed.alert { background: rgba(255,61,61,0.07) !important; }
@@ -1877,8 +1894,7 @@
     #cbt-panel.dark .cbt-search-row { border-bottom-color: #21262d !important; }
     #cbt-panel.dark .cbt-search-row:hover { background: #1c2333 !important; }
     #cbt-panel.dark .cbt-search-row-name { color: #c9d1d9 !important; }
-    #cbt-panel.dark .cbt-search-row-name:hover { color: #58a6ff !important; }
-    #cbt-panel.dark .cbt-search-row-mid { color: #7a8fa3 !important; }
+        #cbt-panel.dark .cbt-search-row-mid { color: #7a8fa3 !important; }
     #cbt-panel.dark #cbt-updated { color: #3a4456 !important; }
     #cbt-panel.dark #cbt-drag-bottom { background-color: #21262d !important; }
     #cbt-panel.dark #cbt-drag-bottom:hover { background-color: #58a6ff !important; }
@@ -1977,10 +1993,8 @@
     .cbt-tp-row-name {
       display: table-cell; width: 55%; font-size: 13px; font-weight: 700;
       color: var(--cb-text); vertical-align: middle; padding: 3px 4px 3px 12px;
-      cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-      transition: color 0.15s;
+      cursor: default; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
-    .cbt-tp-row-name:hover { color: var(--cb-blue) !important; }
     .cbt-tp-row-mid {
       display: table-cell; width: 20%; font-size: 11px; color: var(--cb-text3);
       text-align: center; vertical-align: middle; font-family: var(--cb-mono);
@@ -2028,7 +2042,6 @@
     #cbt-tp.dark .cbt-tp-row { border-bottom-color: #21262d !important; }
     #cbt-tp.dark .cbt-tp-row:hover { background: #1c2333 !important; }
     #cbt-tp.dark .cbt-tp-row-name { color: #c9d1d9 !important; }
-    #cbt-tp.dark .cbt-tp-row-name:hover { color: #58a6ff !important; }
     #cbt-tp.dark .cbt-tp-row-mid { color: #7a8fa3 !important; }
     #cbt-tp.dark .cbt-search-result-section {
       background: linear-gradient(180deg,#1a2233,#161b22) !important;
@@ -2037,7 +2050,6 @@
     #cbt-tp.dark .cbt-search-row { border-bottom-color: #21262d !important; }
     #cbt-tp.dark .cbt-search-row:hover { background: #1c2333 !important; }
     #cbt-tp.dark .cbt-search-row-name { color: #c9d1d9 !important; }
-    #cbt-tp.dark .cbt-search-row-name:hover { color: #58a6ff !important; }
     #cbt-tp.dark .cbt-search-row-mid { color: #7a8fa3 !important; }
     #cbt-tp.dark .cbt-hist-rate.good  { color: #3fb950 !important; background: rgba(0,200,83,0.07) !important; }
     #cbt-tp.dark .cbt-hist-rate.warn  { color: #e3b341 !important; background: rgba(255,171,0,0.07) !important; }
@@ -4538,9 +4550,15 @@
           ? btCol.getBoundingClientRect().width : 0;
         if (!(w > 60)) w = btCol.offsetWidth || 0;
         if (!(w > 60)) return;
-        var measured = Math.round(w);
+        /* v23.9.411: clamp — a Batch Target measured at
+           low zoom (wide CSS viewport) used to cache a
+           long Actual Due width that persisted zoomed
+           back in. 104px fits the title/time, 160px is
+           the ceiling at any zoom. */
+        var measured = Math.min(160, Math.max(104, Math.round(w)));
         var cached = px ? parseInt(px, 10) : 0;
-        if (!cached || Math.abs(measured - cached) > 8) px = measured + 'px';
+        if (!cached || cached < 104 || cached > 160 ||
+            Math.abs(measured - cached) > 8) px = measured + 'px';
         _cbtDueWidthPx = px;
       }
       [['flex', '0 0 ' + px], ['width', px],
@@ -4648,12 +4666,50 @@
      request and no decode on reload. Once set, src is
      never reassigned on refresh (browser cache reuse). */
   var cbtBadgeObserver = null;
+  /* v23.9.411: badge images flickering (user Dec 30, 2026
+     6:12pm). Angular re-renders replace rows/cells, so a
+     fresh img node re-requested/re-decoded the same photo
+     and flashed the gray slot. The loaded node itself is
+     cached keyed by login and re-adopted into the new
+     row — same node, src already set, decoded once, no
+     flicker. Bounded; a node still connected in another
+     row is never stolen. */
+  var _cbtBadgeNodeCache = new Map();
+  function cbtBadgeCacheNode(slot) {
+    try {
+      var login = slot && slot.dataset && slot.dataset.cbtBadgeLogin;
+      if (!login || slot.tagName !== 'IMG') return;
+      _cbtBadgeNodeCache.set(login, slot);
+      while (_cbtBadgeNodeCache.size > 160) {
+        var pruned = false;
+        for (var entry of _cbtBadgeNodeCache) {
+          if (!entry[1].isConnected) {
+            _cbtBadgeNodeCache.delete(entry[0]);
+            pruned = true;
+            break;
+          }
+        }
+        if (!pruned) break;
+      }
+    } catch(eBadgeCache) {}
+  }
   function cbtBadgeLoad(slot) {
     try {
       var want = slot && slot.dataset.cbtBadgeSrc;
-      if (want && slot.getAttribute('src') !== want) {
+      if (!want) return;
+      if (slot.getAttribute('src') !== want) {
         slot.setAttribute('src', want);
       }
+      /* Decode once per login; refresh/re-adopt of the
+         same node never re-decodes or toggles src. */
+      if (slot._cbtBadgeDecodedFor !== want) {
+        slot._cbtBadgeDecodedFor = want;
+        if (slot.decode) {
+          var decoded = slot.decode();
+          if (decoded && decoded.catch) decoded.catch(function(){});
+        }
+      }
+      cbtBadgeCacheNode(slot);
     } catch(eBadgeLoad) {}
   }
   function cbtBadgeUnqueue(slot) {
@@ -4734,8 +4790,25 @@
       if (isLabel) {
         /* v23.9.410: no reserved avatar slot — the label
            starts at the avatar position, fully showed. */
-        if (slot) { cbtBadgeUnqueue(slot); slot.remove(); slot = null; }
+        if (slot) {
+          cbtBadgeCacheNode(slot);
+          cbtBadgeUnqueue(slot); slot.remove(); slot = null;
+        }
       } else {
+        /* v23.9.411 flicker: adopt the cached stable node
+           for this login when Angular replaced the row
+           (detached cached node, src already loaded). */
+        if (login && (!slot || slot.dataset.cbtBadgeLogin !== login)) {
+          var cachedNode = _cbtBadgeNodeCache.get(login);
+          if (cachedNode && cachedNode !== slot && !cachedNode.isConnected) {
+            if (slot) {
+              cbtBadgeCacheNode(slot);
+              cbtBadgeUnqueue(slot); slot.remove();
+            }
+            slot = cachedNode;
+            cell.insertBefore(slot, cell.firstChild);
+          }
+        }
         var wantTag = login ? 'IMG' : 'SPAN';
         if (slot && slot.tagName !== wantTag) {
           cbtBadgeUnqueue(slot); slot.remove(); slot = null;
@@ -4763,8 +4836,11 @@
         if (slot.getAttribute('src') !== src) {
           /* New/changed login: drop any stale photo, then
              load only near the viewport (v23.9.410 lag).
-             Same src on refresh: untouched, cache reuse. */
+             Same login/src on refresh or re-render:
+             untouched — never reassigned, never removed,
+             no flicker (v23.9.411). */
           if (slot.getAttribute('src')) slot.removeAttribute('src');
+          slot._cbtBadgeDecodedFor = null;
           if (slot.classList.contains('cbt-badge-photo-broken')) {
             slot.classList.remove('cbt-badge-photo-broken');
           }
@@ -4775,7 +4851,12 @@
         if (!slot._cbtBadgeErrBound) {
           slot._cbtBadgeErrBound = true;
           slot.onerror = function(){ this.classList.add('cbt-badge-photo-broken'); };
+          slot.onload = function(){
+            this.classList.remove('cbt-badge-photo-broken');
+            cbtBadgeCacheNode(this);
+          };
         }
+        cbtBadgeCacheNode(slot);
       } else if (slot) {
         cbtBadgeUnqueue(slot);
         if (slot.dataset.cbtBadgeLogin) delete slot.dataset.cbtBadgeLogin;
@@ -11439,6 +11520,15 @@
           try { cs = getComputedStyle(parent); } catch(eCs) {}
           var w = parent.clientWidth || 0;
           if (cs) w -= (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+          /* v23.9.411: panel width stays normal across
+             zoom — hard max-width cap, and an inline px
+             width wider than the (zoomed-in) parent is
+             dropped back to CSS 100% before re-pinning,
+             so a low-zoom measure cannot keep the panel
+             long or feed cumulative growth. */
+          if (panel.style.maxWidth !== '100%') panel.style.maxWidth = '100%';
+          var pinned = parseFloat(panel.style.width) || 0;
+          if (w > 0 && pinned > w) panel.style.width = '';
           if (w > 0 && panel.style.width !== (Math.round(w) + 'px')) panel.style.width = Math.round(w) + 'px';
         } catch(eSync) {}
       };
@@ -12083,54 +12173,11 @@
 
     });
 
-    /* v23.9.397: clicking an associate name/login in the
-       dashboard (Live/Today/Weekly/Fastest/Names lists, the
-       shared name-search results, task-panel rows) opens
-       that associate's HWMS Labor Tracking breakdown in a
-       new tab (user Dec 29, 2026 8:41pm photo). Only the
-       name text itself is the link: the rest of the row
-       keeps its existing behavior, and the Search Package
-       associate P-1-H rows (.cbt-trk-assocrow) are not
-       matched here, so their QR click is untouched. The
-       assign-autocomplete names (.cbt-ac-nm) are likewise
-       not matched. */
-    function cbtLaborTrackingUrl(login) {
-      var id = String(login == null ? '' : login).trim().split(/\s+/)[0] || '';
-      if (!/^[A-Za-z0-9._-]+$/.test(id)) return '';
-      return 'https://na.store-management.f3.amazon.dev' +
-        '/labortracking/associatebreakdown/search?associates=' +
-        encodeURIComponent(id) + '&relativeDateTimeRange=days%3A1';
-    }
-    function cbtOpenLaborTracking(login) {
-      var url = cbtLaborTrackingUrl(login);
-      if (!url) return false;
-      window.open(url, '_blank', 'noopener');
-      return true;
-    }
-    function cbtDashboardNameEl(target) {
-      if (!target || !target.closest) return null;
-      var el = target.closest('#cbt-panel .cbt-assoc, #cbt-panel .cbt-name-cell,' +
-        ' #cbt-panel .cbt-search-row-name, #cbt-tp .cbt-tp-row-name');
-      if (!el || el.closest('.cbt-trk-assocrow')) return null;
-      return el;
-    }
-    document.addEventListener('click', function(e) {
-      var el = cbtDashboardNameEl(e.target);
-      if (!el) return;
-      if (cbtOpenLaborTracking(el.textContent)) {
-        e.preventDefault();
-        e.stopPropagation();
-      }
-    });
-    /* v23.9.407: native Tasks name/photo Labor press removed
-       (user Dec 30, 2026 5:33pm). No capture listener, title,
-       or pointer cursor there; native row click normal.
-       Dashboard panel name click above kept. */
-    document.addEventListener('mouseover', function(e) {
-      var el = cbtDashboardNameEl(e.target);
-      if (el && !el.title) el.title = 'Open Labor Tracking';
-    });
-
+    /* v23.9.411: no name links anywhere (user Dec 30,
+       2026 6:13pm) — dashboard panel username Labor
+       Tracking click/title removed too, like native
+       Tasks in v407. Names are plain text; row behavior
+       otherwise unchanged. */
     document.addEventListener('input', function(e) {
       if (e.target.id === 'cbt-unified-search-input') {
         setDashboardSearchTerm(e.target.value);
@@ -18483,7 +18530,44 @@
       try { applyUiScale(); } catch(e) {}
     });
   }
-  window.addEventListener('resize',cbtScheduleUiScale);
+  /* v23.9.411: browser zoom out/in (user Dec 30, 2026
+     6:11pm: dashboard width getting longer). Every
+     resize clears the cached widths/typography and the
+     panel inline px width, then resyncs from the
+     current zoom — widths are re-measured fresh, never
+     carried over or grown cumulatively. visualViewport
+     covers zoom paths that skip window resize. */
+  function cbtZoomResync() {
+    try { _timeLeftTypographyCache.header = null; _timeLeftTypographyCache.row = null; } catch(eT) {}
+    try { _cbtDueWidthPx = null; } catch(eD) {}
+    try {
+      _cbtLastUiScaleZ = null;
+      _cbtLastTimeLeftHosts = -1;
+      _cbtLastTimeLeftWidth = -1;
+    } catch(eG) {}
+    try {
+      var panel = document.getElementById('cbt-panel');
+      if (panel && panel.style) {
+        panel.style.width = '';
+        panel.style.maxWidth = '100%';
+        if (panel.isConnected && !panel._cbtParked &&
+            typeof cbtAnchorPanelWidth === 'function') {
+          cbtAnchorPanelWidth(panel, panel.parentNode);
+        }
+      }
+    } catch(eP) {}
+    try { applyUiScale(); } catch(eA) {}
+  }
+  var _cbtZoomFrame = null;
+  function cbtScheduleZoomResync() {
+    if (_cbtZoomFrame !== null) return;
+    var raf = (typeof requestAnimationFrame === 'function') ? requestAnimationFrame : function(cb){ return setTimeout(cb, 16); };
+    _cbtZoomFrame = raf(function(){ _cbtZoomFrame = null; cbtZoomResync(); });
+  }
+  window.addEventListener('resize', cbtScheduleZoomResync);
+  if (window.visualViewport && window.visualViewport.addEventListener) {
+    window.visualViewport.addEventListener('resize', cbtScheduleZoomResync);
+  }
   var _cbtAcPlaceFrame = null;
   /* v23.9.256 (L13): scroll fires far more often than frames — coalesce
      acPlace() through the same rAF pattern as cbtScheduleUiScale. */
@@ -18972,8 +19056,11 @@
     installRouteHealth();
     try { cbtRegisterReturnHandler(); } catch(eR) {}  /* v23.9.224: early return handler */
 
-    /* Start associate-field autocomplete only after the main page has painted. */
-    try { startAutocompleteWatch(); } catch(e9) {}
+    /* Start associate-field autocomplete only after the main page has painted.
+       v23.9.411: idle-deferred so reload beginning paints
+       native COMO first; same watch, just not in the
+       first synchronous startup frame. */
+    cbtIdle(function(){ try { startAutocompleteWatch(); } catch(e9) {} }, 1200);
 
     /* Store-midnight Today reset is one scheduled timer, not a polling loop. */
     try { cbtStartTodayBoundaryClock(); } catch(e10) {}
@@ -19023,12 +19110,23 @@
          those never queued a re-injection before. panelWatcher keeps
          childList-only (see COMO_lag_fixes_tests). */
       try { timerWatcher.observe(document.documentElement, { childList: true, subtree: true, characterData: true }); } catch (eObs) {}
-      try { injectAllTimers(); } catch (eInit) {}
+      /* v23.9.411 reload-beginning lag (user Dec 30, 2026
+         6:13pm), minimal: the initial whole-page inject
+         scan (Time Left/Actual Due/badge photos for every
+         row) and the first poll/fetch run at idle after
+         native paint instead of in the startup frame.
+         Mutation watcher + 1s tick + 10s scan and all
+         interval cadences below are unchanged, idle
+         timeouts guarantee the work still runs, and no
+         feature is removed. */
+      cbtIdle(function(){ try { injectAllTimers(); } catch (eInit) {} }, 1200);
       try { afaScheduleStaleCycleAutoComplete(1400); } catch (eAfa) {}
 
       /* Authoritative Live data + stats keep the same refresh cadence. */
-      pollActiveTasks();
-      fetchAndUpdate();
+      cbtIdle(function(){
+        try { pollActiveTasks(); } catch(ePoll0) {}
+        try { fetchAndUpdate(); } catch(eFetch0) {}
+      }, 1500);
       setInterval(pollActiveTasks, POLL_MS);
       setInterval(tickLive, TICK_MS);
       setInterval(fetchAndUpdate, 10000);  /* v23.9.223: was 5000 */
