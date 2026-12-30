@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.399
+// @version      23.9.400
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399G0'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399G1'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399G0', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.399');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399G1', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.400');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -884,6 +884,20 @@
       transform: translateY(-50%); line-height: 1;
     }
     .etf-col-cell { display: flex; align-items: center; justify-content: center; text-align: center; }
+    /* v23.9.400: no line on top of the Time Left / Actual Due
+       titles, like the other titles (user Dec 30, 2026
+       5:09am photo). Scoped to the two injected header title
+       cells and their inner title spans only — native titles
+       untouched, no spacing/color/size change. */
+    .job-card-header > .etf-col-cell,
+    .job-card-header > .etf-due-cell,
+    .job-card-header > .etf-col-cell .etf-col-header,
+    .job-card-header > .etf-col-cell .etf-col-title-wrap,
+    .job-card-header > .etf-due-cell .etf-col-header {
+      border-top: none !important;
+      box-shadow: none !important;
+      outline: none !important;
+    }
 
     /* ══════════════════════════════════════
        BATCHER TIMER PANEL — main board
