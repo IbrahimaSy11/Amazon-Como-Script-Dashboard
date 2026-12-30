@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.395
+// @version      23.9.396
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399FC'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399FD'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399FC', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.395');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399FD', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.396');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -2288,6 +2288,11 @@
       font-variant-numeric: tabular-nums; color: #0a6e2e;
       background: rgba(0,200,83,.10); padding: 2px 8px; border-radius: 4px; display: inline-block;
     }
+    /* v23.9.396: peak colour uses the same plan thresholds as
+       every other rate (good >=2/min, warn 1.5-<2, alert
+       <1.5); a slow board's peak no longer shows green. */
+    .cbt-hof-peak.warn { color: #7a4f00; background: rgba(255,171,0,.12); }
+    .cbt-hof-peak.alert { color: #8b0000; background: rgba(255,61,61,.10); }
     .cbt-hof-when { font-size: 11px; color: var(--cb-text3); font-variant-numeric: tabular-nums; white-space: nowrap; }
     #cbt-hof-empty {
       display: none; text-align: center; color: var(--cb-text3);
@@ -2304,6 +2309,8 @@
     #cbt-panel.dark #cbt-hof-table tbody tr.cbt-hof-2 td { background: linear-gradient(90deg, rgba(208,216,224,.16), rgba(208,216,224,.02) 60%) !important; }
     #cbt-panel.dark #cbt-hof-table tbody tr.cbt-hof-3 td { background: linear-gradient(90deg, rgba(232,185,122,.16), rgba(232,185,122,.02) 60%) !important; }
     #cbt-panel.dark .cbt-hof-peak { color: #3fb950 !important; background: rgba(0,200,83,.07) !important; }
+    #cbt-panel.dark .cbt-hof-peak.warn { color: #e3b341 !important; background: rgba(255,171,0,.07) !important; }
+    #cbt-panel.dark .cbt-hof-peak.alert { color: #f85149 !important; background: rgba(255,61,61,.07) !important; }
     #cbt-panel.dark .cbt-hof-when { color: #7a8fa3 !important; }
     #cbt-panel.dark #cbt-hof-empty { color: #6e7b8d !important; }
     /* v23.9.243: these three used to carry inline colours in buildPanel,
@@ -5017,12 +5024,16 @@
       overdue:0, dueByNextRelease:0, earliestMinutes:null, cycle:cycle,
       rate:CBT_REC_PLAN_RATE, fallbackCount:0, atRisk:0,
       capacityLimited:false, activeWorkers:0, stalled:0 };
-    /* Unknown-size carts use the average known remaining packages. */
+    /* v23.9.396: unknown-size carts use the average known
+       TOTAL batch size. The old average of known REMAINING
+       packages was dragged toward zero by nearly-finished
+       carts, so a not-started unknown cart could be planned
+       as a few packages (minutes) instead of a full batch. */
     var knownSum = 0, knownCount = 0;
     jobs.forEach(function(job) {
-      var expected = Number(job.totalExpectedPackages), done = Number(job.packagesBatched);
+      var expected = Number(job.totalExpectedPackages);
       if (isFinite(expected) && expected > 0)
-        { knownSum += Math.max(0, expected - (isFinite(done) && done > 0 ? done : 0)); knownCount++; }
+        { knownSum += expected; knownCount++; }
     });
     var unknownPackages = knownCount ? knownSum / knownCount : CBT_REC_UNKNOWN_PACKAGES;
     var waiting = [], workers = new Map(), overdue = 0, intrinsicRisk = 0, fallbackCount = 0;
@@ -5034,7 +5045,12 @@
       if (!isFinite(done) || done < 0) done = 0;
       var remaining;
       if (isFinite(expected) && expected > 0) remaining = Math.max(0, expected - done);
-      else { remaining = unknownPackages; fallbackCount++; }
+      else { /* Unknown size: average full batch minus what is
+                already batched; an active cart past the average
+                still needs a little time, never zero. */
+        remaining = Math.max(unknownPackages - done,
+          active ? Math.min(unknownPackages, 2) : 0);
+        fallbackCount++; }
       var duration = remaining / CBT_REC_PLAN_RATE;
       var deadline = cbtRecJobDeadlineMs(job);
       if (!deadline) { deadline = nextRelease; fallbackCount++; }
@@ -5990,9 +6006,22 @@
        600-660s read 1.82/min instead of 10/min. Merge overlapping op
        intervals and sum them; gapMs is what must be subtracted from
        any wall-clock span. Open ops count to now only when live. */
+    var _ivNow = cbtNowMs();
     var _iv = candidates.map(function(c) {
-      var _e = c.endMs && c.endMs >= c.startMs ? c.endMs
-        : (liveOnly ? Math.max(c.startMs, cbtNowMs()) : c.startMs);
+      /* v23.9.396: only a genuinely open op counts to now. A
+         done/cancelled op with no end timestamp used to count
+         start->now, bridging (erasing) the inter-op gap and
+         sinking the rate; a cancelled op's interval is not
+         active work at all; a future end is clamped to now
+         while live so active time never runs ahead of the
+         clock. */
+      var _cancelled = c.state === 'CANCELLED' || c.state === 'CANCELED';
+      var _e;
+      if (_cancelled) _e = c.startMs;
+      else if (c.endMs && c.endMs >= c.startMs)
+        _e = liveOnly ? Math.min(c.endMs, Math.max(c.startMs, _ivNow)) : c.endMs;
+      else if (c.explicitDone) _e = c.startMs;
+      else _e = liveOnly ? Math.max(c.startMs, _ivNow) : c.startMs;
       return [c.startMs, _e];
     }).sort(function(a, b) { return a[0] - b[0]; });
     var activeMs = 0, _cs = null, _ce = null;
@@ -6002,7 +6031,8 @@
       else { activeMs += _ce - _cs; _cs = iv[0]; _ce = iv[1]; }
     });
     if (_cs !== null) activeMs += _ce - _cs;
-    var _endRef = liveOnly ? Math.max(cbtNowMs(), latestEnd || 0) : (latestEnd || 0);
+    var _endRef = liveOnly ? Math.max(_ivNow, Math.min(latestEnd || 0, _ivNow))
+      : (latestEnd || 0);
     var gapMs = _endRef > earliest.startMs
       ? Math.max(0, (_endRef - earliest.startMs) - activeMs) : 0;
     return {
@@ -6745,8 +6775,8 @@
 
   // Display caches — avoid re-parsing JSON from storage on every keystroke/render.
   // Short TTL keeps date-rollover working; saves invalidate immediately.
-  var _dispWeekCache = null, _dispWeekTime = 0;
-  var _dispHistCache = null, _dispHistTime = 0;
+  var _dispWeekCache = null, _dispWeekTime = 0, _dispWeekDay = '';
+  var _dispHistCache = null, _dispHistTime = 0, _dispHistDay = '';
 
   function cbtMergeLatestFields(target, source) {
     if (!target || !source) return;
@@ -6795,7 +6825,11 @@
     var _now = Date.now();
     /* v23.9.256 (L4): 1.5 s -> 10 s, as above. No per-associate
        shortcut (v253 L4, still rejected). */
-    if (_dispWeekCache && (_now - _dispWeekTime) < 10000) return _dispWeekCache;
+    /* v23.9.396: day-keyed — across store midnight/Sunday the
+       cache is stale even inside its 10s TTL. */
+    if (_dispWeekCache && (_now - _dispWeekTime) < 10000 &&
+        (typeof _dispWeekDay === 'undefined' || _dispWeekDay === todayStr()))
+      return _dispWeekCache;
     var own    = loadWeekly();
     var remote = loadRemoteWeekly();
     var out = {};
@@ -6839,6 +6873,7 @@
 
     Object.keys(out).forEach(function(day){ out[day]=cbtReconcileEventOwners(out[day]); });
     _dispWeekCache = out; _dispWeekTime = _now;
+    try { _dispWeekDay = td; } catch(eDispWeekDay) {}
     return out;
   }
 
@@ -7898,8 +7933,27 @@
   var CBT_ARCHIVE_MAX_JSON = 4500000; /* ~4.5 MB: localStorage quota is ~5 MB; refuse to grow past this (see D8) */
   function cbtLoadHistoryArchive() {
     var arch = null, _sawRaw = false, _parsedOk = false;
-    try { var gm = gmGet(CBT_HISTORY_ARCHIVE_KEY, null); if (gm) { _sawRaw = true; try { arch = (typeof gm === 'string') ? JSON.parse(gm) : gm; _parsedOk = true; } catch(eP) {} } } catch(e0) {}
-    if (!arch) { try { var _ls = localStorage.getItem(CBT_HISTORY_ARCHIVE_KEY); if (_ls) { _sawRaw = true; try { arch = JSON.parse(_ls); _parsedOk = true; } catch(eP2) {} } } catch(e1) {} }
+    /* v23.9.396: read BOTH mirrors and keep the fuller one.
+       The old GM-first pick let a stale GM blob hide a newer
+       localStorage archive after a save that verified on only
+       one mirror — the caller then stripped live rows whose
+       detail existed only in the hidden copy. Fuller = more
+       archived runs, then more days, then more associates. */
+    var _archCandidates = [];
+    try { var gm = gmGet(CBT_HISTORY_ARCHIVE_KEY, null); if (gm) { _sawRaw = true; try { var _gmArch = (typeof gm === 'string') ? JSON.parse(gm) : gm; if (_gmArch && typeof _gmArch === 'object') { _archCandidates.push(_gmArch); _parsedOk = true; } } catch(eP) {} } } catch(e0) {}
+    try { var _ls = localStorage.getItem(CBT_HISTORY_ARCHIVE_KEY); if (_ls) { _sawRaw = true; try { var _lsArch = JSON.parse(_ls); if (_lsArch && typeof _lsArch === 'object') { _archCandidates.push(_lsArch); _parsedOk = true; } } catch(eP2) {} } } catch(e1) {}
+    if (_archCandidates.length) {
+      var _archScore = function(a) {
+        var _runs = (a.meta && Number(a.meta.runs)) || 0;
+        var _days = (a.days && typeof a.days === 'object') ? Object.keys(a.days).length : 0;
+        var _assoc = (a.meta && a.meta.associates && typeof a.meta.associates === 'object')
+          ? Object.keys(a.meta.associates).length : 0;
+        return _runs * 1000000 + _days * 1000 + _assoc;
+      };
+      arch = _archCandidates[0];
+      for (var _aci = 1; _aci < _archCandidates.length; _aci++)
+        if (_archScore(_archCandidates[_aci]) > _archScore(arch)) arch = _archCandidates[_aci];
+    }
     if (_sawRaw && !_parsedOk) { /* v23.9.243: a damaged blob must never be silently replaced with an empty archive (that would erase every archived day on the next save). Refuse saves until it is repaired by hand. */
       if (!_cbtHistoryArchiveCorrupt) { try { console.warn('[COMO] history archive is damaged (unparseable); refusing to overwrite it'); } catch(eW) {} }
       _cbtHistoryArchiveCorrupt = true;
@@ -8203,8 +8257,20 @@
 
   function rollDailyIntoWeekly() {
     try {
-      // Read date from GM storage first (survives localStorage clears)
-      var sd = gmGet(DATE_KEY, null) || localStorage.getItem(DATE_KEY);
+      /* v23.9.396: latest valid date mirror wins, as in
+         cbtResetTodayForNewDay — a stale GM date must not roll
+         today's new data into yesterday's weekly slice. */
+      var _sdGm = null, _sdLs = null;
+      try { _sdGm = gmGet(DATE_KEY, null); } catch(eSdGm) {}
+      try { _sdLs = localStorage.getItem(DATE_KEY); } catch(eSdLs) {}
+      var _sdEpoch = function(k) {
+        var m = String(k || '').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+        return m ? Date.UTC(+m[3], +m[1] - 1, +m[2]) : NaN;
+      };
+      var sd = _sdGm || _sdLs;
+      if (isFinite(_sdEpoch(_sdLs)) &&
+          (!isFinite(_sdEpoch(_sdGm)) || _sdEpoch(_sdLs) > _sdEpoch(_sdGm)))
+        sd = _sdLs;
       if (!sd) return;
       // Read history from GM storage first, fall back to localStorage
       var daily = {};
@@ -8473,7 +8539,29 @@
     var currentDay = todayStr();
     var currentWeek = currentWeekStartStr();
     var savedDay = null;
-    try { savedDay = gmGet(DATE_KEY, null) || localStorage.getItem(DATE_KEY); } catch(e0) {}
+    /* v23.9.396: latest valid DATE_KEY mirror wins. The old
+       GM-first read meant a stale GM date (restored/cleared
+       mirror) re-ran the reset on a day already reset,
+       rolling the new day's carts into yesterday and wiping
+       Today a second time. */
+    try {
+      var _svGm = null, _svLs = null;
+      try { _svGm = gmGet(DATE_KEY, null); } catch(eSvGm) {}
+      try { _svLs = localStorage.getItem(DATE_KEY); } catch(eSvLs) {}
+      var _svEpoch = function(k) {
+        var m = String(k || '').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+        return m ? Date.UTC(+m[3], +m[1] - 1, +m[2]) : NaN;
+      };
+      savedDay = _svGm || _svLs;
+      if (isFinite(_svEpoch(_svLs)) &&
+          (!isFinite(_svEpoch(_svGm)) || _svEpoch(_svLs) > _svEpoch(_svGm)))
+        savedDay = _svLs;
+      /* A saved day in the future (store-timezone/clock move)
+         is never rolled or wiped; wait for the day to catch
+         up instead of destroying that day's report. */
+      if (isFinite(_svEpoch(savedDay)) &&
+          _svEpoch(savedDay) > _svEpoch(currentDay)) return false;
+    } catch(e0) {}
 
     if (savedDay === currentDay) {
 
@@ -8807,7 +8895,9 @@
     /* v23.9.256 (L4): 1.5 s -> 10 s, the verified-report TTL — a tab
        switch within the window reuses the display cache instead of
        rebuilding it. Saves still invalidate immediately. */
-    if (_dispHistCache && (_now - _dispHistTime) < 10000) return _dispHistCache;
+    if (_dispHistCache && (_now - _dispHistTime) < 10000 &&
+        (typeof _dispHistDay === 'undefined' || _dispHistDay === todayStr()))
+      return _dispHistCache;
     var own    = loadHistory();
     var remote = sanitizeHistory(loadRemoteHistory());
     var out = {};
@@ -8822,6 +8912,7 @@
     }
     out=cbtReconcileEventOwners(out);
     _dispHistCache = out; _dispHistTime = _now;
+    try { _dispHistDay = todayStr(); } catch(eDispHistDay) {}
     return out;
   }
 
@@ -9560,7 +9651,9 @@
         '<td><span class="cbt-hist-meta"' + ((e.legacyRuns || e.legacyPkgs) ? ' title="Verified only; legacy (unverified): ' + e.legacyRuns + ' runs, ' + e.legacyPkgs + ' pkgs"' : '') + '>' + e.runs + '</span></td>' +
         '<td><span class="cbt-hist-meta"' + ((e.legacyRuns || e.legacyPkgs) ? ' title="Verified only; legacy (unverified): ' + e.legacyRuns + ' runs, ' + e.legacyPkgs + ' pkgs"' : '') + '>' + e.pkgs + '</span></td>' +
         '<td>' + (typeof e.rate === 'number'
-          ? ('<span class="cbt-hof-peak">' + e.rate.toFixed(1) + '</span>')
+          ? ('<span class="cbt-hof-peak' +
+              (e.rate>=WARN_RATE?'':e.rate>=ALERT_RATE?' warn':' alert') +
+              '">' + e.rate.toFixed(1) + '</span>')
           : '<span class="cbt-hist-meta">\u2014</span>') + '</td>' +
         '<td>' + (Number(e.latestRate) > 0
           ? ('<span class="cbt-hist-rate ' +
@@ -9685,10 +9778,25 @@
        observed progress, not since the dashboard first saw the cart
        (an old slow start no longer drags the current rate forever,
        and an old fast start no longer inflates it). */
-    while (cur.points.length > 2 && cur.points[1].at < nowMs - 300000) cur.points.shift();
+    while (cur.points.length > 2 && cur.points[1].at <= nowMs - 300000) cur.points.shift();
     var _base = cur.points[0];
-    var elapsedMs = nowMs - _base.at;
-    var deltaPkgs = pkgs - _base.pkgs;
+    var _baseAt = _base.at, _basePkgs = _base.pkgs;
+    /* v23.9.396: with sparse scans the base point can sit well
+       before the 5-minute window (points at 0m and 8m measured
+       an 8-minute rate). Interpolate the count at the window
+       start between the base and next point. */
+    if (_base.at < nowMs - 300000 && cur.points.length > 1) {
+      var _nextPt = cur.points[1];
+      if (_nextPt.at > _base.at) {
+        var _frac = (nowMs - 300000 - _base.at) / (_nextPt.at - _base.at);
+        if (_frac > 0 && _frac < 1) {
+          _basePkgs = _base.pkgs + (_nextPt.pkgs - _base.pkgs) * _frac;
+          _baseAt = nowMs - 300000;
+        }
+      }
+    }
+    var elapsedMs = nowMs - _baseAt;
+    var deltaPkgs = pkgs - _basePkgs;
     if (elapsedMs < CBT_OBS_RATE_MIN_WINDOW_MS || deltaPkgs <= 0) return null;
 
     var rate = deltaPkgs / (elapsedMs / 60000);
@@ -9775,13 +9883,43 @@
     var effectiveNow=(prior.pausedSince?prior.pausedSince:now)-(prior.pausedAccumMs||0);
     row.paused=!!prior.pausedSince;
     row.taskStartMs=row.startMs;row.taskElapsedSec=row.elapsedSec;
-    row.startMs=prior.ms;row.elapsedSec=prior.ms?Math.max(0,(effectiveNow-prior.ms)/1000):null;
+    /* v23.9.396: taskElapsedSec is already gap-excluded active
+       BATCHING seconds (computeRow). The stall beyond the
+       3-minute grace (accumulated + current) is subtracted
+       from THAT, so a paused/resumed multi-op cart keeps the
+       website-basis denominator instead of the wall clock.
+       Elapsed shows the same active seconds the rate divides
+       by, and startMs is the effective start the 1s tick
+       advances from, so elapsed never jumps by a stall/gap
+       between renders. Owner-rebased/observed carts keep
+       attempt elapsed (their rate is a delta since rebase). */
+    var _pauseBeyondMs=(prior.pausedAccumMs||0)+
+      (prior.pausedSince?Math.max(0,now-prior.pausedSince):0);
+    var _activeSec=(row.taskElapsedSec!=null && isFinite(row.taskElapsedSec))
+      ? Math.max(0,row.taskElapsedSec-_pauseBeyondMs/1000) : null;
+    row.activeSec=_activeSec;
+    var _useActive=!prior.observed && !prior.ownerRebased && _activeSec!=null;
+    if(_useActive){ row.elapsedSec=_activeSec; row.startMs=now-_activeSec*1000; }
+    else {
+      row.startMs=prior.ms?prior.ms+(prior.pausedAccumMs||0):prior.ms;
+      row.elapsedSec=prior.ms?Math.max(0,(effectiveNow-prior.ms)/1000):null;
+    }
     row.timeTitle=row.paused?'Paused — no package batched for 3+ minutes; elapsed is frozen until work resumes':
       prior.observed?'Time since this dashboard observed reassignment; actual assignment time unavailable':
       prior.ms?'Time since current BATCHING attempt started; exact associate assignment time is not supplied':'Current attempt start unavailable';
     var sameSpan=!prior.observed && prior.ms && row.taskStartMs && Math.abs(prior.ms-row.taskStartMs)<1000;
-    if(!sameSpan && !prior.observed && !prior.ownerRebased &&
-       row.rateSource==='api-full-span' && !row.paused && !(prior.pausedAccumMs>0)) {
+    var _apiRate=!prior.observed && !prior.ownerRebased &&
+      row.rateSource==='api-full-span';
+    if(_apiRate && (row.paused || _pauseBeyondMs>0)) {
+      /* v23.9.396: paused or resumed after a stall — recompute
+         from the active denominator above. The old code used
+         wall-clock attempt elapsed here (re-including inter-op
+         gaps on multi-op carts), and a resumed multi-op cart
+         fell through to a pending delta rate instead. */
+      var _pausedRate=(_activeSec>30 && count>0)?count/(_activeSec/60):null;
+      row.scanRate=_pausedRate && isFinite(_pausedRate) && _pausedRate<=CBT_MAX_VALID_RATE?_pausedRate:null;
+      row.rateSource=row.scanRate!==null?'paused':'pending';
+    } else if(!sameSpan && _apiRate) {
       /* v23.9.370: op split/resume or first sight of a multi-op
          cart. computeRow already has the website-basis rate —
          packages batched / active BATCHING minutes, inter-op
@@ -9790,18 +9928,15 @@
          the dashboard noticed, which read worse than the cart's
          real pace. Owner-rebased carts stay on the delta below:
          their cumulative count holds the previous owner's work. */
-    } else if(!sameSpan) {
+    } else if(!sameSpan || prior.ownerRebased || prior.observed) {
+      /* v23.9.396: owner-rebased carts take the delta branch
+         even when the new attempt start matches the task start
+         (the old sameSpan path kept the cumulative API rate,
+         crediting the previous owner's packages). */
       var minutes=(effectiveNow-prior.baseAt)/60000,delta=count-prior.basePkgs;
       var rate=minutes>=1 && delta>0?delta/minutes:null;
       row.scanRate=rate && isFinite(rate) && rate<=CBT_MAX_VALID_RATE?rate:null;
       row.rateSource=row.scanRate!==null?'observed-delta':'pending';
-    } else if(row.paused || (prior.pausedAccumMs||0)>0) {
-      /* Frozen / pause-adjusted elapsed with a full-span rate: recompute
-         it from the active clock instead of the wall clock (v23.9.361:
-         also after resume, not only while paused). */
-      var _pausedRate=(row.elapsedSec>30 && count>0)?count/(row.elapsedSec/60):null;
-      row.scanRate=_pausedRate && isFinite(_pausedRate) && _pausedRate<=CBT_MAX_VALID_RATE?_pausedRate:null;
-      row.rateSource=row.scanRate!==null?'paused':'pending';
     }
     return row;
   }
