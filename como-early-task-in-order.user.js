@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.412
+// @version      23.9.413
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399GD'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399GE'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399GD', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.412');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399GE', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.413');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -932,7 +932,7 @@
       width: 32px; min-width: 32px; max-width: 32px;
       height: 32px; min-height: 32px; max-height: 32px;
       border-radius: 50%; object-fit: cover;
-      vertical-align: middle; margin-right: 6px;
+      vertical-align: middle; margin-right: 10px;
       box-sizing: border-box; background: rgba(127,127,127,0.18);
       /* v23.9.407: no Labor link press on Tasks list. */
       cursor: default;
@@ -964,9 +964,15 @@
        (user Dec 30, 2026 6:11pm photos). Row + every cell
        capped at the row width; nothing may push the row
        past 100% at any browser zoom. */
+    /* v23.9.413: never make spaces close (user Dec 30,
+       2026 6:28pm: zoom in spaces wider, wants space
+       wide even zoom out). Gaps percentage-based with
+       high px floors, so spacing stays wide at low
+       zoom / any screen and never closes up. */
     .cbt-native-assoc-row {
       display: flex !important; align-items: center;
-      flex-wrap: nowrap !important; column-gap: 10px;
+      flex-wrap: nowrap !important;
+      column-gap: clamp(28px, 2.2%, 40px);
       width: 100% !important; max-width: 100% !important;
       box-sizing: border-box !important;
     }
@@ -974,7 +980,7 @@
     .cbt-native-assoc-row > .etf-col-cell,
     .cbt-native-assoc-row > .etf-due-cell {
       max-width: 100% !important; box-sizing: border-box !important;
-      padding-left: 4px !important; padding-right: 4px !important;
+      padding-left: 8px !important; padding-right: 8px !important;
     }
     /* v23.9.412: spacing perfect on any screen/device,
        monitor included (user Dec 30, 2026 6:19pm photo:
@@ -1022,32 +1028,55 @@
       overflow: visible !important; white-space: nowrap !important;
       text-overflow: clip !important; max-width: none !important;
     }
-    /* Medium screens / zoomed-in monitor. */
-    .cbt-native-assoc-row.cbt-native-medium { column-gap: 8px; }
+    /* Medium screens / zoomed-in monitor: gap stays
+       wide, never closes (v23.9.413). */
+    .cbt-native-assoc-row.cbt-native-medium {
+      column-gap: clamp(20px, 2.4%, 34px);
+    }
+    .cbt-native-assoc-row.cbt-native-medium > div[class*="col-"],
+    .cbt-native-assoc-row.cbt-native-medium > .etf-col-cell,
+    .cbt-native-assoc-row.cbt-native-medium > .etf-due-cell {
+      padding-left: 7px !important; padding-right: 7px !important;
+    }
+    .cbt-native-assoc-row.cbt-native-medium > .cbt-col-id {
+      min-width: 48px !important;
+    }
+    .cbt-native-assoc-row.cbt-native-medium > .cbt-col-destination {
+      min-width: 36px !important;
+    }
+    .cbt-native-assoc-row.cbt-native-medium > .cbt-col-carts {
+      min-width: 38px !important;
+    }
     .cbt-native-assoc-row.cbt-native-medium > .cbt-col-batch-target {
-      min-width: 112px !important;
+      min-width: 108px !important;
     }
     .cbt-native-assoc-row.cbt-native-medium > .etf-col-cell {
-      min-width: 100px !important;
+      min-width: 96px !important;
+    }
+    .cbt-native-assoc-row.cbt-native-medium > .etf-due-cell {
+      min-width: min(96px, 100%) !important;
     }
     .cbt-native-assoc-row.cbt-native-medium > .cbt-col-driver,
     .cbt-native-assoc-row.cbt-native-medium > .cbt-col-progress {
-      min-width: 50px !important;
+      min-width: 42px !important;
     }
     /* Narrow screens: photo/name/label still full,
-       less important columns give up the space. */
-    .cbt-native-assoc-row.cbt-native-compact { column-gap: 6px; }
+       less important columns give up the space, but
+       spaces never close (v23.9.413). */
+    .cbt-native-assoc-row.cbt-native-compact {
+      column-gap: clamp(18px, 2.25%, 30px);
+    }
     .cbt-native-assoc-row.cbt-native-compact > div[class*="col-"],
     .cbt-native-assoc-row.cbt-native-compact > .etf-col-cell,
     .cbt-native-assoc-row.cbt-native-compact > .etf-due-cell {
-      padding-left: 2px !important; padding-right: 2px !important;
+      padding-left: 6px !important; padding-right: 6px !important;
     }
     .cbt-native-assoc-row.cbt-native-compact > .cbt-col-id {
-      min-width: 48px !important;
+      min-width: 44px !important;
     }
     .cbt-native-assoc-row.cbt-native-compact > .cbt-col-destination,
     .cbt-native-assoc-row.cbt-native-compact > .cbt-col-carts {
-      min-width: 36px !important;
+      min-width: 32px !important;
     }
     .cbt-native-assoc-row.cbt-native-compact > .cbt-col-batch-target {
       min-width: 106px !important;
@@ -1060,12 +1089,12 @@
     }
     .cbt-native-assoc-row.cbt-native-compact > .cbt-col-driver,
     .cbt-native-assoc-row.cbt-native-compact > .cbt-col-progress {
-      min-width: 44px !important;
+      min-width: 40px !important;
     }
     .cbt-native-assoc-row.cbt-native-compact .cbt-native-badge-photo {
       flex-basis: 28px; width: 28px; min-width: 28px; max-width: 28px;
       height: 28px; min-height: 28px; max-height: 28px;
-      margin-right: 5px;
+      margin-right: 8px;
     }
     /* v23.9.408: 190px -> 198px for 32px photo, full
        username still shows, stable fixed basis. */
@@ -1087,27 +1116,29 @@
        14px right padding gap inside the cell, ceiling
        232px so wide monitors get even spacing, and the
        less important columns shrink instead. */
+    /* v23.9.413: wide Task Assignment clearance at
+       every zoom/screen, spaces never close. */
     .cbt-native-assoc-cell, .cbt-native-assoc-head-cell {
-      flex: 0 1 232px !important; flex-shrink: 1 !important;
-      width: min(232px, 100%) !important;
-      min-width: min(176px, 100%) !important;
-      max-width: min(232px, 100%) !important;
-      padding-right: 14px !important;
+      flex: 0 1 248px !important; flex-shrink: 1 !important;
+      width: min(248px, 100%) !important;
+      min-width: min(192px, 100%) !important;
+      max-width: min(248px, 100%) !important;
+      padding-right: 28px !important;
       box-sizing: border-box;
     }
     .cbt-native-assoc-row.cbt-native-medium
       > .cbt-native-assoc-cell,
     .cbt-native-assoc-row.cbt-native-medium
       > .cbt-native-assoc-head-cell {
-      min-width: min(170px, 100%) !important;
-      padding-right: 12px !important;
+      min-width: min(176px, 100%) !important;
+      padding-right: 24px !important;
     }
     .cbt-native-assoc-row.cbt-native-compact
       > .cbt-native-assoc-cell,
     .cbt-native-assoc-row.cbt-native-compact
       > .cbt-native-assoc-head-cell {
-      min-width: min(164px, 100%) !important;
-      padding-right: 10px !important;
+      min-width: min(176px, 100%) !important;
+      padding-right: 22px !important;
     }
     .cbt-native-assoc-cell {
       display: flex !important; align-items: center;
@@ -4884,20 +4915,26 @@
      guaranteed gaps; less important columns shrink
      first. At every width 800-1920 the floors+gaps fit
      inside the row, so no column overlaps the next. */
+  /* v23.9.413: never make spaces close (user Dec 30,
+     2026 6:28pm: space wide even zoom out). Gap is
+     the wide floor; CSS clamp() percentage grows it
+     with row width, so low zoom keeps wide spacing.
+     Less important floors trimmed so floors+wide
+     gaps still fit, full labels/username, no overlap. */
   function cbtNativeColumnPlan(width) {
     var w = Math.max(0, Math.round(Number(width) || 0));
     var mode = w <= 850 ? 'compact' : (w <= 1150 ? 'medium' : 'wide');
     var plan = mode === 'compact' ? {
-      mode: mode, gap: 6, id: 48, destination: 36, carts: 36,
-      taskAssignment: 164, taskGap: 10, batchTarget: 106,
-      timeLeft: 94, actualDue: 92, driver: 44, progress: 44
+      mode: mode, gap: 18, id: 44, destination: 32, carts: 32,
+      taskAssignment: 176, taskGap: 22, batchTarget: 106,
+      timeLeft: 94, actualDue: 92, driver: 40, progress: 40
     } : mode === 'medium' ? {
-      mode: mode, gap: 8, id: 56, destination: 42, carts: 46,
-      taskAssignment: 170, taskGap: 12, batchTarget: 112,
-      timeLeft: 100, actualDue: 104, driver: 50, progress: 50
+      mode: mode, gap: 20, id: 48, destination: 36, carts: 38,
+      taskAssignment: 176, taskGap: 24, batchTarget: 108,
+      timeLeft: 96, actualDue: 96, driver: 42, progress: 42
     } : {
-      mode: mode, gap: 10, id: 56, destination: 42, carts: 46,
-      taskAssignment: 176, taskGap: 14, batchTarget: 118,
+      mode: mode, gap: 28, id: 56, destination: 42, carts: 46,
+      taskAssignment: 192, taskGap: 28, batchTarget: 118,
       timeLeft: 108, actualDue: 104, driver: 58, progress: 68
     };
     plan.floorTotal = plan.id + plan.destination + plan.carts +
