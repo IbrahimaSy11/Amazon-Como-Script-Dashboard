@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.408
+// @version      23.9.409
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399G9'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399GA'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399G9', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.408');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399GA', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.409');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -3149,7 +3149,7 @@
     #cbt-panel table tbody td { font-size: 18px; }
     #cbt-panel #cbt-table .cbt-cw { height: 44px !important; min-height: 44px !important; max-height: 44px !important; }
     #cbt-panel #cbt-table .cbt-cw-top { height: 24px !important; min-height: 24px !important; max-height: 24px !important; }
-    #cbt-panel #cbt-table .cbt-assoc { max-height: 34px !important; }
+    #cbt-panel #cbt-table .cbt-assoc,
     #cbt-panel #cbt-table .cbt-ref,
     #cbt-panel #cbt-table .cbt-rate { max-height: 24px !important; }
     #cbt-panel #cbt-table .cbt-elapsed { width: 76px !important; min-width: 76px !important; max-width: 76px !important; height: 26px !important; min-height: 26px !important; max-height: 26px !important; line-height: 26px !important; }
@@ -3157,8 +3157,8 @@
 
     /* Rank is an independent, non-shrinking item; only the name may ellipsize. */
     #cbt-panel .cbt-cw { height: 46px !important; min-height: 46px !important; max-height: 46px !important; }
-    /* v23.9.408: cw-top 34px fits 32px photo in 46px cw. */
-    #cbt-panel .cbt-cw-top, #cbt-panel #cbt-table .cbt-cw-top { height: 34px !important; min-height: 34px !important; max-height: 34px !important; gap: 8px; }
+    /* v23.9.409: cw-top back to 30px, no panel photo. */
+    #cbt-panel .cbt-cw-top, #cbt-panel #cbt-table .cbt-cw-top { height: 30px !important; min-height: 30px !important; max-height: 30px !important; gap: 8px; }
     #cbt-panel .cbt-cw-top > .cbt-rank {
       display: inline-flex; flex: 0 0 28px; width: 28px; min-width: 28px; max-width: 28px;
       height: 28px; min-height: 28px; max-height: 28px; border-radius: 50%;
@@ -3178,23 +3178,8 @@
     }
     #cbt-panel .cbt-cw-top { overflow: visible; }
 
-    /* v23.9.403: badge photo next to the name. Fixed 26x26
-       reserved slot inside the name element: the row geometry
-       is identical before load, after load, and when there is
-       no photo (broken img hides in place, slot stays), so
-       nothing moves or shrinks. */
-    /* v23.9.408: dashboard photo 26px -> 32px. */
-    #cbt-panel .cbt-badge-photo, #cbt-tp .cbt-badge-photo {
-      display: inline-block; flex: 0 0 32px;
-      width: 32px; min-width: 32px; max-width: 32px;
-      height: 32px; min-height: 32px; max-height: 32px;
-      border-radius: 50%; object-fit: cover;
-      vertical-align: middle; margin-right: 6px;
-      box-sizing: border-box; background: rgba(127,127,127,0.18);
-    }
-    #cbt-panel .cbt-badge-photo-broken, #cbt-tp .cbt-badge-photo-broken {
-      visibility: hidden;
-    }
+    /* v23.9.409: panel badge-photo CSS removed with the
+       panel pictures; native Tasks photo CSS kept above. */
 
     /* v23.9.257: profile overlay/card styles removed with the profile
        view. v23.9.397: name text click opens Labor Tracking. */
@@ -9961,14 +9946,13 @@
      place (onerror), slot stays, no broken icon, no move.
      Whether COMO CSP img-src allows the badgephotos host is
      the live check; a plain img needs no @connect. */
+  /* v23.9.409: NO pictures in the Batcher Timers panel
+     (user Dec 30, 2026 5:40pm) — Live/Today/Weekly/
+     Fastest/Names/search/task-panel names are text only.
+     Name click Labor Tracking kept. Native Tasks list
+     photo (cbtSyncNativeBadgePhoto) untouched. */
   function cbtBadgePhotoHtml(login) {
-    var id = String(login == null ? '' : login).trim();
-    if (!/^[A-Za-z0-9._-]+$/.test(id)) {
-      return '<span class="cbt-badge-photo cbt-badge-photo-broken" aria-hidden="true"></span>';
-    }
-    return '<img class="cbt-badge-photo" alt="" loading="lazy" decoding="async" ' +
-      'src="https://badgephotos.corp.amazon.com/?uid=' + encodeURIComponent(id) + '" ' +
-      'onerror="this.classList.add(\'cbt-badge-photo-broken\')">';
+    return '';
   }
 
   function renderHallOfFame() {
@@ -11242,11 +11226,40 @@
      panel is never detached while on /dash, a browser-tab switch
      leaves it mounted (v235), and the v251 synchronous unpark puts
      it back before the next paint on return. */
+  /* v23.9.409: reload-blank self-heal state. Native
+     content = a real job-card rendered. */
+  function cbtNativeDashboardContent() {
+    try { return !!document.querySelector('job-card'); } catch(e) { return false; }
+  }
+  /* State on the function itself: findMountPoint may be
+     extracted alone by tests, typeof guard keeps it safe. */
+  function cbtNativeBlankAction(now, hasContent, panelMounted) {
+    if (hasContent) {
+      cbtNativeBlankAction.since = 0; cbtNativeBlankAction.parked = false;
+      return 'ok';
+    }
+    if (!panelMounted) return cbtNativeBlankAction.parked ? 'parked' : 'wait';
+    if (!cbtNativeBlankAction.since) { cbtNativeBlankAction.since = now; return 'wait'; }
+    if (now - cbtNativeBlankAction.since >= 15000) {
+      cbtNativeBlankAction.parked = true;
+      return 'park';
+    }
+    return 'wait';
+  }
+  cbtNativeBlankAction.since = 0;
+  cbtNativeBlankAction.parked = false;
   function findMountPoint() {
     if (!isDashboardView()) return null;
     var el = document.querySelector('utilization.dashboard-utilization') ||
              document.querySelector('utilization');
-    if (el && el.parentNode) return { el: el, mode: 'before' };
+    if (el && el.parentNode) {
+      /* v23.9.409: after a blank-park, <utilization> alone
+         (photo: panel top right, native blank) must not
+         remount into the still-blank Angular tree. */
+      if (typeof cbtNativeBlankAction === 'function' && cbtNativeBlankAction.parked &&
+          !cbtNativeDashboardContent()) return null;
+      return { el: el, mode: 'before' };
+    }
     /* v23.9.402: utilization late/replaced/renamed used to mean
        no panel for the whole reload. Once dashboard content is
        actually on screen (job-cards container, header or a
@@ -11255,10 +11268,14 @@
        node before <utilization> when it appears. With no
        dashboard content yet, still wait: better absent than
        on a loading/auth shell. */
-    var fb = document.querySelector('div.container-fluid.job-cards') ||
-             document.querySelector('.job-card-header') ||
-             document.querySelector('job-card');
-    if (fb && fb.parentNode) return { el: fb, mode: 'before', fallback: true };
+    /* v23.9.409: fallback only after native content is
+       really rendered — a job-card inside the container.
+       An empty shell/header alone (reload blank) never
+       gets a panel inserted into the Angular tree. */
+    var fb = document.querySelector('div.container-fluid.job-cards');
+    if (fb && fb.parentNode && fb.querySelector && fb.querySelector('job-card')) {
+      return { el: fb, mode: 'before', fallback: true };
+    }
     return null;
   }
 
@@ -11513,6 +11530,15 @@
     if (!isDashboardView()) { detachMainPanel(); _mountFails = 0; return; }
 
     var p = document.getElementById('cbt-panel');
+    /* v23.9.409: reload blank (user Dec 30, 2026 5:40pm
+       photo: only Batcher Timers header, native blank).
+       Panel mounted 15s+ with no native job-card: park it
+       out of the Angular tree, state as left, remount
+       only when native content exists (findMountPoint
+       gate). Never hides native content. */
+    var _blankAction = cbtNativeBlankAction(Date.now(),
+      cbtNativeDashboardContent(), !!(p && p.isConnected && !p._cbtParked));
+    if (_blankAction === 'park') { detachMainPanel(); _mountFails = 0; return; }
     /* v23.9.402: relocate a fallback mount / heal a stray
        display:none instead of believing any connected panel. */
     if (typeof cbtPanelNeedsRelocate === 'function' && cbtPanelNeedsRelocate(p)) { injectPanel(); _mountFails = 0; return; }
