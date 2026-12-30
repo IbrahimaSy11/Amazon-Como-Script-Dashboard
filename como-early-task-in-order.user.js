@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.404
+// @version      23.9.405
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399G5'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399G6'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399G5', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.404');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399G6', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.405');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -933,6 +933,19 @@
       visibility: hidden; cursor: default;
     }
     .cbt-native-assoc-name { cursor: pointer; }
+    /* v23.9.405: photo same line as name (user Dec 30, 2026
+       5:19pm photo: badge stacked above the login). The
+       native Task Assignment cell is a flex row: fixed 26px
+       photo left, name right, nowrap, vertically centered.
+       No stacking, so no row-height increase. */
+    .cbt-native-assoc-cell {
+      display: flex !important; align-items: center;
+      flex-wrap: nowrap; white-space: nowrap;
+    }
+    .cbt-native-assoc-cell > .cbt-native-assoc-name {
+      min-width: 0; overflow: hidden; text-overflow: ellipsis;
+      white-space: nowrap;
+    }
 
     /* ══════════════════════════════════════
        BATCHER TIMER PANEL — main board
@@ -3113,6 +3126,13 @@
       vertical-align: middle; overflow: visible;
     }
     #cbt-panel .cbt-assoc, #cbt-panel .cbt-name-cell, #cbt-panel .cbt-search-row-name, #cbt-tp .cbt-tp-row-name { cursor: pointer; }
+    /* v23.9.405: panel photo + name same line, centered,
+       never wrap the name under the photo. */
+    #cbt-panel .cbt-assoc, #cbt-panel .cbt-name-cell,
+    #cbt-panel .cbt-search-row-name, #cbt-tp .cbt-tp-row-name {
+      display: inline-flex; align-items: center;
+      flex-wrap: nowrap; white-space: nowrap; max-width: 100%;
+    }
 
     /* v23.9.403: badge photo next to the name. Fixed 26x26
        reserved slot inside the name element: the row geometry
@@ -4579,6 +4599,9 @@
       }
       var cell = cbtTaskAssignmentCol(row, false);
       if (!cell) return;
+      if (!cell.classList.contains('cbt-native-assoc-cell')) {
+        cell.classList.add('cbt-native-assoc-cell');
+      }
       var raw = (cell.textContent || '').trim();
       var login = (/^[A-Za-z0-9._-]+$/.test(raw) &&
         !/^(ASSIGNABLE|UNASSIGNABLE)$/i.test(raw)) ? raw : '';
