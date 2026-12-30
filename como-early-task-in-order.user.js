@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.407
+// @version      23.9.408
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399G8'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399G9'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399G8', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.407');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399G9', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.408');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -920,10 +920,12 @@
        names: identical geometry before load, after load,
        broken, or ASSIGNABLE-empty, so rows never move or
        shrink on the 10s refresh. */
+    /* v23.9.408: photo a little bigger (user Dec 30, 2026
+       5:39pm) 24px -> 32px native, cell widened below. */
     .cbt-native-badge-photo {
-      display: inline-block; flex: 0 0 24px;
-      width: 24px; min-width: 24px; max-width: 24px;
-      height: 24px; min-height: 24px; max-height: 24px;
+      display: inline-block; flex: 0 0 32px;
+      width: 32px; min-width: 32px; max-width: 32px;
+      height: 32px; min-height: 32px; max-height: 32px;
       border-radius: 50%; object-fit: cover;
       vertical-align: middle; margin-right: 6px;
       box-sizing: border-box; background: rgba(127,127,127,0.18);
@@ -959,10 +961,12 @@
     .cbt-native-assoc-row > div[class*="col-"]:not(.cbt-native-assoc-cell):not(.cbt-native-assoc-head-cell):not(.etf-col-cell):not(.etf-due-cell) {
       flex-shrink: 1 !important; min-width: 0 !important;
     }
+    /* v23.9.408: 190px -> 198px for 32px photo, full
+       username still shows, stable fixed basis. */
     .cbt-native-assoc-cell, .cbt-native-assoc-head-cell {
-      flex: 0 0 190px !important; flex-shrink: 0 !important;
-      width: 190px !important; min-width: 190px !important;
-      max-width: 190px !important; box-sizing: border-box;
+      flex: 0 0 198px !important; flex-shrink: 0 !important;
+      width: 198px !important; min-width: 198px !important;
+      max-width: 198px !important; box-sizing: border-box;
     }
     .cbt-native-assoc-cell {
       display: flex !important; align-items: center;
@@ -3145,14 +3149,16 @@
     #cbt-panel table tbody td { font-size: 18px; }
     #cbt-panel #cbt-table .cbt-cw { height: 44px !important; min-height: 44px !important; max-height: 44px !important; }
     #cbt-panel #cbt-table .cbt-cw-top { height: 24px !important; min-height: 24px !important; max-height: 24px !important; }
-    #cbt-panel #cbt-table .cbt-assoc, #cbt-panel #cbt-table .cbt-ref,
+    #cbt-panel #cbt-table .cbt-assoc { max-height: 34px !important; }
+    #cbt-panel #cbt-table .cbt-ref,
     #cbt-panel #cbt-table .cbt-rate { max-height: 24px !important; }
     #cbt-panel #cbt-table .cbt-elapsed { width: 76px !important; min-width: 76px !important; max-width: 76px !important; height: 26px !important; min-height: 26px !important; max-height: 26px !important; line-height: 26px !important; }
     #cbt-panel .cbt-slow-alert { font-size: 11px; }
 
     /* Rank is an independent, non-shrinking item; only the name may ellipsize. */
     #cbt-panel .cbt-cw { height: 46px !important; min-height: 46px !important; max-height: 46px !important; }
-    #cbt-panel .cbt-cw-top, #cbt-panel #cbt-table .cbt-cw-top { height: 30px !important; min-height: 30px !important; max-height: 30px !important; gap: 8px; }
+    /* v23.9.408: cw-top 34px fits 32px photo in 46px cw. */
+    #cbt-panel .cbt-cw-top, #cbt-panel #cbt-table .cbt-cw-top { height: 34px !important; min-height: 34px !important; max-height: 34px !important; gap: 8px; }
     #cbt-panel .cbt-cw-top > .cbt-rank {
       display: inline-flex; flex: 0 0 28px; width: 28px; min-width: 28px; max-width: 28px;
       height: 28px; min-height: 28px; max-height: 28px; border-radius: 50%;
@@ -3177,10 +3183,11 @@
        is identical before load, after load, and when there is
        no photo (broken img hides in place, slot stays), so
        nothing moves or shrinks. */
+    /* v23.9.408: dashboard photo 26px -> 32px. */
     #cbt-panel .cbt-badge-photo, #cbt-tp .cbt-badge-photo {
-      display: inline-block; flex: 0 0 26px;
-      width: 26px; min-width: 26px; max-width: 26px;
-      height: 26px; min-height: 26px; max-height: 26px;
+      display: inline-block; flex: 0 0 32px;
+      width: 32px; min-width: 32px; max-width: 32px;
+      height: 32px; min-height: 32px; max-height: 32px;
       border-radius: 50%; object-fit: cover;
       vertical-align: middle; margin-right: 6px;
       box-sizing: border-box; background: rgba(127,127,127,0.18);
