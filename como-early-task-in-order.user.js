@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.397
+// @version      23.9.398
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399FE'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399FF'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399FE', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.397');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399FF', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.398');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -838,14 +838,17 @@
     .etf-timeleft.critical { color: #e3b341; }
     .etf-timeleft.ok       { color: #3fb950; }
     /* v23.9.393: PPST actual due time, only on carts whose PPST
-       minute differs from the displayed Batch Target. Color is
-       always gray like Batch Target and never changes — normal,
-       going late, or overdue (user Dec 29, 2026 6:16pm). */
+       minute differs from the displayed Batch Target. Gray like
+       Batch Target before its time, never orange (user Dec 29,
+       2026 6:16pm). v23.9.398: red only when it reaches its
+       time — at/after the Actual Due minute (user Dec 29,
+       2026 9:00pm). */
     .etf-due {
       font-size: inherit; font-weight: inherit; color: #808080 !important;
       font-family: inherit;
       white-space: nowrap;
     }
+    .etf-due.reached { color: #f85149 !important; }
     /* v23.9.374: Actual Due tile — reserved fixed width in EVERY
        header/row (blank on correct-time carts), so the time
        appearing can never move the screen. No col- class: the
@@ -860,7 +863,7 @@
     }
     /* v23.9.394: Actual Due title same native title color as the
        other titles (not gray), never changes (user Dec 29, 2026
-       6:26pm correction). Only its time value stays gray. */
+       6:26pm correction). Title never changes color. */
     .etf-due-cell .etf-col-header {
       overflow: visible; text-overflow: clip; letter-spacing: normal;
       color: #333;
@@ -4306,9 +4309,13 @@
     var text = cbtDueFormat(dueMs); /* v23.9.374: Actual Due column, wrong-time carts only */
     if (!span) {
       span = document.createElement('span');
-      span.className = 'etf-due';
       cell.insertBefore(span, cell.firstChild || null);
     }
+    /* v23.9.398: gray before its time, red only at/after it.
+       The existing 1s tick re-syncs this span, so the color
+       flips when the Actual Due minute is reached. */
+    var nextClass = Date.now() >= dueMs ? 'etf-due reached' : 'etf-due';
+    if (span.className !== nextClass) span.className = nextClass;
     if (span.textContent !== text) span.textContent = text;
   }
 
