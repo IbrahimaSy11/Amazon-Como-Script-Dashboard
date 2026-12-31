@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.411
+// @version      23.9.416
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399GC'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399GH'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399GC', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.411');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399GH', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.416');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -870,13 +870,14 @@
        appearing can never move the screen. No col- class: the
        Batch Target column finders must never mistake it. */
     .etf-due-cell {
-      /* v23.9.411: responsive like Task Assignment — the
-         inline width from cbtSyncDueWidth is clamped
-         104-160px and cleared on zoom, this is the CSS
-         ceiling/floor before that sync runs. */
-      flex: 0 1 140px !important; width: min(140px, 100%) !important;
-      min-width: min(104px, 100%) !important;
-      max-width: min(160px, 100%) !important;
+      /* v23.9.416: proportional 10% share of the row (user
+         Dec 30, 2026 7:16pm 100% screenshot must hold at
+         any zoom) — cbtSyncDueWidth writes the same %,
+         never a measured px width. Floor keeps the title/
+         time full zoomed in. */
+      flex: 0 1 10% !important; width: 10% !important;
+      min-width: min(92px, 12.5%) !important;
+      max-width: 100% !important;
       float: left; position: relative; z-index: 1; overflow: visible;
       display: flex; align-items: center; justify-content: center;
       text-align: center; padding-left: 8px; padding-right: 8px;
@@ -968,13 +969,55 @@
       flex-wrap: nowrap !important;
       width: 100% !important; max-width: 100% !important;
       box-sizing: border-box !important;
+      /* v23.9.416: percentage gap — wide spacing from the
+         100% screenshot grows zoomed out and the 12px
+         floor means spaces never close zoomed in. */
+      column-gap: clamp(12px, 1.5%, 30px) !important;
+    }
+    /* v23.9.416: proportional column shares matching the
+       Dec 30, 2026 7:16pm 100% screenshot (Id 6.5 /
+       Destination 8 / Cart/s 7 / Task Assignment 16 /
+       Batch Target 11.5 / Time Left 11 / Actual Due 10 /
+       Driver Assignment 13 / Progress 17 = 100). Shares
+       scale with the row at any zoom/screen; px floors
+       capped by % of row keep text full, never clipped
+       or overlapping. Role classes are tagged by heading
+       label in cbtTagNativeColumns. */
+    .cbt-native-assoc-row > .cbt-col-id {
+      flex: 0 1 6.5% !important; min-width: min(48px, 7%) !important;
+    }
+    .cbt-native-assoc-row > .cbt-col-destination {
+      flex: 0 1 8% !important; min-width: min(48px, 7%) !important;
+    }
+    .cbt-native-assoc-row > .cbt-col-cart {
+      flex: 0 1 7% !important; min-width: min(40px, 6%) !important;
+    }
+    .cbt-native-assoc-row > .cbt-col-batch {
+      flex: 0 1 11.5% !important; min-width: min(108px, 14%) !important;
+      white-space: nowrap !important; overflow: visible !important;
+    }
+    .cbt-native-assoc-row > .etf-col-cell {
+      flex: 0 1 11% !important; width: 11% !important;
+      min-width: min(92px, 12.5%) !important; max-width: 100% !important;
+      box-sizing: border-box !important;
+    }
+    .cbt-native-assoc-row > .cbt-col-driver {
+      flex: 0 1 13% !important; min-width: min(64px, 10%) !important;
+      overflow: visible !important;
+    }
+    .cbt-native-assoc-row > .cbt-col-progress {
+      flex: 0 1 17% !important; min-width: min(132px, 17%) !important;
+    }
+    /* Header titles full, aligned with the same shares. */
+    .job-card-header.cbt-native-assoc-row > div {
+      white-space: nowrap !important; overflow: visible !important;
     }
     .cbt-native-assoc-row > div[class*="col-"],
     .cbt-native-assoc-row > .etf-col-cell,
     .cbt-native-assoc-row > .etf-due-cell {
       max-width: 100% !important; box-sizing: border-box !important;
     }
-    .cbt-native-assoc-row > div[class*="col-"]:not(.cbt-native-assoc-cell):not(.cbt-native-assoc-head-cell):not(.etf-col-cell):not(.etf-due-cell) {
+    .cbt-native-assoc-row > div[class*="col-"]:not(.cbt-native-assoc-cell):not(.cbt-native-assoc-head-cell):not(.etf-col-cell):not(.etf-due-cell):not(.cbt-col-id):not(.cbt-col-destination):not(.cbt-col-cart):not(.cbt-col-batch):not(.cbt-col-driver):not(.cbt-col-progress) {
       flex-shrink: 1 !important; min-width: 0 !important;
     }
     /* v23.9.408: 190px -> 198px for 32px photo, full
@@ -983,17 +1026,18 @@
        ASSIGNABLE/UNASSIGNABLE clipped, live pitch ~140px).
        Label rows carry no avatar slot, so the full label
        starts at the avatar position and clears the clock. */
-    /* v23.9.411: responsive, not fixed non-shrink. 214px
-       ceiling at low zoom (never longer), shrinks to a
-       148px floor on narrow/zoomed-in rows — 148px still
-       fits full UNASSIGNABLE and 32px photo + username —
-       so zooming back in returns to normal width instead
-       of crushing Batch Target/Time Left. */
+    /* v23.9.416: 16% proportional share (100% screenshot),
+       not fixed px — zoomed out the column and its wide
+       spacing scale with the row; the min(156px,20%)
+       floor still fits full UNASSIGNABLE and 32px photo
+       + full username zoomed in, never clipped, and the
+       percentage row gap keeps it clear of the Batch
+       Target clock. */
     .cbt-native-assoc-cell, .cbt-native-assoc-head-cell {
-      flex: 0 1 214px !important; flex-shrink: 1 !important;
-      width: min(214px, 100%) !important;
-      min-width: min(148px, 100%) !important;
-      max-width: min(214px, 100%) !important;
+      flex: 0 1 16% !important; flex-shrink: 1 !important;
+      width: 16% !important;
+      min-width: min(156px, 20%) !important;
+      max-width: 100% !important;
       box-sizing: border-box;
     }
     .cbt-native-assoc-cell {
@@ -4528,41 +4572,23 @@
      is re-ordered in place, no dup. */
   var _cbtDueWidthPx = null;
   function cbtSyncDueWidth(btCol, dueCol, force) {
-    if (!btCol || !dueCol || !dueCol.style) return;
+    if (!dueCol || !dueCol.style) return;
     try {
-      /* v23.9.399: steady state does nothing at all — no
-         getBoundingClientRect layout read, no style write.
-         v398 measured the Batch Target column and rewrote
-         flex/width/min/max on every 10s inject whenever the
-         rounded width moved 1px; that width feeds back into
-         the flex row, so native writing oscillated with it.
-         The width is measured once, kept inside an 8px
-         deadband, applied to new cells from cache (a row
-         Angular replaces gets the final size at once, no
-         shrink-then-expand settle), and re-measured only on
-         the resize/host-count sync (force). */
+      /* v23.9.416: Actual Due is a proportional 10% share
+         of the row (100% screenshot look at any zoom), so
+         there is no Batch Target px measure to cache or
+         go stale across zoom. Steady state still does
+         nothing at all — no layout read, no style write
+         (v23.9.399); a replaced row gets the final share
+         at once. force (resize/host-count sync) simply
+         re-asserts the same share. */
       var current = dueCol.style.getPropertyValue
         ? dueCol.style.getPropertyValue('width') : '';
       if (!force && _cbtDueWidthPx && current === _cbtDueWidthPx) return;
-      var px = _cbtDueWidthPx;
-      if (force || !px) {
-        var w = btCol.getBoundingClientRect
-          ? btCol.getBoundingClientRect().width : 0;
-        if (!(w > 60)) w = btCol.offsetWidth || 0;
-        if (!(w > 60)) return;
-        /* v23.9.411: clamp — a Batch Target measured at
-           low zoom (wide CSS viewport) used to cache a
-           long Actual Due width that persisted zoomed
-           back in. 104px fits the title/time, 160px is
-           the ceiling at any zoom. */
-        var measured = Math.min(160, Math.max(104, Math.round(w)));
-        var cached = px ? parseInt(px, 10) : 0;
-        if (!cached || cached < 104 || cached > 160 ||
-            Math.abs(measured - cached) > 8) px = measured + 'px';
-        _cbtDueWidthPx = px;
-      }
-      [['flex', '0 0 ' + px], ['width', px],
-       ['min-width', px], ['max-width', px]].forEach(function(pair) {
+      _cbtDueWidthPx = '10%';
+      [['flex', '0 1 10%'], ['width', '10%'],
+       ['min-width', 'min(92px, 12.5%)'],
+       ['max-width', '100%']].forEach(function(pair) {
         if (!dueCol.style.getPropertyValue ||
             dueCol.style.getPropertyValue(pair[0]) !== pair[1] ||
             (dueCol.style.getPropertyPriority &&
@@ -4571,6 +4597,106 @@
         }
       });
     } catch(eDueW) {}
+  }
+
+  /* v23.9.416: proportional column plan mirroring the CSS
+     shares/gap/floors above, so the 100% screenshot
+     proportions are executable/testable at any row width
+     (zoom out = wider CSS row, zoom in = narrower).
+     Shares sum to 100; gap is clamp(12px, 1.5%, 30px),
+     never closing; floors are min(px, cap% of row). When
+     floors bind, the remaining columns shrink in
+     proportion so widths + gaps still fit the row. */
+  var CBT_NATIVE_COLUMN_SHARES = [
+    ['id', 6.5, 48, 7], ['destination', 8, 48, 7],
+    ['cart', 7, 40, 6], ['task', 16, 156, 20],
+    ['batch', 11.5, 108, 14], ['timeleft', 11, 92, 12.5],
+    ['actualdue', 10, 92, 12.5], ['driver', 13, 64, 10],
+    ['progress', 17, 132, 17]
+  ];
+  function cbtNativeColumnPlan(rowWidth) {
+    var W = Math.max(0, Number(rowWidth) || 0);
+    var gap = Math.min(30, Math.max(12, W * 0.015));
+    var widths = {}, floors = {}, fixed = {};
+    CBT_NATIVE_COLUMN_SHARES.forEach(function(c) {
+      floors[c[0]] = Math.min(c[2], W * c[3] / 100);
+      widths[c[0]] = W * c[1] / 100;
+      if (widths[c[0]] <= floors[c[0]]) {
+        widths[c[0]] = floors[c[0]];
+        fixed[c[0]] = true;
+      }
+    });
+    /* Mirror flex shrink: percentage bases sum to the row,
+       the percentage gap is the overflow, free columns
+       shrink in proportion to basis, floors clamp and
+       the remaining shrink redistributes. If every floor
+       binds past the row (extreme zoom-in), widths stay
+       at floors and the row scrolls instead of clipping. */
+    for (var pass = 0; pass < CBT_NATIVE_COLUMN_SHARES.length; pass++) {
+      var total = gap * (CBT_NATIVE_COLUMN_SHARES.length - 1);
+      var freeBasis = 0;
+      CBT_NATIVE_COLUMN_SHARES.forEach(function(c) {
+        total += widths[c[0]];
+        if (!fixed[c[0]]) freeBasis += W * c[1] / 100;
+      });
+      var excess = total - W;
+      if (excess <= 0 || !freeBasis) break;
+      var changed = false;
+      CBT_NATIVE_COLUMN_SHARES.forEach(function(c) {
+        if (fixed[c[0]]) return;
+        var shrunk = widths[c[0]] - excess * (W * c[1] / 100) / freeBasis;
+        if (shrunk <= floors[c[0]]) {
+          widths[c[0]] = floors[c[0]];
+          fixed[c[0]] = true;
+          changed = true;
+        } else {
+          widths[c[0]] = shrunk;
+        }
+      });
+      if (!changed) break;
+    }
+    return { rowWidth: W, gap: gap, widths: widths, floors: floors };
+  }
+
+  /* v23.9.416: tag native columns with their role class
+     by heading label (header row labels itself; task rows
+     map the heading label index onto their native
+     columns, own Time Left/Actual Due filtered out —
+     same mapping as Task Assignment / Driver). Idempotent:
+     class added once, zero writes when already tagged. */
+  var CBT_NATIVE_COLUMN_ROLES = [
+    [/^\s*id\s*$/i, 'cbt-col-id'],
+    [/destination/i, 'cbt-col-destination'],
+    [/cart/i, 'cbt-col-cart'],
+    [/batch\s*target/i, 'cbt-col-batch'],
+    [/driver\s*assignment/i, 'cbt-col-driver'],
+    [/progress/i, 'cbt-col-progress']
+  ];
+  function cbtTagNativeColumns(row, isHeader) {
+    try {
+      var native = Array.from(row.querySelectorAll(':scope > div[class*="col-"]'))
+        .filter(function(col){ return !col.classList.contains('etf-col-cell') && !col.classList.contains('etf-due-cell'); });
+      var labels = native;
+      if (!isHeader) {
+        var heading = document.querySelector('div.row.job-card-header');
+        if (!heading) return;
+        labels = Array.from(heading.querySelectorAll(':scope > div[class*="col-"]'))
+          .filter(function(col){ return !col.classList.contains('etf-col-cell') && !col.classList.contains('etf-due-cell'); });
+      }
+      labels.forEach(function(label, idx) {
+        var col = native[idx];
+        if (!col) return;
+        var text = label.textContent || '';
+        for (var i = 0; i < CBT_NATIVE_COLUMN_ROLES.length; i++) {
+          if (CBT_NATIVE_COLUMN_ROLES[i][0].test(text)) {
+            if (!col.classList.contains(CBT_NATIVE_COLUMN_ROLES[i][1])) {
+              col.classList.add(CBT_NATIVE_COLUMN_ROLES[i][1]);
+            }
+            break;
+          }
+        }
+      });
+    } catch(eTagCols) {}
   }
 
   /* Native Driver Assignment column: header row matches its
@@ -4761,6 +4887,7 @@
       if (!row.classList.contains('cbt-native-assoc-row')) {
         row.classList.add('cbt-native-assoc-row');
       }
+      cbtTagNativeColumns(row, isHeader);
       if (isHeader) {
         row.querySelectorAll('.cbt-native-badge-photo').forEach(function(el){ el.remove(); });
         var headCell = cbtTaskAssignmentCol(row, true);
