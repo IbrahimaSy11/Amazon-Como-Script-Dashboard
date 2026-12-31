@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.415
+// @version      23.9.411
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399GG'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399GC'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399GG', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.415');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399GC', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.411');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -964,14 +964,8 @@
        (user Dec 30, 2026 6:11pm photos). Row + every cell
        capped at the row width; nothing may push the row
        past 100% at any browser zoom. */
-    /* v23.9.414: leave spacing how it was (v412 exact,
-       user Dec 30, 2026 6:31pm, mistaken about zoom),
-       minimum gap never closes: column-gap floors are
-       !important so host CSS/zoom cannot collapse
-       them. Values unchanged from v412. */
     .cbt-native-assoc-row {
-      display: flex !important; align-items: center;
-      flex-wrap: nowrap !important; column-gap: 10px !important;
+      flex-wrap: nowrap !important;
       width: 100% !important; max-width: 100% !important;
       box-sizing: border-box !important;
     }
@@ -979,98 +973,9 @@
     .cbt-native-assoc-row > .etf-col-cell,
     .cbt-native-assoc-row > .etf-due-cell {
       max-width: 100% !important; box-sizing: border-box !important;
-      padding-left: 4px !important; padding-right: 4px !important;
     }
-    /* v23.9.412: spacing perfect on any screen/device,
-       monitor included (user Dec 30, 2026 6:19pm photo:
-       ASSIGNABLE clipped, username touching Batch Target
-       clock, Assignment title clipped). Columns tagged
-       by heading role in cbtSyncNativeColumnSpacing.
-       Less important columns shrink first (shrink 3-4,
-       low floors); Task Assignment/Batch Target/Time
-       Left keep floors that fit their full text, so
-       nothing overlaps at 800-1920px or any zoom. */
-    .cbt-native-assoc-row > .cbt-col-id {
-      flex: 0 2 84px !important; min-width: 56px !important;
-    }
-    .cbt-native-assoc-row > .cbt-col-destination {
-      flex: 0 3 76px !important; min-width: 42px !important;
-    }
-    .cbt-native-assoc-row > .cbt-col-carts {
-      flex: 0 3 76px !important; min-width: 46px !important;
-    }
-    .cbt-native-assoc-row > .cbt-col-batch-target {
-      flex: 1 1 140px !important; min-width: 118px !important;
-      white-space: nowrap !important; overflow: visible !important;
-    }
-    .cbt-native-assoc-row > .etf-col-cell {
-      flex: 1 1 128px !important; min-width: 108px !important;
-      white-space: nowrap !important;
-    }
-    .cbt-native-assoc-row > .cbt-col-driver {
-      flex: 1 4 160px !important; min-width: 58px !important;
-    }
-    .cbt-native-assoc-row > .cbt-col-progress {
-      flex: 1 4 160px !important; min-width: 68px !important;
-    }
-    /* Titles full, even spacing: header cells never clip
-       their title text into the next title. */
-    .cbt-native-assoc-row.job-card-header > div[class*="col-"],
-    .cbt-native-assoc-row.job-card-header > .etf-col-cell,
-    .cbt-native-assoc-row.job-card-header > .etf-due-cell {
-      overflow: visible !important; white-space: nowrap !important;
-      text-overflow: clip !important;
-    }
-    .cbt-native-assoc-row.job-card-header > div[class*="col-"] *,
-    .cbt-native-assoc-row.job-card-header > .etf-col-cell *,
-    .cbt-native-assoc-row.job-card-header > .etf-due-cell * {
-      overflow: visible !important; white-space: nowrap !important;
-      text-overflow: clip !important; max-width: none !important;
-    }
-    /* Medium screens / zoomed-in monitor. */
-    .cbt-native-assoc-row.cbt-native-medium { column-gap: 8px !important; }
-    .cbt-native-assoc-row.cbt-native-medium > .cbt-col-batch-target {
-      min-width: 112px !important;
-    }
-    .cbt-native-assoc-row.cbt-native-medium > .etf-col-cell {
-      min-width: 100px !important;
-    }
-    .cbt-native-assoc-row.cbt-native-medium > .cbt-col-driver,
-    .cbt-native-assoc-row.cbt-native-medium > .cbt-col-progress {
-      min-width: 50px !important;
-    }
-    /* Narrow screens: photo/name/label still full,
-       less important columns give up the space. */
-    .cbt-native-assoc-row.cbt-native-compact { column-gap: 6px !important; }
-    .cbt-native-assoc-row.cbt-native-compact > div[class*="col-"],
-    .cbt-native-assoc-row.cbt-native-compact > .etf-col-cell,
-    .cbt-native-assoc-row.cbt-native-compact > .etf-due-cell {
-      padding-left: 2px !important; padding-right: 2px !important;
-    }
-    .cbt-native-assoc-row.cbt-native-compact > .cbt-col-id {
-      min-width: 48px !important;
-    }
-    .cbt-native-assoc-row.cbt-native-compact > .cbt-col-destination,
-    .cbt-native-assoc-row.cbt-native-compact > .cbt-col-carts {
-      min-width: 36px !important;
-    }
-    .cbt-native-assoc-row.cbt-native-compact > .cbt-col-batch-target {
-      min-width: 106px !important;
-    }
-    .cbt-native-assoc-row.cbt-native-compact > .etf-col-cell {
-      min-width: 94px !important;
-    }
-    .cbt-native-assoc-row.cbt-native-compact > .etf-due-cell {
-      min-width: min(92px, 100%) !important;
-    }
-    .cbt-native-assoc-row.cbt-native-compact > .cbt-col-driver,
-    .cbt-native-assoc-row.cbt-native-compact > .cbt-col-progress {
-      min-width: 44px !important;
-    }
-    .cbt-native-assoc-row.cbt-native-compact .cbt-native-badge-photo {
-      flex-basis: 28px; width: 28px; min-width: 28px; max-width: 28px;
-      height: 28px; min-height: 28px; max-height: 28px;
-      margin-right: 5px;
+    .cbt-native-assoc-row > div[class*="col-"]:not(.cbt-native-assoc-cell):not(.cbt-native-assoc-head-cell):not(.etf-col-cell):not(.etf-due-cell) {
+      flex-shrink: 1 !important; min-width: 0 !important;
     }
     /* v23.9.408: 190px -> 198px for 32px photo, full
        username still shows, stable fixed basis. */
@@ -1084,35 +989,12 @@
        fits full UNASSIGNABLE and 32px photo + username —
        so zooming back in returns to normal width instead
        of crushing Batch Target/Time Left. */
-    /* v23.9.412: 148px floor was too small on the monitor
-       photo — inner max-content text spilled past the
-       cell and touched the Batch Target clock. Floor
-       176px (compact 164px) fits 32px photo + full
-       username / full UNASSIGNABLE plus the guaranteed
-       14px right padding gap inside the cell, ceiling
-       232px so wide monitors get even spacing, and the
-       less important columns shrink instead. */
     .cbt-native-assoc-cell, .cbt-native-assoc-head-cell {
-      flex: 0 1 232px !important; flex-shrink: 1 !important;
-      width: min(232px, 100%) !important;
-      min-width: min(176px, 100%) !important;
-      max-width: min(232px, 100%) !important;
-      padding-right: 14px !important;
+      flex: 0 1 214px !important; flex-shrink: 1 !important;
+      width: min(214px, 100%) !important;
+      min-width: min(148px, 100%) !important;
+      max-width: min(214px, 100%) !important;
       box-sizing: border-box;
-    }
-    .cbt-native-assoc-row.cbt-native-medium
-      > .cbt-native-assoc-cell,
-    .cbt-native-assoc-row.cbt-native-medium
-      > .cbt-native-assoc-head-cell {
-      min-width: min(170px, 100%) !important;
-      padding-right: 12px !important;
-    }
-    .cbt-native-assoc-row.cbt-native-compact
-      > .cbt-native-assoc-cell,
-    .cbt-native-assoc-row.cbt-native-compact
-      > .cbt-native-assoc-head-cell {
-      min-width: min(164px, 100%) !important;
-      padding-right: 10px !important;
     }
     .cbt-native-assoc-cell {
       display: flex !important; align-items: center;
@@ -1154,15 +1036,6 @@
       box-shadow: 0 4px 20px rgba(13,27,42,0.10), 0 1px 4px rgba(13,27,42,0.06);
       font-family: var(--cb-sans); color: var(--cb-text);
       margin-bottom: 16px; overflow: hidden;
-    }
-    /* v23.9.412: panel spacing on any screen/device —
-       never wider than its parent, stats wrap instead
-       of crushing on narrow widths. */
-    @media (max-width: 760px) {
-      #cbt-panel { max-width: 100% !important; min-width: 0 !important; }
-      #cbt-header { padding: 10px 12px; flex-wrap: wrap; row-gap: 6px; }
-      #cbt-stats-bar { flex-wrap: wrap; }
-      .cbt-stat-card { flex: 1 1 30%; min-width: 0; }
     }
     /* v23.9.360: put-down = down, instantly, no expand bounce
        (user Dec 28, 2026 9:07pm). The collapsed class is set in the
@@ -3751,16 +3624,7 @@
 
     var memoKey = str.toUpperCase();
     if (Object.prototype.hasOwnProperty.call(_parseTimeMemo, memoKey)) {
-      /* v23.9.415 bug: the memo froze the +/-12h nearest
-         occurrence for the whole day — an 11:30 PM target
-         first parsed before 11:30 AM stayed yesterday
-         (sort top / overdue) after the boundary. Re-roll
-         the cached occurrence into +/-12h of now. */
-      var _memoMs = _parseTimeMemo[memoKey], _memoNow = Date.now();
-      if (_memoMs > _memoNow + 12 * 3600000) _memoMs -= 86400000;
-      else if (_memoMs < _memoNow - 12 * 3600000) _memoMs += 86400000;
-      _parseTimeMemo[memoKey] = _memoMs;
-      return _memoMs;
+      return _parseTimeMemo[memoKey];
     }
 
     var h = parseInt(m[1], 10), mn = parseInt(m[2], 10);
@@ -3818,25 +3682,6 @@
   }
 
   function getBatchTarget(card, heading, knownTargetIndex) {
-    /* v23.9.415 lag: sortNow runs on the 1s tick + every
-       sort mutation; re-querying each card's row/columns
-       was the steady-state cost. The mapped Batch Target
-       column is cached on the card and validated
-       (connected, contained, same heading index); its
-       text is still read live every pass. */
-    if (knownTargetIndex >= 0 && card._cbtSortBtCol &&
-        card._cbtSortBtIndex === knownTargetIndex &&
-        card._cbtSortBtCol.isConnected &&
-        card.contains && card.contains(card._cbtSortBtCol)) {
-      var _cachedMatch = (card._cbtSortBtCol.textContent || '')
-        .match(/\b(\d{1,2}:\d{2}\s*(?:AM|PM))\b/i);
-      if (_cachedMatch) {
-        var _cachedMs = parseTime(_cachedMatch[1]);
-        if (_cachedMs != null && isFinite(_cachedMs)) _cbtSortLastTarget.set(card, _cachedMs);
-        return _cachedMs;
-      }
-      return _cbtSortLastTarget.has(card) ? _cbtSortLastTarget.get(card) : null;
-    }
     // Prefer the named Batch Target column; other card times can change during refresh.
     var row = card.querySelector('div.row');
     if (heading === undefined) heading = document.querySelector('div.row.job-card-header');
@@ -3861,8 +3706,6 @@
            wrong. Actual Due cannot interfere: no col- class,
            filtered above, own-UI in the scan below. */
         if (columns[targetIndex]) {
-          card._cbtSortBtCol = columns[targetIndex];
-          card._cbtSortBtIndex = targetIndex;
           var targetMatch = (columns[targetIndex].textContent || '').match(/\b(\d{1,2}:\d{2}\s*(?:AM|PM))\b/i);
           if (targetMatch) {
             var mappedMs = parseTime(targetMatch[1]);
@@ -4137,28 +3980,17 @@
   }
 
   function findBatchTargetCol(row) {
-    /* v23.9.415 lag: cached Batch Target column, validated
-       connected + still this row's child + still carries
-       the label/time; otherwise the full scan below. */
-    var _btCached = row._cbtBtCol;
-    if (_btCached && _btCached.isConnected && _btCached.parentNode === row &&
-        (/batch\s*target/i.test(_btCached.textContent || '') ||
-         /\d{1,2}:\d{2}\s*(AM|PM)/i.test(_btCached.textContent || ''))) {
-      return { col: _btCached, idx: row._cbtBtColIdx };
-    }
     var cols = row.querySelectorAll(':scope > div[class*="col-"]');
     /* v23.9.256 (C7): two-pass search — the old single pass took the first
        column matching EITHER a time or "Batch Target", so an earlier
        time-bearing column won over the real Batch Target column. */
     for (var i = 0; i < cols.length; i++) {
       if (/batch\s*target/i.test(cols[i].textContent)) {
-        row._cbtBtCol = cols[i]; row._cbtBtColIdx = i;
         return { col: cols[i], idx: i };
       }
     }
     for (var j = 0; j < cols.length; j++) {
       if (/\d{1,2}:\d{2}\s*(AM|PM)/i.test(cols[j].textContent)) {
-        row._cbtBtCol = cols[j]; row._cbtBtColIdx = j;
         return { col: cols[j], idx: j };
       }
     }
@@ -4323,7 +4155,7 @@
         for (var k in bag) {
           var e = bag[k];
           if (e && e.ms && e.at && now - e.at <= CBT_DUE_TTL_MS &&
-              !pair[1].has(k)) { /* v23.9.415: same key in both maps loads into both */
+              !_cbtDueById.has(k) && !_cbtDueByRef.has(k)) {
             pair[1].set(String(k), { ms: e.ms, at: e.at, src: e.src || 'dom' });
           }
         }
@@ -4673,11 +4505,7 @@
       if (span) span.remove();
       return;
     }
-    /* v23.9.415 lag: format once per dueMs per span —
-       the 1s tick re-ran timezone + Intl format for
-       every row every second. */
-    var text = (span && span._cbtDueTextFor === dueMs && span._cbtDueText)
-      ? span._cbtDueText : cbtDueFormat(dueMs);
+    var text = cbtDueFormat(dueMs); /* v23.9.401: Actual Due column, later-than-Batch-Target carts only */
     if (!span) {
       span = document.createElement('span');
       cell.insertBefore(span, cell.firstChild || null);
@@ -4688,7 +4516,6 @@
     var nextClass = Date.now() >= dueMs ? 'etf-due reached' : 'etf-due';
     if (span.className !== nextClass) span.className = nextClass;
     if (span.textContent !== text) span.textContent = text;
-    span._cbtDueTextFor = dueMs; span._cbtDueText = text;
   }
 
   /* v23.9.378: reserved Actual Due cell, anchored after
@@ -4759,9 +4586,14 @@
           return /driver\s*assignment/i.test(col.textContent || '');
         }) || null;
       }
-      var _hInfo = cbtNativeHeadingInfo();
-      if (!_hInfo.heading) return null;
-      return _hInfo.driverIdx >= 0 ? (native[_hInfo.driverIdx] || null) : null;
+      var heading = document.querySelector('div.row.job-card-header');
+      if (!heading) return null;
+      var labels = Array.from(heading.querySelectorAll(':scope > div[class*="col-"]'))
+        .filter(function(col){ return !col.classList.contains('etf-col-cell') && !col.classList.contains('etf-due-cell'); });
+      var idx = labels.findIndex(function(col){
+        return /driver\s*assignment/i.test(col.textContent || '');
+      });
+      return idx >= 0 ? (native[idx] || null) : null;
     } catch(eDriverCol) { return null; }
   }
 
@@ -4808,41 +4640,6 @@
      position, full text) and badge src loads only near
      the viewport, so reload does not fetch/decode every
      row's photo at once (user Dec 30, 2026 6:05pm lag). */
-  /* v23.9.415 lag: one inject pass over ~52 rows used to
-     re-query the heading + rebuild its label list and
-     read row.clientWidth (forced layout after the
-     previous row's writes) for EVERY row, in spacing,
-     Task Assignment and Driver mapping alike. A pass
-     cache reads heading/labels/indices/width once;
-     standalone calls (no pass) behave exactly as v414. */
-  var _cbtNativePass = null, _cbtNativePassDepth = 0;
-  function cbtNativePassBegin() {
-    if (!_cbtNativePass) _cbtNativePass = {};
-    _cbtNativePassDepth++;
-  }
-  function cbtNativePassEnd() {
-    if (--_cbtNativePassDepth <= 0) {
-      _cbtNativePassDepth = 0; _cbtNativePass = null;
-    }
-  }
-  function cbtNativeHeadingInfo() {
-    if (_cbtNativePass && _cbtNativePass.headingInfo !== undefined) {
-      return _cbtNativePass.headingInfo;
-    }
-    var heading = document.querySelector('div.row.job-card-header');
-    var labels = heading ? Array.from(
-      heading.querySelectorAll(':scope > div[class*="col-"]'))
-      .filter(function(col){ return !col.classList.contains('etf-col-cell') && !col.classList.contains('etf-due-cell'); }) : [];
-    var info = {
-      heading: heading, labels: labels,
-      taskIdx: labels.findIndex(function(col){
-        return /task\s*assignment/i.test(col.textContent || ''); }),
-      driverIdx: labels.findIndex(function(col){
-        return /driver\s*assignment/i.test(col.textContent || ''); })
-    };
-    if (_cbtNativePass) _cbtNativePass.headingInfo = info;
-    return info;
-  }
   function cbtTaskAssignmentCol(row, isHeader) {
     try {
       var native = Array.from(row.querySelectorAll(':scope > div[class*="col-"]'))
@@ -4852,9 +4649,14 @@
           return /task\s*assignment/i.test(col.textContent || '');
         }) || null;
       }
-      var _hInfo2 = cbtNativeHeadingInfo();
-      if (!_hInfo2.heading) return null;
-      return _hInfo2.taskIdx >= 0 ? (native[_hInfo2.taskIdx] || null) : null;
+      var heading = document.querySelector('div.row.job-card-header');
+      if (!heading) return null;
+      var labels = Array.from(heading.querySelectorAll(':scope > div[class*="col-"]'))
+        .filter(function(col){ return !col.classList.contains('etf-col-cell') && !col.classList.contains('etf-due-cell'); });
+      var idx = labels.findIndex(function(col){
+        return /task\s*assignment/i.test(col.textContent || '');
+      });
+      return idx >= 0 ? (native[idx] || null) : null;
     } catch(eTaskCol) { return null; }
   }
 
@@ -4954,85 +4756,11 @@
     } catch(eBadgeQueue) { cbtBadgeLoad(slot); }
   }
 
-  /* v23.9.412: responsive native column spacing, any
-     screen/device, monitor included (user Dec 30, 2026
-     6:19pm). Pure width plan: floors for full text +
-     guaranteed gaps; less important columns shrink
-     first. At every width 800-1920 the floors+gaps fit
-     inside the row, so no column overlaps the next. */
-  function cbtNativeColumnPlan(width) {
-    var w = Math.max(0, Math.round(Number(width) || 0));
-    var mode = w <= 850 ? 'compact' : (w <= 1150 ? 'medium' : 'wide');
-    var plan = mode === 'compact' ? {
-      mode: mode, gap: 6, id: 48, destination: 36, carts: 36,
-      taskAssignment: 164, taskGap: 10, batchTarget: 106,
-      timeLeft: 94, actualDue: 92, driver: 44, progress: 44
-    } : mode === 'medium' ? {
-      mode: mode, gap: 8, id: 56, destination: 42, carts: 46,
-      taskAssignment: 170, taskGap: 12, batchTarget: 112,
-      timeLeft: 100, actualDue: 104, driver: 50, progress: 50
-    } : {
-      mode: mode, gap: 10, id: 56, destination: 42, carts: 46,
-      taskAssignment: 176, taskGap: 14, batchTarget: 118,
-      timeLeft: 108, actualDue: 104, driver: 58, progress: 68
-    };
-    plan.floorTotal = plan.id + plan.destination + plan.carts +
-      plan.taskAssignment + plan.batchTarget + plan.timeLeft +
-      plan.actualDue + plan.driver + plan.progress + plan.gap * 8;
-    plan.fits = plan.floorTotal <= w;
-    return plan;
-  }
-  var _cbtNativeColRoles = [
-    [/^id$/i, 'cbt-col-id'],
-    [/destination/i, 'cbt-col-destination'],
-    [/cart/i, 'cbt-col-carts'],
-    [/task\s*assignment/i, 'cbt-col-task-assignment'],
-    [/batch\s*target/i, 'cbt-col-batch-target'],
-    [/driver\s*assignment/i, 'cbt-col-driver'],
-    [/progress/i, 'cbt-col-progress']
-  ];
-  function cbtSyncNativeColumnSpacing(row, isHeader) {
-    try {
-      var native = Array.from(row.querySelectorAll(':scope > div[class*="col-"]'))
-        .filter(function(col){ return !col.classList.contains('etf-col-cell') && !col.classList.contains('etf-due-cell'); });
-      var labels = native;
-      if (!isHeader) {
-        var _hInfo3 = cbtNativeHeadingInfo();
-        if (_hInfo3.heading) labels = _hInfo3.labels;
-      }
-      native.forEach(function(col, idx) {
-        var text = ((labels[idx] && labels[idx].textContent) || '').trim();
-        _cbtNativeColRoles.forEach(function(pair) {
-          var has = col.classList.contains(pair[1]);
-          if (pair[0].test(text)) {
-            if (!has) col.classList.add(pair[1]);
-          } else if (has) {
-            col.classList.remove(pair[1]);
-          }
-        });
-      });
-      /* v23.9.415: width read once per pass, not per row. */
-      var width = (_cbtNativePass && _cbtNativePass.width) ||
-        row.clientWidth ||
-        (typeof window !== 'undefined' && window.innerWidth) || 0;
-      if (_cbtNativePass && width) _cbtNativePass.width = width;
-      var mode = cbtNativeColumnPlan(width).mode;
-      ['compact', 'medium', 'wide'].forEach(function(m) {
-        var cls = 'cbt-native-' + m;
-        var has = row.classList.contains(cls);
-        if (m === mode && !has) row.classList.add(cls);
-        if (m !== mode && has) row.classList.remove(cls);
-      });
-      return mode;
-    } catch(eColSpacing) { return null; }
-  }
-
   function cbtSyncNativeBadgePhoto(row, isHeader) {
     try {
       if (!row.classList.contains('cbt-native-assoc-row')) {
         row.classList.add('cbt-native-assoc-row');
       }
-      cbtSyncNativeColumnSpacing(row, isHeader);
       if (isHeader) {
         row.querySelectorAll('.cbt-native-badge-photo').forEach(function(el){ el.remove(); });
         var headCell = cbtTaskAssignmentCol(row, true);
@@ -5141,16 +4869,7 @@
          on Tasks list; native row click stays normal. */
       var candidate = null;
       if (login || isLabel) {
-        /* v23.9.415 lag: cached name element, validated
-           connected + in this cell + same text; the
-           descendant scan below only runs on a miss. */
-        var _candCached = cell._cbtAssocNameEl;
-        if (_candCached && _candCached.isConnected &&
-            cell.contains && cell.contains(_candCached) &&
-            (_candCached.textContent || '').trim() === raw) {
-          candidate = _candCached;
-        }
-        var els = candidate ? [] : cell.querySelectorAll('*');
+        var els = cell.querySelectorAll('*');
         for (var i = 0; i < els.length; i++) {
           if (els[i] !== slot &&
               !els[i].classList.contains('cbt-native-badge-photo') &&
@@ -5159,7 +4878,6 @@
           }
         }
         if (!candidate) candidate = cell;
-        cell._cbtAssocNameEl = candidate;
       }
       var marked = cell.querySelectorAll('.cbt-native-assoc-name');
       for (var m = 0; m < marked.length; m++) {
@@ -5389,7 +5107,6 @@
     if (!isDashboardView() || document.hidden) return;
     _cbtSectionMemo = new WeakMap();
     _cbtSiblingMemo = new WeakMap();
-    cbtNativePassBegin();
     try {
       /* v23.9.250: one bad row must not kill the whole pass — each host
          is guarded, so a throwing row is skipped and the rest still
@@ -5397,7 +5114,7 @@
       document.querySelectorAll('div.row.job-card-header, job-card').forEach(function (host) {
         try { refreshTimerHost(host); } catch (eHost) {}
       });
-    } finally { _cbtSectionMemo = null; _cbtSiblingMemo = null; cbtNativePassEnd(); }
+    } finally { _cbtSectionMemo = null; _cbtSiblingMemo = null; }
     /* v23.9.377: cells just injected/re-anchored — heal-sort
        the attached container in the same pass. */
     try { if (_attached && _attached.isConnected) sortNow(_attached); } catch(eInjectSort) {}
@@ -5522,9 +5239,8 @@
     _timerMutationHosts.clear();
     _cbtSectionMemo = new WeakMap();
     _cbtSiblingMemo = new WeakMap();
-    cbtNativePassBegin();
     try { for (var i = 0; i < hosts.length; i++) { try { refreshTimerHost(hosts[i]); } catch (eFlushHost) {} } }
-    finally { _cbtSectionMemo = null; _cbtSiblingMemo = null; cbtNativePassEnd(); }
+    finally { _cbtSectionMemo = null; _cbtSiblingMemo = null; }
     try { afaScheduleStaleCycleAutoComplete(700); } catch(e2) {}
   }
 
@@ -6067,13 +5783,10 @@
 
   var _cbtLastCountsAt = 0;
   function cbtUpdateTaskCounts() {
-    /* v23.9.415 bug: guard first — stamping the throttle
-       while hidden/off-dashboard ate the first real
-       dashboard count for 1.5s. */
-    if (!isDashboardView() || document.hidden) return;
     /* v343: coalesce duplicate scans per stats cycle. */
     if (typeof _cbtLastCountsAt !== 'undefined' && Date.now() - _cbtLastCountsAt < 1500) return;
     if (typeof _cbtLastCountsAt !== 'undefined') _cbtLastCountsAt = Date.now();
+    if (!isDashboardView() || document.hidden) return;
     var priorSectionMemo = _cbtSectionMemo, priorSiblingMemo = _cbtSiblingMemo;
     _cbtSectionMemo = new WeakMap(); _cbtSiblingMemo = new WeakMap();
     try {
@@ -6169,15 +5882,7 @@
        Only what was actually computed is saved — no invented numbers. */
     try {
       var _cbtStatsTasksEl=document.getElementById('cbt-stat-tasks'), _cbtStatsUnassignedEl=document.getElementById('cbt-stat-unassigned');
-      /* v23.9.415 lag: skip the storage write when the
-         numbers are unchanged (only `at` differed, so
-         every apply wrote). A stale `at` after reload
-         just triggers the fresh fetch, as before. */
-      var _cbtStatsCacheSig=String(STORE_ID)+'|'+_cbtStatsCurrent.args.join('|')+'|'+(_cbtStatsTasksEl?_cbtStatsTasksEl.textContent:'')+'|'+(_cbtStatsUnassignedEl?_cbtStatsUnassignedEl.textContent:'');
-      if (cbtApplyCurrentStats._cacheSig !== _cbtStatsCacheSig) {
-        cbtApplyCurrentStats._cacheSig = _cbtStatsCacheSig;
-        localStorage.setItem('cbt_stats_cache', JSON.stringify({store:STORE_ID,args:_cbtStatsCurrent.args,tasks:_cbtStatsTasksEl?_cbtStatsTasksEl.textContent:null,unassigned:_cbtStatsUnassignedEl?_cbtStatsUnassignedEl.textContent:null,at:_cbtStatsCurrent.at}));
-      }
+      localStorage.setItem('cbt_stats_cache', JSON.stringify({store:STORE_ID,args:_cbtStatsCurrent.args,tasks:_cbtStatsTasksEl?_cbtStatsTasksEl.textContent:null,unassigned:_cbtStatsUnassignedEl?_cbtStatsUnassignedEl.textContent:null,at:_cbtStatsCurrent.at}));
     } catch(eStatsCacheSave) {}
   }
   var _cbtStatsStaleWarned = false;
@@ -14962,16 +14667,7 @@
   function p1hCardIdentity(card) {
     if (!card) return null;
     var link = null;
-    /* v23.9.415 lag: sortNow calls this per card on the
-       1s tick; cached link validated connected +
-       contained, href/text still read live below. */
-    if (card._cbtP1hLink && card._cbtP1hLink.isConnected &&
-        card.contains && card.contains(card._cbtP1hLink)) {
-      link = card._cbtP1hLink;
-    } else {
-      try { link = card.querySelector('a[href*="jobId="]') || card.querySelector('a'); } catch(e) {}
-      card._cbtP1hLink = link;
-    }
+    try { link = card.querySelector('a[href*="jobId="]') || card.querySelector('a'); } catch(e) {}
     var ref = link ? String(link.textContent || '').trim() : '';
     var id = null;
     var href = link ? (link.getAttribute('href') || '') : '';
@@ -15262,18 +14958,7 @@
     /* Bound memory without disturbing cached tasks still visible on screen. */
     if (_p1hCache.size > 500) {
       _p1hCache.forEach(function(entry, id){
-        if (!visibleIds.has(id) && entry.expires + 5 * 60000 < now) {
-          _p1hCache.delete(id);
-          /* v23.9.415: prune ref<->id with the cache —
-             they leaked forever and a stale ref could
-             join Actual Due identity to a dead job. */
-          var _prunedRef = _p1hIdToRef.get(id);
-          if (_prunedRef && _p1hRefToId.get(_prunedRef) === id) {
-            _p1hRefToId.delete(_prunedRef);
-          }
-          _p1hIdToRef.delete(id);
-          _p1hLiveSignatures.delete(id);
-        }
+        if (!visibleIds.has(id) && entry.expires + 5 * 60000 < now) _p1hCache.delete(id);
       });
     }
     p1hSchedulePump(0);
