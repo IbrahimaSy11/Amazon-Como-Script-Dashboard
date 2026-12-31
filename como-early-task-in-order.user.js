@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.425
+// @version      23.9.426
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399GQ'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399GR'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399GQ', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.425');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399GR', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.426');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -948,6 +948,40 @@
       visibility: hidden; cursor: default;
     }
     .cbt-native-assoc-name { cursor: default; }
+    /* v23.9.426: click associate name/photo on the Tasks
+       dashboard, photo appears big in the middle (user
+       Dec 30, 2026 9:05pm). Pointer only on a real login
+       cell, never ASSIGNABLE/UNASSIGNABLE labels. */
+    .cbt-native-assoc-cell:not(.cbt-native-assoc-label-cell) .cbt-native-assoc-name,
+    img.cbt-native-badge-photo { cursor: pointer; }
+    #cbt-badge-zoom-overlay {
+      position: fixed; inset: 0; z-index: 2147483000;
+      display: flex; align-items: center; justify-content: center;
+      background: rgba(0,0,0,0.72); padding: 24px; box-sizing: border-box;
+    }
+    .cbt-badge-zoom-card {
+      position: relative; background: #111; color: #fff;
+      border-radius: 16px; padding: 18px 18px 14px;
+      max-width: min(92vw, 520px); max-height: 92vh;
+      box-shadow: 0 18px 60px rgba(0,0,0,0.55); text-align: center;
+      box-sizing: border-box;
+    }
+    .cbt-badge-zoom-img {
+      display: block; width: min(78vw, 440px); height: min(78vw, 440px);
+      max-width: 100%; max-height: calc(92vh - 90px);
+      object-fit: cover; border-radius: 12px; background: #222;
+      margin: 0 auto;
+    }
+    .cbt-badge-zoom-login {
+      margin-top: 12px; font-size: 22px; font-weight: 700;
+      line-height: 1.2; word-break: break-all;
+    }
+    .cbt-badge-zoom-close {
+      position: absolute; top: 8px; right: 8px; z-index: 1;
+      width: 40px; height: 40px; border: none; border-radius: 50%;
+      background: rgba(255,255,255,0.14); color: #fff;
+      font-size: 26px; line-height: 1; cursor: pointer;
+    }
     /* v23.9.405: photo same line as name (user Dec 30, 2026
        5:19pm photo: badge stacked above the login). The
        native Task Assignment cell is a flex row: fixed 26px
@@ -3627,7 +3661,7 @@
      itself. Otherwise every timer/stat/table update can wake another observer,
      which creates needless feedback work on the Amazon page. */
   var CBT_OWN_UI_SELECTOR =
-    '#cbt-panel,#cbt-tp,#cbt-profile-overlay,#cbt-qr-overlay,#cbt-afa-overlay,#cbt-ac-drop,#cbt-trk-panel,#cbt-trk-zoom,#cbt-park-host,.etf-col-cell,.etf-due-cell,.cbt-native-badge-photo,.cbt-missing-probe-frame';
+    '#cbt-panel,#cbt-tp,#cbt-profile-overlay,#cbt-qr-overlay,#cbt-afa-overlay,#cbt-ac-drop,#cbt-trk-panel,#cbt-trk-zoom,#cbt-badge-zoom-overlay,#cbt-park-host,.etf-col-cell,.etf-due-cell,.cbt-native-badge-photo,.cbt-missing-probe-frame';
 
   function cbtIsOwnUiNode(node) {
     if (!node) return false;
@@ -12545,6 +12579,101 @@
       document.addEventListener('mouseover', function(e) {
         var el = cbtDashboardNameEl(e.target);
         if (el && !el.title) el.title = 'Open Labor Tracking';
+      });
+    }
+    /* v23.9.426: click associate name/photo on the native
+       Tasks dashboard -> badge photo big in the middle
+       (user Dec 30, 2026 9:05pm). Capture phase + stop,
+       so the native row click does not also open the
+       task. Only the name/photo inside a real-login
+       Task Assignment cell; ASSIGNABLE/UNASSIGNABLE
+       labels, junk text, panel names (v425 Labor) and
+       the rest of the row are untouched. No Labor link
+       on native Tasks. Close: X, outside click, Esc.
+       Attached once per document. */
+    function cbtBadgeZoomLogin(target) {
+      if (!target || !target.closest) return '';
+      if (target.closest('#cbt-panel, #cbt-tp, #cbt-badge-zoom-overlay')) return '';
+      var cell = target.closest('.cbt-native-assoc-cell');
+      if (!cell || cell.classList.contains('cbt-native-assoc-label-cell')) return '';
+      var hit = target.closest('.cbt-native-badge-photo, .cbt-native-assoc-name');
+      if (!hit || !cell.contains(hit)) return '';
+      var slot = cell.querySelector('.cbt-native-badge-photo');
+      var login = (slot && slot.dataset && slot.dataset.cbtBadgeLogin) || '';
+      if (!login) {
+        var nameEl = cell.querySelector('.cbt-native-assoc-name');
+        login = String((nameEl && nameEl.textContent) || '').trim();
+      }
+      if (!/^[A-Za-z0-9._-]+$/.test(login)) return '';
+      if (/^(ASSIGNABLE|UNASSIGNABLE)$/i.test(login)) return '';
+      return login;
+    }
+    function cbtCloseBadgeZoom() {
+      var old = document.getElementById('cbt-badge-zoom-overlay');
+      if (old && old.parentNode) old.parentNode.removeChild(old);
+      return !!old;
+    }
+    function cbtOpenBadgeZoom(login) {
+      if (!/^[A-Za-z0-9._-]+$/.test(String(login || ''))) return false;
+      cbtCloseBadgeZoom();
+      var overlay = document.createElement('div');
+      overlay.id = 'cbt-badge-zoom-overlay';
+      var card = document.createElement('div');
+      card.className = 'cbt-badge-zoom-card';
+      var closeBtn = document.createElement('button');
+      closeBtn.className = 'cbt-badge-zoom-close';
+      closeBtn.type = 'button';
+      closeBtn.textContent = '\u00d7';
+      closeBtn.setAttribute('aria-label', 'Close photo');
+      var img = document.createElement('img');
+      img.className = 'cbt-badge-zoom-img';
+      img.src = 'https://badgephotos.corp.amazon.com/?uid=' +
+        encodeURIComponent(login);
+      img.alt = login;
+      var caption = document.createElement('div');
+      caption.className = 'cbt-badge-zoom-login';
+      caption.textContent = login;
+      card.appendChild(closeBtn);
+      card.appendChild(img);
+      card.appendChild(caption);
+      overlay.appendChild(card);
+      (document.body || document.documentElement).appendChild(overlay);
+      return true;
+    }
+    if (!document._cbtBadgeZoomAttached) {
+      document._cbtBadgeZoomAttached = true;
+      document.addEventListener('click', function(e) {
+        var overlay = document.getElementById('cbt-badge-zoom-overlay');
+        if (overlay && e.target && overlay.contains(e.target)) {
+          /* Outside the card, or the X: close. Card/photo
+             click itself stays open. */
+          if (e.target === overlay ||
+              (e.target.closest && e.target.closest('.cbt-badge-zoom-close'))) {
+            cbtCloseBadgeZoom();
+          }
+          e.preventDefault();
+          e.stopPropagation();
+          return;
+        }
+        var login = cbtBadgeZoomLogin(e.target);
+        if (!login) return;
+        if (cbtOpenBadgeZoom(login)) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      }, true);
+      document.addEventListener('keydown', function(e) {
+        if ((e.key === 'Escape' || e.key === 'Esc') && cbtCloseBadgeZoom()) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      }, true);
+      document.addEventListener('mouseover', function(e) {
+        if (!e.target || !e.target.closest) return;
+        var hit = e.target.closest('.cbt-native-badge-photo, .cbt-native-assoc-name');
+        if (hit && cbtBadgeZoomLogin(e.target) && !hit.title) {
+          hit.title = 'View photo';
+        }
       });
     }
     document.addEventListener('input', function(e) {
