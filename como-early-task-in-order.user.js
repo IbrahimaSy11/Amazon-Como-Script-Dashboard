@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.437
+// @version      23.9.438
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399GAC'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399GAD'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399GAC', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.437');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399GAD', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.438');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -20851,7 +20851,11 @@
        hour waits for its own missing bags. v437: task
        warning badges are a second source (see below);
        exact bag IDs resolve via the existing probe,
-       unresolved warnings show an honest task row. */
+       unresolved warnings show an honest task row.
+       v438: checkbox next to each row, double-click
+       toggles printed/resolved/found/in-cart; checked
+       persists in the hour snapshot, clears next
+       hour; total count unchanged by checked. */
     var CBT_TRK_MISSING_HOUR_KEY = 'cbt_trk_missing_hour_v1';
     var cbtTrkMissingHourState = null;
     function cbtTrkPkgTimeMs(v) {
@@ -21072,8 +21076,14 @@
             location: String(p.location || ''),
             cart: String((info && info.cart) ||
               p.cart || cur.cart || ''),
-            assoc: cur.assoc || '', ref: cur.ref || '' };
-        } else if (!st.seen[id].cart) {
+            assoc: cur.assoc || '', ref: cur.ref || '',
+            checked: !!cur.checked,
+            checkedAt: cur.checkedAt || 0 };
+        } else if (cur.checked && !st.seen[id].checked) {
+          st.seen[id].checked = true;
+          st.seen[id].checkedAt = cur.checkedAt || 0;
+        }
+        if (st.seen[id] && !st.seen[id].cart) {
           st.seen[id].cart = String((info && info.cart) ||
             p.cart || cur.cart || '');
           st.seen[id].assoc = st.seen[id].assoc ||
@@ -21220,6 +21230,7 @@
           if (remaining <= 0) return;
           entries.push({ id: id, at: e.at, kind: 'task',
             status: e.status || 'MISSING',
+            checked: !!e.checked,
             count: remaining, ref: e.ref || '',
             jobId: e.jobId || '', cart: e.cart || '',
             assoc: e.assoc || '', dest: e.dest || '',
@@ -21228,6 +21239,7 @@
         } else {
           entries.push({ id: id, at: e.at, kind: 'pkg',
             status: e.status || 'MISSING', count: 1,
+            checked: !!e.checked,
             location: e.location || '',
             cart: e.cart || '', assoc: e.assoc || '',
             ref: e.ref || '', p: current[id] || null });
@@ -21248,21 +21260,69 @@
         return sum + Math.max(1, Number(e.count) || 1);
       }, 0);
     }
+    function cbtTrkMissingResolvedTotal(entries) {
+      return (entries || []).reduce(function (sum, e) {
+        return sum + (e.checked
+          ? Math.max(1, Number(e.count) || 1) : 0);
+      }, 0);
+    }
+    /* v438 (user Dec 31, 2026 2:45pm): checkbox next
+       to each missing row. Double-click toggles
+       checked = printed / resolved / found / put in
+       the cart; double-click again undoes. Single
+       click on the checkbox does nothing (never opens
+       detail). Checked persists in the hour snapshot
+       (GM storage) and clears at the new hour with
+       the rest; the total count stays missing this
+       hour regardless of checked. */
+    function cbtTrkToggleMissingChecked(key, nowMs) {
+      if (!key) return null;
+      var now = Number(nowMs) || Date.now();
+      var d = new Date(now);
+      var hourStart = new Date(d.getFullYear(), d.getMonth(),
+        d.getDate(), d.getHours(), 0, 0, 0).getTime();
+      var hourKey = d.getFullYear() + '-' + (d.getMonth() + 1) +
+        '-' + d.getDate() + '-' + d.getHours();
+      var state = cbtTrkMissingHourLoad(hourKey, hourStart);
+      var e = state.seen[key];
+      if (!e) return null;
+      e.checked = !e.checked;
+      e.checkedAt = e.checked ? now : 0;
+      cbtTrkMissingHourSave(state);
+      cbtTrkMissingMemo = { list: null, hour: '',
+        taskSig: '', entries: null };
+      cbtTrkSyncMissingBtn();
+      if (cbtTrkView === 'missing' && panel && body) {
+        cbtTrkShowMissingHour();
+      }
+      return e.checked;
+    }
+    function cbtTrkOnPanelDblClick(e) {
+      var chk = e.target && e.target.closest
+        ? e.target.closest('.cbt-trk-misscheck') : null;
+      if (!chk) return;
+      e.preventDefault();
+      e.stopPropagation();
+      cbtTrkToggleMissingChecked(chk.dataset.key);
+    }
     function cbtTrkMissingSig(list, entries) {
       try {
         return (entries || cbtTrkMissingThisHour(list))
           .map(function (e) {
             return e.id + '@' + e.at + '#' +
-              (Number(e.count) || 1);
+              (Number(e.count) || 1) +
+              (e.checked ? '✓' : '');
           }).join(',');
       } catch (eMissSig) { return ''; }
     }
     function cbtTrkMissingHourHtml(list, nowMs, entries) {
       entries = entries || cbtTrkMissingThisHour(list, nowMs);
       var total = cbtTrkMissingTotal(entries);
+      var found = cbtTrkMissingResolvedTotal(entries);
       var html = '<div class="cbt-trk-misshour">' +
         '<div class="cbt-trk-misshour-hd">Missing bags ' +
         'this hour' + (total ? ' (' + total + ')' : '') +
+        (found ? ' · ✓ ' + found + ' found' : '') +
         '</div>';
       if (!entries.length) {
         html += '<div class="cbt-trk-misshour-wait">' +
@@ -21272,6 +21332,21 @@
           entries.map(function (e) {
             var when = new Date(e.at).toLocaleTimeString([],
               { hour: 'numeric', minute: '2-digit' });
+            var chk = '<span class="cbt-trk-misscheck' +
+              (e.checked ? ' on' : '') +
+              '" role="checkbox" aria-checked="' +
+              (e.checked ? 'true' : 'false') +
+              '" tabindex="0" data-a="missing-check" ' +
+              'data-key="' + cbtTrkEsc(e.id) +
+              '" title="Double-click: printed / resolved' +
+              ' / found / in cart">✓</span>';
+            var badge = e.checked
+              ? '<span class="cbt-trk-badge b-found">' +
+                'FOUND</span>'
+              : '<span class="cbt-trk-badge b-mis">' +
+                cbtTrkEsc(e.status) + '</span>';
+            var doneCls = e.checked
+              ? ' cbt-trk-missdone' : '';
             if (e.kind === 'task') {
               var parts = ['⚠ ' + e.count + ' missing'];
               if (e.assoc) parts.push(e.assoc);
@@ -21280,7 +21355,8 @@
               if (e.progress) parts.push(e.progress);
               if (e.ref) parts.push('Task ' + e.ref);
               return '<div class="cbt-trk-idrow ' +
-                'cbt-trk-rowtext cbt-trk-missrow" ' +
+                'cbt-trk-rowtext cbt-trk-missrow' +
+                doneCls + '" ' +
                 'role="button" tabindex="0" ' +
                 'data-a="missing-task" data-job="' +
                 cbtTrkEsc(e.jobId || '') + '" data-ref="' +
@@ -21289,10 +21365,10 @@
                 cbtTrkEsc(e.cart || '') + '" data-assoc="' +
                 cbtTrkEsc(e.assoc || '') +
                 '" title="Show label, cart and item">' +
+                chk +
                 '<span class="cbt-trk-missid">' +
                 cbtTrkEsc(parts.join(' · ')) + '</span>' +
-                '<span class="cbt-trk-badge b-mis">' +
-                cbtTrkEsc(e.status) + '</span>' +
+                badge +
                 '<span class="cbt-trk-misswhen">' +
                 cbtTrkEsc(when) + '</span></div>';
             }
@@ -21300,7 +21376,8 @@
             if (e.assoc) label += ' · ' + e.assoc;
             if (e.cart) label += ' · Cart ' + e.cart;
             return '<div class="cbt-trk-idrow cbt-trk-rowtext ' +
-              'cbt-trk-missrow" role="button" tabindex="0" ' +
+              'cbt-trk-missrow' + doneCls +
+              '" role="button" tabindex="0" ' +
               'data-a="missing-detail" data-id="' +
               cbtTrkEsc(e.id) + '" data-status="' +
               cbtTrkEsc(e.status) + '" data-location="' +
@@ -21308,10 +21385,10 @@
               cbtTrkEsc(e.cart || '') + '" data-assoc="' +
               cbtTrkEsc(e.assoc || '') +
               '" title="Show label, cart and item">' +
+              chk +
               '<span class="cbt-trk-missid">' +
               cbtTrkEsc(label) + '</span>' +
-              '<span class="cbt-trk-badge b-mis">' +
-              cbtTrkEsc(e.status) + '</span>' +
+              badge +
               '<span class="cbt-trk-misswhen">' +
               cbtTrkEsc(when) + '</span></div>';
           }).join('') + '</div>';
@@ -23331,6 +23408,25 @@
     '#' + PANEL_ID + ' .cbt-trk-misswhen{flex:0 0 auto;' +
       'font-size:12px;color:var(--trk-muted);' +
       'font-family:inherit;letter-spacing:0}' +
+    /* v438: missing-row checkbox, double-click only.
+       Checked = green box, white check, FOUND badge,
+       label struck through but still readable. */
+    '#' + PANEL_ID + ' .cbt-trk-misscheck{flex:0 0 auto;' +
+      'width:22px;height:22px;border-radius:6px;' +
+      'border:2px solid var(--trk-border2);' +
+      'background:var(--trk-surface);color:transparent;' +
+      'display:inline-flex;align-items:center;' +
+      'justify-content:center;font-size:15px;' +
+      'font-weight:900;line-height:1;cursor:pointer;' +
+      'user-select:none;-webkit-user-select:none}' +
+    '#' + PANEL_ID + ' .cbt-trk-misscheck.on{' +
+      'background:#16a34a;border-color:#16a34a;' +
+      'color:#ffffff}' +
+    '#' + PANEL_ID + ' .cbt-trk-misscheck:focus-visible{' +
+      'outline:2px solid var(--trk-accent);' +
+      'outline-offset:2px}' +
+    '#' + PANEL_ID + ' .cbt-trk-missdone .cbt-trk-missid{' +
+      'text-decoration:line-through;opacity:.65}' +
     '#' + PANEL_ID + ' .cbt-trk-idrow mark{' +
       'background:var(--trk-mark);color:var(--trk-text);' +
       'border-radius:3px;padding:0 2px}' +
@@ -23374,6 +23470,7 @@
       'border-radius:4px;padding:1px 6px;margin-right:4px}' +
     '#' + PANEL_ID + ' .b-ok{background:var(--trk-ok-bg);color:var(--trk-ok-text)}' +
     '#' + PANEL_ID + ' .b-mis{background:var(--trk-mis-bg);color:var(--trk-mis-text)}' +
+    '#' + PANEL_ID + ' .b-found{background:var(--trk-ok-bg);color:var(--trk-ok-text)}' +
     '#' + PANEL_ID + ' .b-st{background:var(--trk-st-bg);color:var(--trk-st-text)}' +
     '#' + PANEL_ID + ' .cbt-trk-acts{margin-top:8px;display:flex;gap:6px;flex-wrap:wrap}' +
     '#' + PANEL_ID + ' .cbt-trk-acts button{font-size:12px;padding:5px 9px;border-radius:6px}' +
@@ -24993,6 +25090,8 @@
       aMeta = panel.querySelector('.cbt-trk-ameta');
       panel.querySelector('.cbt-trk-x').onclick = cbtTrkClosePanel;
       panel.addEventListener('click', cbtTrkOnPanelClick);
+      panel.addEventListener('dblclick',
+        cbtTrkOnPanelDblClick);
       /* v347: hovering/focusing a result row warms
          its lookup before the click (low priority,
          deduped by cache/loading inside GetBag). */
@@ -25082,6 +25181,13 @@
         if (bagIdEl && (e.key === 'Enter' || e.key === ' ')) {
           e.preventDefault();
           cbtTrkOpenBagQr(bagIdEl.dataset.id);
+          return;
+        }
+        var missChk = e.target.closest ?
+          e.target.closest('.cbt-trk-misscheck') : null;
+        if (missChk && (e.key === 'Enter' || e.key === ' ')) {
+          /* v438: checkbox is double-click only. */
+          e.preventDefault();
           return;
         }
         var row = e.target.closest ?
@@ -25826,6 +25932,11 @@
       var act = a.dataset.a, id = a.dataset.id;
       if (act === 'missing-hour') {
         cbtTrkShowMissingHour();
+        return;
+      }
+      if (act === 'missing-check') {
+        /* v438: single click does nothing; only
+           double-click toggles checked. */
         return;
       }
       if (act === 'missing-detail') {
@@ -26865,6 +26976,9 @@
         missingTotal: cbtTrkMissingTotal,
         openMissingTask: cbtTrkOpenMissingTask,
         openMissingTaskRow: cbtTrkOpenMissingTaskRow,
+        toggleMissingChecked: cbtTrkToggleMissingChecked,
+        missingResolvedTotal: cbtTrkMissingResolvedTotal,
+        onPanelDblClick: cbtTrkOnPanelDblClick,
         showMissingHour: cbtTrkShowMissingHour,
         showPackageTab: cbtTrkShowPackageTab,
         showAssocTab: cbtTrkShowAssocTab,
