@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.433
+// @version      23.9.434
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399GY'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399GZ'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399GY', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.433');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399GZ', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.434');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -20807,10 +20807,13 @@
        missing===true or status is MISSING/DAMAGED and
        its lastModified (flagged-time proxy) falls in
        the current clock hour. First-seen times persist
-       in GM storage keyed by store + hour; a new hour
-       prunes the previous hour completely, so old
-       missing bags clear and the section waits for
-       this hour's. Limit: the packages API proves a
+       in GM storage keyed by store + hour. v434: once
+       shown this hour a missing bag is a kept snapshot
+       - resolved, status change, leaving the loaded
+       list, or a refresh never removes its row; only
+       the clock-hour change clears all, so the next
+       hour waits for its own missing bags. Limit: the
+       packages API proves a
        missing/damaged package, not bag-vs-package. */
     var CBT_TRK_MISSING_HOUR_KEY = 'cbt_trk_missing_hour_v1';
     var cbtTrkMissingHourState = null;
@@ -20878,34 +20881,34 @@
           var _st = String(p.status || '').trim().toUpperCase();
           state.seen[id] = { at: t,
             status: (_st === 'MISSING' || _st === 'DAMAGED')
-              ? _st : 'MISSING' };
+              ? _st : 'MISSING',
+            location: String(p.locationId ||
+              p.lastKnownLocation || '') };
           changed = true;
         }
       });
-      /* Resolved/no-longer-missing and previous-hour
-         entries clear; only this hour stays. */
+      /* v434 snapshot: resolved, status-changed, or
+         gone-from-loaded-list entries STAY until the
+         clock hour changes. Storage prunes only at
+         hour rollover (state is keyed by hour, so a
+         new hour starts empty) or for a malformed /
+         out-of-hour record. No cap drops a shown row. */
       Object.keys(state.seen).forEach(function (id) {
         var e = state.seen[id];
-        if (!current[id] || !e || !(e.at >= hourStart &&
-            e.at < hourEnd)) {
+        if (!e || !(e.at >= hourStart && e.at < hourEnd)) {
           delete state.seen[id];
           changed = true;
         }
       });
       var ids = Object.keys(state.seen).sort(function (a, b) {
         return (state.seen[b].at || 0) - (state.seen[a].at || 0);
-      }).slice(0, 100);
-      if (Object.keys(state.seen).length > ids.length) {
-        var kept = {};
-        ids.forEach(function (id) { kept[id] = state.seen[id]; });
-        state.seen = kept;
-        changed = true;
-      }
+      });
       if (changed) cbtTrkMissingHourSave(state);
       return ids.map(function (id) {
         return { id: id, at: state.seen[id].at,
           status: state.seen[id].status || 'MISSING',
-          p: current[id] };
+          location: state.seen[id].location || '',
+          p: current[id] || null };
       });
     }
     function cbtTrkMissingSig(list) {
@@ -20915,8 +20918,8 @@
         }).join(',');
       } catch (eMissSig) { return ''; }
     }
-    function cbtTrkMissingHourHtml(list) {
-      var entries = cbtTrkMissingThisHour(list);
+    function cbtTrkMissingHourHtml(list, nowMs) {
+      var entries = cbtTrkMissingThisHour(list, nowMs);
       var html = '<div class="cbt-trk-misshour">' +
         '<div class="cbt-trk-misshour-hd">Missing bags ' +
         'this hour' + (entries.length
@@ -20933,7 +20936,9 @@
               'cbt-trk-missrow" role="button" tabindex="0" ' +
               'data-a="missing-detail" data-id="' +
               cbtTrkEsc(e.id) + '" data-status="' +
-              cbtTrkEsc(e.status) + '" title="Show details">' +
+              cbtTrkEsc(e.status) + '" data-location="' +
+              cbtTrkEsc(e.location || '') +
+              '" title="Show details">' +
               '<span class="cbt-trk-missid">' +
               cbtTrkEsc(e.id) + '</span>' +
               '<span class="cbt-trk-badge b-mis">' +
@@ -20947,9 +20952,9 @@
     /* v433: button label carries the live count;
        sync is cheap (already-loaded list) and only
        writes when the label changed. */
-    function cbtTrkMissingBtnLabel(list) {
+    function cbtTrkMissingBtnLabel(list, nowMs) {
       var n = 0;
-      try { n = cbtTrkMissingThisHour(list || cache.list).length; }
+      try { n = cbtTrkMissingThisHour(list || cache.list, nowMs).length; }
       catch (eMissBtn) { n = 0; }
       return 'Missing bags this hour (' + n + ')';
     }
@@ -24534,7 +24539,8 @@
           if (row.dataset.a === 'missing-detail') {
             cbtTrkDetailFromMissing = cbtTrkView === 'missing';
             cbtTrkOpenPackageDetail(row.dataset.id,
-              { status: row.dataset.status || 'MISSING' });
+              { status: row.dataset.status || 'MISSING',
+                location: row.dataset.location || '' });
           } else {
             cbtTrkOpenDetail(row.dataset.group,
               parseInt(row.dataset.idx, 10));
@@ -25207,7 +25213,8 @@
       if (act === 'missing-detail') {
         cbtTrkDetailFromMissing = cbtTrkView === 'missing';
         cbtTrkOpenPackageDetail(id,
-          { status: a.dataset.status || 'MISSING' });
+          { status: a.dataset.status || 'MISSING',
+            location: a.dataset.location || '' });
         return;
       }
       if (act === 'back') {
