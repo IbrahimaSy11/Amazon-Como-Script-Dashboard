@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.421
+// @version      23.9.422
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399GM'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399GN'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399GM', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.421');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399GN', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.422');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -875,7 +875,9 @@
          any zoom) — cbtSyncDueWidth writes the same %,
          never a measured px width. Floor keeps the title/
          time full zoomed in. */
-      flex: 0 1 10% !important; width: 10% !important;
+      /* v23.9.422: Actual Due 10% -> 11.5%, part of the
+         removed Driver Assignment space. */
+      flex: 0 1 11.5% !important; width: 11.5% !important;
       min-width: min(92px, 12.5%) !important;
       max-width: 100% !important;
       float: left; position: relative; z-index: 1; overflow: visible;
@@ -989,27 +991,37 @@
        label in cbtTagNativeColumns. */
     /* v23.9.417: Id/Destination/Cart/s/Driver shrink so
        Progress gets 20.5% and the whole bar shows. */
+    /* v23.9.422: Driver Assignment completely removed
+       (user Dec 30, 2026 8:34pm) — title and every row
+       cell display:none below; its 11.5% redistributed:
+       Id 6->6.5, Destination 7->8, Cart/s 6.5->7.5,
+       Batch Target 11.5->13.5, Time Left 11->12.5,
+       Actual Due 10->11.5, Progress 22.5->26.5.
+       Task Assignment stays 14% (v421). Shares sum 100,
+       percentage gap never closes. */
     .cbt-native-assoc-row > .cbt-col-id {
-      flex: 0 1 6% !important; min-width: min(36px, 5%) !important;
+      flex: 0 1 6.5% !important; min-width: min(36px, 5%) !important;
     }
     .cbt-native-assoc-row > .cbt-col-destination {
-      flex: 0 1 7% !important; min-width: min(40px, 6%) !important;
+      flex: 0 1 8% !important; min-width: min(40px, 6%) !important;
     }
     .cbt-native-assoc-row > .cbt-col-cart {
-      flex: 0 1 6.5% !important; min-width: min(32px, 5%) !important;
+      flex: 0 1 7.5% !important; min-width: min(32px, 5%) !important;
     }
     .cbt-native-assoc-row > .cbt-col-batch {
-      flex: 0 1 11.5% !important; min-width: min(108px, 14%) !important;
+      flex: 0 1 13.5% !important; min-width: min(108px, 14%) !important;
       white-space: nowrap !important; overflow: visible !important;
     }
     .cbt-native-assoc-row > .etf-col-cell {
-      flex: 0 1 11% !important; width: 11% !important;
+      flex: 0 1 12.5% !important; width: 12.5% !important;
       min-width: min(92px, 12.5%) !important; max-width: 100% !important;
       box-sizing: border-box !important;
     }
+    /* Driver Assignment title + cells: gone from layout
+       on every row. Node stays in DOM hidden so heading
+       index mapping / Actual Due anchor still work. */
     .cbt-native-assoc-row > .cbt-col-driver {
-      flex: 0 1 11.5% !important; min-width: min(48px, 8%) !important;
-      overflow: visible !important;
+      display: none !important;
     }
     /* v23.9.417: whole Progress bar fully inside the row
        (user Dec 30, 2026 7:24pm: badge clipped at edge).
@@ -1019,8 +1031,11 @@
        192px, taking the space freed by narrowing Task
        Assignment below, so the bar/badge has more room
        at the right edge. */
+    /* v23.9.422: Progress 22.5% -> 26.5%, floor 192px ->
+       224px, biggest share of the removed Driver space,
+       whole bar/badge fully inside the right edge. */
     .cbt-native-assoc-row > .cbt-col-progress {
-      flex: 0 1 22.5% !important; min-width: min(192px, 23%) !important;
+      flex: 0 1 26.5% !important; min-width: min(224px, 27%) !important;
       box-sizing: border-box !important;
       padding-right: clamp(12px, 1.2%, 20px) !important;
       overflow: visible !important;
@@ -4647,8 +4662,8 @@
       var current = dueCol.style.getPropertyValue
         ? dueCol.style.getPropertyValue('width') : '';
       if (!force && _cbtDueWidthPx && current === _cbtDueWidthPx) return;
-      _cbtDueWidthPx = '10%';
-      [['flex', '0 1 10%'], ['width', '10%'],
+      _cbtDueWidthPx = '11.5%';
+      [['flex', '0 1 11.5%'], ['width', '11.5%'],
        ['min-width', 'min(92px, 12.5%)'],
        ['max-width', '100%']].forEach(function(pair) {
         if (!dueCol.style.getPropertyValue ||
@@ -4676,12 +4691,17 @@
   /* v23.9.421: Task Assignment 16% -> 14% (floor 156px
      -> 144px), freed 2% to Progress 20.5% -> 22.5%
      (floor 176px -> 192px); shares still sum to 100. */
+  /* v23.9.422: Driver Assignment removed completely;
+     its 11.5% redistributed (Id 6.5, Destination 8,
+     Cart/s 7.5, Task 14, Batch 13.5, Time Left 12.5,
+     Actual Due 11.5, Progress 26.5 floor 224px);
+     shares still sum to 100, 8 columns / 7 gaps. */
   var CBT_NATIVE_COLUMN_SHARES = [
-    ['id', 6, 36, 5], ['destination', 7, 40, 6],
-    ['cart', 6.5, 32, 5], ['task', 14, 144, 18],
-    ['batch', 11.5, 108, 14], ['timeleft', 11, 92, 12.5],
-    ['actualdue', 10, 92, 12.5], ['driver', 11.5, 48, 8],
-    ['progress', 22.5, 192, 23]
+    ['id', 6.5, 36, 5], ['destination', 8, 40, 6],
+    ['cart', 7.5, 32, 5], ['task', 14, 144, 18],
+    ['batch', 13.5, 108, 14], ['timeleft', 12.5, 92, 12.5],
+    ['actualdue', 11.5, 92, 12.5],
+    ['progress', 26.5, 224, 27]
   ];
   function cbtNativeColumnPlan(rowWidth) {
     var W0 = Math.max(0, Number(rowWidth) || 0);
