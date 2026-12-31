@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.416
+// @version      23.9.417
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399GH'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399GI'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399GH', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.416');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399GI', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.417');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -973,6 +973,10 @@
          100% screenshot grows zoomed out and the 12px
          floor means spaces never close zoomed in. */
       column-gap: clamp(12px, 1.5%, 30px) !important;
+      /* v23.9.417: right padding so the full Progress
+         bar/badge ends inside the row, clear of the
+         edge (user Dec 30, 2026 7:24pm). */
+      padding-right: clamp(8px, 0.8%, 16px) !important;
     }
     /* v23.9.416: proportional column shares matching the
        Dec 30, 2026 7:16pm 100% screenshot (Id 6.5 /
@@ -983,14 +987,16 @@
        capped by % of row keep text full, never clipped
        or overlapping. Role classes are tagged by heading
        label in cbtTagNativeColumns. */
+    /* v23.9.417: Id/Destination/Cart/s/Driver shrink so
+       Progress gets 20.5% and the whole bar shows. */
     .cbt-native-assoc-row > .cbt-col-id {
-      flex: 0 1 6.5% !important; min-width: min(48px, 7%) !important;
+      flex: 0 1 6% !important; min-width: min(36px, 5%) !important;
     }
     .cbt-native-assoc-row > .cbt-col-destination {
-      flex: 0 1 8% !important; min-width: min(48px, 7%) !important;
+      flex: 0 1 7% !important; min-width: min(40px, 6%) !important;
     }
     .cbt-native-assoc-row > .cbt-col-cart {
-      flex: 0 1 7% !important; min-width: min(40px, 6%) !important;
+      flex: 0 1 6.5% !important; min-width: min(32px, 5%) !important;
     }
     .cbt-native-assoc-row > .cbt-col-batch {
       flex: 0 1 11.5% !important; min-width: min(108px, 14%) !important;
@@ -1002,11 +1008,28 @@
       box-sizing: border-box !important;
     }
     .cbt-native-assoc-row > .cbt-col-driver {
-      flex: 0 1 13% !important; min-width: min(64px, 10%) !important;
+      flex: 0 1 11.5% !important; min-width: min(48px, 8%) !important;
       overflow: visible !important;
     }
+    /* v23.9.417: whole Progress bar fully inside the row
+       (user Dec 30, 2026 7:24pm: badge clipped at edge).
+       Wider 20.5% share, 176px floor, right padding, and
+       inner bar/label/badge constrained to the cell. */
     .cbt-native-assoc-row > .cbt-col-progress {
-      flex: 0 1 17% !important; min-width: min(132px, 17%) !important;
+      flex: 0 1 20.5% !important; min-width: min(176px, 21%) !important;
+      box-sizing: border-box !important;
+      padding-right: clamp(12px, 1.2%, 20px) !important;
+      overflow: visible !important;
+    }
+    .cbt-native-assoc-row > .cbt-col-progress * {
+      max-width: 100% !important; box-sizing: border-box !important;
+    }
+    .cbt-native-assoc-row > .cbt-col-progress > * {
+      width: 100% !important; min-width: 0 !important;
+    }
+    .cbt-native-assoc-row > .cbt-col-progress [class*="progress"],
+    .cbt-native-assoc-row > .cbt-col-progress [class*="bar"] {
+      flex-shrink: 1 !important; min-width: 0 !important;
     }
     /* Header titles full, aligned with the same shares. */
     .job-card-header.cbt-native-assoc-row > div {
@@ -4607,15 +4630,22 @@
      never closing; floors are min(px, cap% of row). When
      floors bind, the remaining columns shrink in
      proportion so widths + gaps still fit the row. */
+  /* v23.9.417: earlier columns shrink, Progress 20.5%
+     floor 176px; row right padding clamp(8px,0.8%,16px)
+     and Progress cell right padding clamp(12px,1.2%,20px)
+     keep the whole bar/badge inside the row edge. */
   var CBT_NATIVE_COLUMN_SHARES = [
-    ['id', 6.5, 48, 7], ['destination', 8, 48, 7],
-    ['cart', 7, 40, 6], ['task', 16, 156, 20],
+    ['id', 6, 36, 5], ['destination', 7, 40, 6],
+    ['cart', 6.5, 32, 5], ['task', 16, 156, 20],
     ['batch', 11.5, 108, 14], ['timeleft', 11, 92, 12.5],
-    ['actualdue', 10, 92, 12.5], ['driver', 13, 64, 10],
-    ['progress', 17, 132, 17]
+    ['actualdue', 10, 92, 12.5], ['driver', 11.5, 48, 8],
+    ['progress', 20.5, 176, 21]
   ];
   function cbtNativeColumnPlan(rowWidth) {
-    var W = Math.max(0, Number(rowWidth) || 0);
+    var W0 = Math.max(0, Number(rowWidth) || 0);
+    var rightPad = Math.min(16, Math.max(8, W0 * 0.008));
+    var progressPad = Math.min(20, Math.max(12, W0 * 0.012));
+    var W = Math.max(0, W0 - rightPad);
     var gap = Math.min(30, Math.max(12, W * 0.015));
     var widths = {}, floors = {}, fixed = {};
     CBT_NATIVE_COLUMN_SHARES.forEach(function(c) {
@@ -4655,7 +4685,10 @@
       });
       if (!changed) break;
     }
-    return { rowWidth: W, gap: gap, widths: widths, floors: floors };
+    return { rowWidth: W0, usableWidth: W, gap: gap,
+      rightPad: rightPad, progressPad: progressPad,
+      progressInner: widths.progress - progressPad,
+      widths: widths, floors: floors };
   }
 
   /* v23.9.416: tag native columns with their role class
