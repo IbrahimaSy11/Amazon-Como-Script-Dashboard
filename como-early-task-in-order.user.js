@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.417
+// @version      23.9.419
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399GI'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399GK'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399GI', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.417');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399GK', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.419');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -1031,6 +1031,35 @@
     .cbt-native-assoc-row > .cbt-col-progress [class*="bar"] {
       flex-shrink: 1 !important; min-width: 0 !important;
     }
+    /* v23.9.419: expand the divider between the Tasks
+       side and the Batcher Timers / Utilization side
+       (user Dec 30, 2026 8:07pm: expand the Tasks
+       line, the other side may decrease, Progress bar
+       shows fully). Tasks 72% / right side 28% at any
+       zoom/screen; in-row proportions and the never-
+       close gap are untouched, the whole row is wider
+       so the whole Progress bar/badge fits inside. */
+    .cbt-page-split-row {
+      display: flex !important; flex-wrap: nowrap !important;
+      width: 100% !important; max-width: 100% !important;
+      box-sizing: border-box !important;
+    }
+    .cbt-page-tasks-col {
+      flex: 0 1 72% !important; width: 72% !important;
+      max-width: 72% !important; min-width: 0 !important;
+      box-sizing: border-box !important;
+    }
+    .cbt-page-side-col {
+      flex: 0 1 28% !important; width: 28% !important;
+      max-width: 28% !important; min-width: 0 !important;
+      box-sizing: border-box !important;
+    }
+    /* Narrower right side: Batcher Timers stays readable. */
+    .cbt-page-side-col #cbt-header {
+      flex-wrap: wrap !important; padding: 12px 14px;
+    }
+    .cbt-page-side-col .cbt-stat-label { font-size: 10px; }
+    .cbt-page-side-col .cbt-stat-card { padding: 10px 4px; }
     /* Header titles full, aligned with the same shares. */
     .job-card-header.cbt-native-assoc-row > div {
       white-space: nowrap !important; overflow: visible !important;
@@ -4691,6 +4720,91 @@
       widths: widths, floors: floors };
   }
 
+  /* v23.9.419: page split plan mirroring the CSS above:
+     Tasks 72% / Batcher Timers + Utilization 28%. The
+     Tasks width feeds cbtNativeColumnPlan so the whole
+     Progress bar/badge inner width at the expanded
+     divider is executable/testable at any page width
+     (zoom out = wider CSS page, zoom in = narrower). */
+  function cbtPageColumnPlan(pageWidth) {
+    var W = Math.max(0, Number(pageWidth) || 0);
+    var tasksWidth = W * 0.72;
+    var sideWidth = W * 0.28;
+    var row = (typeof cbtNativeColumnPlan === 'function')
+      ? cbtNativeColumnPlan(tasksWidth) : null;
+    return { pageWidth: W, tasksShare: 72, sideShare: 28,
+      tasksWidth: tasksWidth, sideWidth: sideWidth,
+      progressInner: row ? row.progressInner : 0,
+      progressWidth: row ? row.widths.progress : 0,
+      gap: row ? row.gap : 0, row: row };
+  }
+
+  /* v23.9.419: tag the two page columns so the CSS split
+     above moves the divider right. Finds the column
+     holding <utilization> (Batcher Timers panel mounts
+     in the same column) and the column holding the
+     job-cards container, then their common ancestor's
+     direct children. Idempotent: class added once,
+     zero writes when already tagged; runs on the
+     existing injectAllTimers pass, so Angular column
+     replacement is re-tagged within one scan and no
+     new interval/observer/fetch is added. No-ops when
+     either side is missing or both live in one column
+     (better native split than a guessed one). */
+  function cbtExpandTasksColumn() {
+    try {
+      var util = document.querySelector('utilization.dashboard-utilization') ||
+                 document.querySelector('utilization');
+      var cards = document.querySelector('div.container-fluid.job-cards') ||
+                  document.querySelector('job-card');
+      if (!util || !cards || util === cards) return false;
+      var utilChain = [], node = util;
+      while (node) { utilChain.push(node); node = node.parentNode; }
+      var common = null, cardsChild = null;
+      node = cards;
+      while (node && node.parentNode) {
+        if (utilChain.indexOf(node.parentNode) >= 0) {
+          common = node.parentNode; cardsChild = node; break;
+        }
+        node = node.parentNode;
+      }
+      if (!common || !cardsChild) return false;
+      var sideChild = util;
+      while (sideChild && sideChild.parentNode !== common) {
+        sideChild = sideChild.parentNode;
+      }
+      if (!sideChild || sideChild === cardsChild) return false;
+      /* Only real Bootstrap page columns get the split:
+         if Tasks and Utilization ever share one column,
+         their common children are the container/element
+         themselves (no col- class) and tagging them
+         would squeeze Utilization beside the tasks. */
+      if (!/col-/.test(cardsChild.className || '') ||
+          !/col-/.test(sideChild.className || '')) return false;
+      if (cardsChild.contains && cardsChild.contains(util)) return false;
+      if (sideChild.contains && sideChild.contains(cards)) return false;
+      if (sideChild.classList.contains('cbt-page-tasks-col')) {
+        sideChild.classList.remove('cbt-page-tasks-col');
+      }
+      if (cardsChild.classList.contains('cbt-page-side-col')) {
+        cardsChild.classList.remove('cbt-page-side-col');
+      }
+      if (!cardsChild.classList.contains('cbt-page-tasks-col')) {
+        cardsChild.classList.add('cbt-page-tasks-col');
+      }
+      if (!sideChild.classList.contains('cbt-page-side-col')) {
+        sideChild.classList.add('cbt-page-side-col');
+      }
+      var kids = common.children ? Array.from(common.children) : [];
+      if (kids.length === 2 &&
+          kids.indexOf(cardsChild) >= 0 && kids.indexOf(sideChild) >= 0 &&
+          !common.classList.contains('cbt-page-split-row')) {
+        common.classList.add('cbt-page-split-row');
+      }
+      return true;
+    } catch(eExpandTasks) { return false; }
+  }
+
   /* v23.9.416: tag native columns with their role class
      by heading label (header row labels itself; task rows
      map the heading label index onto their native
@@ -5265,6 +5379,9 @@
 
   function injectAllTimers() {
     if (!isDashboardView() || document.hidden) return;
+    /* v23.9.419: keep the expanded Tasks divider tagged
+       (idempotent, zero steady-state writes). */
+    try { cbtExpandTasksColumn(); } catch(eExpandPass) {}
     _cbtSectionMemo = new WeakMap();
     _cbtSiblingMemo = new WeakMap();
     try {
