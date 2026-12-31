@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.426
+// @version      23.9.427
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399GR'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399GS'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399GR', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.426');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399GS', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.427');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -948,39 +948,53 @@
       visibility: hidden; cursor: default;
     }
     .cbt-native-assoc-name { cursor: default; }
-    /* v23.9.426: click associate name/photo on the Tasks
+    /* v23.9.426: associate name/photo on the Tasks
        dashboard, photo appears big in the middle (user
        Dec 30, 2026 9:05pm). Pointer only on a real login
-       cell, never ASSIGNABLE/UNASSIGNABLE labels. */
+       cell, never ASSIGNABLE/UNASSIGNABLE labels.
+       v23.9.427 (user Dec 30, 2026 9:16pm screenshot):
+       card restyled to match the Batcher Timers panel
+       (navy gradient, blue border/glow, accent bar),
+       no X, username bigger, hold name 1s to open. */
     .cbt-native-assoc-cell:not(.cbt-native-assoc-label-cell) .cbt-native-assoc-name,
-    img.cbt-native-badge-photo { cursor: pointer; }
+    img.cbt-native-badge-photo {
+      cursor: pointer; user-select: none;
+      -webkit-user-select: none; -webkit-touch-callout: none;
+    }
     #cbt-badge-zoom-overlay {
       position: fixed; inset: 0; z-index: 2147483000;
       display: flex; align-items: center; justify-content: center;
-      background: rgba(0,0,0,0.72); padding: 24px; box-sizing: border-box;
+      background: rgba(13,27,42,0.74); padding: 24px; box-sizing: border-box;
+      font-family: -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
     }
     .cbt-badge-zoom-card {
-      position: relative; background: #111; color: #fff;
-      border-radius: 16px; padding: 18px 18px 14px;
-      max-width: min(92vw, 520px); max-height: 92vh;
-      box-shadow: 0 18px 60px rgba(0,0,0,0.55); text-align: center;
-      box-sizing: border-box;
+      position: relative; overflow: hidden; color: #fff;
+      background: linear-gradient(160deg, #162236 0%, #0d1b2a 70%);
+      border: 1px solid rgba(41,121,255,0.55);
+      border-radius: 18px; padding: 22px 22px 18px;
+      max-width: min(92vw, 540px); max-height: 92vh;
+      box-shadow: 0 24px 70px rgba(0,0,0,0.60),
+        0 0 0 1px rgba(41,121,255,0.25),
+        0 0 42px rgba(41,121,255,0.35);
+      text-align: center; box-sizing: border-box;
+    }
+    .cbt-badge-zoom-card::before {
+      content: ""; position: absolute; top: 0; left: 0; right: 0;
+      height: 4px; background: linear-gradient(90deg, #2979ff, #00c853);
     }
     .cbt-badge-zoom-img {
       display: block; width: min(78vw, 440px); height: min(78vw, 440px);
-      max-width: 100%; max-height: calc(92vh - 90px);
-      object-fit: cover; border-radius: 12px; background: #222;
+      max-width: 100%; max-height: calc(92vh - 120px);
+      object-fit: cover; border-radius: 14px; background: #1e2f45;
+      border: 1px solid rgba(41,121,255,0.40);
+      box-shadow: 0 10px 34px rgba(0,0,0,0.45);
       margin: 0 auto;
     }
     .cbt-badge-zoom-login {
-      margin-top: 12px; font-size: 22px; font-weight: 700;
-      line-height: 1.2; word-break: break-all;
-    }
-    .cbt-badge-zoom-close {
-      position: absolute; top: 8px; right: 8px; z-index: 1;
-      width: 40px; height: 40px; border: none; border-radius: 50%;
-      background: rgba(255,255,255,0.14); color: #fff;
-      font-size: 26px; line-height: 1; cursor: pointer;
+      margin-top: 16px; font-size: 34px; font-weight: 800;
+      letter-spacing: 0.4px; line-height: 1.15; color: #fff;
+      text-shadow: 0 2px 14px rgba(41,121,255,0.55);
+      word-break: break-all;
     }
     /* v23.9.405: photo same line as name (user Dec 30, 2026
        5:19pm photo: badge stacked above the login). The
@@ -12581,16 +12595,21 @@
         if (el && !el.title) el.title = 'Open Labor Tracking';
       });
     }
-    /* v23.9.426: click associate name/photo on the native
+    /* v23.9.426: associate name/photo on the native
        Tasks dashboard -> badge photo big in the middle
-       (user Dec 30, 2026 9:05pm). Capture phase + stop,
-       so the native row click does not also open the
+       (user Dec 30, 2026 9:05pm).
+       v23.9.427 (user Dec 30, 2026 9:16pm): hold the
+       name/photo for one second to open; a short click
+       stays normal (native row click, no overlay), so
+       nothing is prevented on press. The click that
+       follows a completed hold is swallowed once, so
+       releasing does not close the card or open the
        task. Only the name/photo inside a real-login
        Task Assignment cell; ASSIGNABLE/UNASSIGNABLE
        labels, junk text, panel names (v425 Labor) and
        the rest of the row are untouched. No Labor link
-       on native Tasks. Close: X, outside click, Esc.
-       Attached once per document. */
+       on native Tasks. No X: close by outside click
+       or Esc. Attached once per document. */
     function cbtBadgeZoomLogin(target) {
       if (!target || !target.closest) return '';
       if (target.closest('#cbt-panel, #cbt-tp, #cbt-badge-zoom-overlay')) return '';
@@ -12620,11 +12639,6 @@
       overlay.id = 'cbt-badge-zoom-overlay';
       var card = document.createElement('div');
       card.className = 'cbt-badge-zoom-card';
-      var closeBtn = document.createElement('button');
-      closeBtn.className = 'cbt-badge-zoom-close';
-      closeBtn.type = 'button';
-      closeBtn.textContent = '\u00d7';
-      closeBtn.setAttribute('aria-label', 'Close photo');
       var img = document.createElement('img');
       img.className = 'cbt-badge-zoom-img';
       img.src = 'https://badgephotos.corp.amazon.com/?uid=' +
@@ -12633,7 +12647,6 @@
       var caption = document.createElement('div');
       caption.className = 'cbt-badge-zoom-login';
       caption.textContent = login;
-      card.appendChild(closeBtn);
       card.appendChild(img);
       card.appendChild(caption);
       overlay.appendChild(card);
@@ -12642,25 +12655,70 @@
     }
     if (!document._cbtBadgeZoomAttached) {
       document._cbtBadgeZoomAttached = true;
-      document.addEventListener('click', function(e) {
-        var overlay = document.getElementById('cbt-badge-zoom-overlay');
-        if (overlay && e.target && overlay.contains(e.target)) {
-          /* Outside the card, or the X: close. Card/photo
-             click itself stays open. */
-          if (e.target === overlay ||
-              (e.target.closest && e.target.closest('.cbt-badge-zoom-close'))) {
-            cbtCloseBadgeZoom();
+      var _cbtBadgeHoldTimer = null;
+      var _cbtBadgeHold = null;
+      var _cbtBadgeSuppressClick = false;
+      function cbtCancelBadgeHold() {
+        if (_cbtBadgeHoldTimer) clearTimeout(_cbtBadgeHoldTimer);
+        _cbtBadgeHoldTimer = null;
+        _cbtBadgeHold = null;
+      }
+      document.addEventListener('pointerdown', function(e) {
+        if (e.button !== undefined && e.button !== 0) return;
+        if (e.isPrimary === false) return;
+        var login = cbtBadgeZoomLogin(e.target);
+        if (!login) return;
+        cbtCancelBadgeHold();
+        _cbtBadgeHold = { login: login, pointerId: e.pointerId,
+          x: e.clientX || 0, y: e.clientY || 0 };
+        _cbtBadgeHoldTimer = setTimeout(function() {
+          var hold = _cbtBadgeHold;
+          cbtCancelBadgeHold();
+          if (hold && cbtOpenBadgeZoom(hold.login)) {
+            _cbtBadgeSuppressClick = true;
           }
+        }, 1000);
+      }, true);
+      document.addEventListener('pointermove', function(e) {
+        if (!_cbtBadgeHold) return;
+        if (e.pointerId !== undefined &&
+            _cbtBadgeHold.pointerId !== undefined &&
+            e.pointerId !== _cbtBadgeHold.pointerId) return;
+        var dx = (e.clientX || 0) - _cbtBadgeHold.x;
+        var dy = (e.clientY || 0) - _cbtBadgeHold.y;
+        if (dx * dx + dy * dy > 100) cbtCancelBadgeHold();
+      }, true);
+      document.addEventListener('pointerup', cbtCancelBadgeHold, true);
+      document.addEventListener('pointercancel', cbtCancelBadgeHold, true);
+      document.addEventListener('contextmenu', function(e) {
+        /* Long-press must not pop the browser menu over
+           the name/photo while the hold is running. */
+        if ((_cbtBadgeHold || _cbtBadgeSuppressClick) &&
+            cbtBadgeZoomLogin(e.target)) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      }, true);
+      document.addEventListener('click', function(e) {
+        if (_cbtBadgeSuppressClick) {
+          /* The release click after a completed hold:
+             swallow once, card stays open. */
+          _cbtBadgeSuppressClick = false;
           e.preventDefault();
           e.stopPropagation();
           return;
         }
-        var login = cbtBadgeZoomLogin(e.target);
-        if (!login) return;
-        if (cbtOpenBadgeZoom(login)) {
+        var overlay = document.getElementById('cbt-badge-zoom-overlay');
+        if (overlay && e.target && overlay.contains(e.target)) {
+          /* Outside the card: close. Card/photo click
+             itself stays open. No X (v427). */
+          if (e.target === overlay) cbtCloseBadgeZoom();
           e.preventDefault();
           e.stopPropagation();
+          return;
         }
+        /* Short click on name/photo: normal native row
+           click, no overlay (hold 1s opens, v427). */
       }, true);
       document.addEventListener('keydown', function(e) {
         if ((e.key === 'Escape' || e.key === 'Esc') && cbtCloseBadgeZoom()) {
@@ -12672,7 +12730,7 @@
         if (!e.target || !e.target.closest) return;
         var hit = e.target.closest('.cbt-native-badge-photo, .cbt-native-assoc-name');
         if (hit && cbtBadgeZoomLogin(e.target) && !hit.title) {
-          hit.title = 'View photo';
+          hit.title = 'Hold to view photo';
         }
       });
     }
