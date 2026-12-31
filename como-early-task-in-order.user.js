@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.420
+// @version      23.9.419
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399GL'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399GK'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399GL', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.420');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399GK', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.419');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -1031,53 +1031,35 @@
     .cbt-native-assoc-row > .cbt-col-progress [class*="bar"] {
       flex-shrink: 1 !important; min-width: 0 !important;
     }
-    /* v23.9.420: expand the divider for real (user
-       Dec 30, 2026 8:16pm: no difference in v419, live
-       split stayed 66/34 — tagging missed/overridden).
-       Tasks 74% / Batcher Timers + Utilization +
-       Problem Solve + Partially Batched 26%, forced
-       flex-basis/width/max-width !important plus inline
-       !important from cbtExpandTasksColumn, any zoom. */
+    /* v23.9.419: expand the divider between the Tasks
+       side and the Batcher Timers / Utilization side
+       (user Dec 30, 2026 8:07pm: expand the Tasks
+       line, the other side may decrease, Progress bar
+       shows fully). Tasks 72% / right side 28% at any
+       zoom/screen; in-row proportions and the never-
+       close gap are untouched, the whole row is wider
+       so the whole Progress bar/badge fits inside. */
     .cbt-page-split-row {
       display: flex !important; flex-wrap: nowrap !important;
       width: 100% !important; max-width: 100% !important;
       box-sizing: border-box !important;
     }
     .cbt-page-tasks-col {
-      flex: 0 0 74% !important; flex-basis: 74% !important;
-      width: 74% !important; max-width: 74% !important;
-      min-width: 0 !important; box-sizing: border-box !important;
+      flex: 0 1 72% !important; width: 72% !important;
+      max-width: 72% !important; min-width: 0 !important;
+      box-sizing: border-box !important;
     }
     .cbt-page-side-col {
-      flex: 0 0 26% !important; flex-basis: 26% !important;
-      width: 26% !important; max-width: 26% !important;
-      min-width: 0 !important; box-sizing: border-box !important;
-      overflow-wrap: break-word !important;
+      flex: 0 1 28% !important; width: 28% !important;
+      max-width: 28% !important; min-width: 0 !important;
+      box-sizing: border-box !important;
     }
-    /* Shrunk right side stays readable, nothing spills. */
-    .cbt-page-side-col * {
-      max-width: 100% !important; box-sizing: border-box !important;
-    }
-    .cbt-page-side-col table { width: 100% !important; }
+    /* Narrower right side: Batcher Timers stays readable. */
     .cbt-page-side-col #cbt-header {
       flex-wrap: wrap !important; padding: 12px 14px;
     }
     .cbt-page-side-col .cbt-stat-label { font-size: 10px; }
     .cbt-page-side-col .cbt-stat-card { padding: 10px 4px; }
-    /* v23.9.420: Progress badge full count (live: fixed
-       badge clipped its own count, e.g. 0/27) — auto
-       width, nowrap, never clipped; extra edge space. */
-    .cbt-native-assoc-row > .cbt-col-progress {
-      padding-right: clamp(16px, 1.6%, 28px) !important;
-      overflow: visible !important;
-    }
-    .cbt-native-assoc-row > .cbt-col-progress .badge,
-    .cbt-native-assoc-row > .cbt-col-progress [class*="badge"] {
-      width: auto !important; min-width: max-content !important;
-      max-width: none !important; flex: 0 0 auto !important;
-      white-space: nowrap !important; overflow: visible !important;
-      text-overflow: clip !important;
-    }
     /* Header titles full, aligned with the same shares. */
     .job-card-header.cbt-native-assoc-row > div {
       white-space: nowrap !important; overflow: visible !important;
@@ -4738,156 +4720,87 @@
       widths: widths, floors: floors };
   }
 
-  /* v23.9.420: page split plan mirroring the CSS above:
-     Tasks 74% / Batcher Timers + Utilization 26%. The
+  /* v23.9.419: page split plan mirroring the CSS above:
+     Tasks 72% / Batcher Timers + Utilization 28%. The
      Tasks width feeds cbtNativeColumnPlan so the whole
      Progress bar/badge inner width at the expanded
      divider is executable/testable at any page width
      (zoom out = wider CSS page, zoom in = narrower). */
   function cbtPageColumnPlan(pageWidth) {
     var W = Math.max(0, Number(pageWidth) || 0);
-    var tasksWidth = W * 0.74;
-    var sideWidth = W * 0.26;
+    var tasksWidth = W * 0.72;
+    var sideWidth = W * 0.28;
     var row = (typeof cbtNativeColumnPlan === 'function')
       ? cbtNativeColumnPlan(tasksWidth) : null;
-    return { pageWidth: W, tasksShare: 74, sideShare: 26,
+    return { pageWidth: W, tasksShare: 72, sideShare: 28,
       tasksWidth: tasksWidth, sideWidth: sideWidth,
       progressInner: row ? row.progressInner : 0,
       progressWidth: row ? row.widths.progress : 0,
       gap: row ? row.gap : 0, row: row };
   }
 
-  /* v23.9.420: tag + force the two page columns.
-     v419 missed live (split stayed 66/34): it anchored
-     on the job-cards container (which can hold both
-     sides) and required Bootstrap col- children.
-     Now: anchor on a real job-card / header and on
-     <utilization> / panel, score EVERY common-ancestor
-     sibling pair (row parent, col- children, live rects
-     side-by-side, exactly-two kids), tag the best pair
-     whatever its classes, clear stale tags elsewhere,
-     and force inline flex-basis/width/max-width
-     !important 74/26 so host CSS cannot override.
-     Idempotent: steady state zero writes. Runs on the
-     existing injectAllTimers pass; no new interval. */
+  /* v23.9.419: tag the two page columns so the CSS split
+     above moves the divider right. Finds the column
+     holding <utilization> (Batcher Timers panel mounts
+     in the same column) and the column holding the
+     job-cards container, then their common ancestor's
+     direct children. Idempotent: class added once,
+     zero writes when already tagged; runs on the
+     existing injectAllTimers pass, so Angular column
+     replacement is re-tagged within one scan and no
+     new interval/observer/fetch is added. No-ops when
+     either side is missing or both live in one column
+     (better native split than a guessed one). */
   function cbtExpandTasksColumn() {
     try {
       var util = document.querySelector('utilization.dashboard-utilization') ||
-                 document.querySelector('utilization') ||
-                 document.querySelector('#cbt-panel');
-      var cards = document.querySelector('job-card') ||
-                  document.querySelector('div.row.job-card-header');
-      if (!cards) {
-        var cont = document.querySelector('div.container-fluid.job-cards');
-        if (cont && !(util && cont.contains && cont.contains(util))) cards = cont;
-      }
+                 document.querySelector('utilization');
+      var cards = document.querySelector('div.container-fluid.job-cards') ||
+                  document.querySelector('job-card');
       if (!util || !cards || util === cards) return false;
-      if (cards.contains && cards.contains(util)) return false;
-      if (util.contains && util.contains(cards)) return false;
-      function chain(el) {
-        var out = [], n = el;
-        while (n && n.nodeType !== 9) { out.push(n); n = n.parentNode; }
-        return out;
-      }
-      function rect(el) {
-        try {
-          var r = el.getBoundingClientRect && el.getBoundingClientRect();
-          return (r && r.width > 0) ? r : null;
-        } catch (eRect) { return null; }
-      }
-      function hasCls(el, re) { return re.test((el && el.className) || ''); }
-      var cardsChain = chain(cards), utilChain = chain(util);
-      var best = null;
-      for (var i = 1; i < cardsChain.length; i++) {
-        var parent = cardsChain[i], cardsChild = cardsChain[i - 1];
-        var j = utilChain.indexOf(parent);
-        if (j < 1) continue;
-        var sideChild = utilChain[j - 1];
-        if (!sideChild || sideChild === cardsChild) continue;
-        if (cardsChild.contains && cardsChild.contains(util)) continue;
-        if (sideChild.contains && sideChild.contains(cards)) continue;
-        var kids = parent.children ? Array.from(parent.children) : [];
-        var score = 0;
-        if (hasCls(parent, /(^|\s)row(\s|$)/)) score += 50;
-        if (hasCls(cardsChild, /col-/)) score += 25;
-        if (hasCls(sideChild, /col-/)) score += 25;
-        if (kids.length === 2) score += 20;
-        var rc = rect(cardsChild), rs = rect(sideChild), rp = rect(parent);
-        if (rc && rs) {
-          /* Live geometry is decisive: must sit side by
-             side, Tasks left of the right side. This also
-             rejects same-column vertical siblings. */
-          if (!(rc.left < rs.left)) continue;
-          if (rc.width < 150 || rs.width < 120) continue;
-          var vOverlap = Math.min(rc.bottom, rs.bottom) -
-                         Math.max(rc.top, rs.top);
-          if (vOverlap <= 0) continue;
-          score += 60;
-          if (rp && Math.abs((rc.width + rs.width) - rp.width) <= rp.width * 0.12) score += 20;
-          if (rp && rp.width > 0 && rc.width / rp.width > 0.45 &&
-              rc.width / rp.width < 0.85) score += 10;
-        } else if (score < 45) {
-          /* No geometry (fake DOM / hidden): only trust
-             row/col-/two-kid structure, never a guess. */
-          continue;
+      var utilChain = [], node = util;
+      while (node) { utilChain.push(node); node = node.parentNode; }
+      var common = null, cardsChild = null;
+      node = cards;
+      while (node && node.parentNode) {
+        if (utilChain.indexOf(node.parentNode) >= 0) {
+          common = node.parentNode; cardsChild = node; break;
         }
-        /* Prefer the outermost strong pair (page columns,
-           not inner wrappers): shallower = bigger bonus. */
-        score += Math.max(0, 30 - i * 3);
-        if (!best || score > best.score) {
-          best = { score: score, parent: parent,
-                   cardsChild: cardsChild, sideChild: sideChild };
-        }
+        node = node.parentNode;
       }
-      if (!best) return false;
-      var tasksCol = best.cardsChild, sideCol = best.sideChild;
-      /* Clear stale tags from a wrong earlier ancestor. */
-      ['cbt-page-tasks-col', 'cbt-page-side-col'].forEach(function(cls) {
-        var tagged = document.querySelectorAll ?
-          document.querySelectorAll('.' + cls) : [];
-        Array.from(tagged || []).forEach(function(el) {
-          var keep = (cls === 'cbt-page-tasks-col') ? tasksCol : sideCol;
-          if (el !== keep && el.classList) el.classList.remove(cls);
-        });
-      });
-      if (sideCol.classList.contains('cbt-page-tasks-col')) {
-        sideCol.classList.remove('cbt-page-tasks-col');
+      if (!common || !cardsChild) return false;
+      var sideChild = util;
+      while (sideChild && sideChild.parentNode !== common) {
+        sideChild = sideChild.parentNode;
       }
-      if (tasksCol.classList.contains('cbt-page-side-col')) {
-        tasksCol.classList.remove('cbt-page-side-col');
+      if (!sideChild || sideChild === cardsChild) return false;
+      /* Only real Bootstrap page columns get the split:
+         if Tasks and Utilization ever share one column,
+         their common children are the container/element
+         themselves (no col- class) and tagging them
+         would squeeze Utilization beside the tasks. */
+      if (!/col-/.test(cardsChild.className || '') ||
+          !/col-/.test(sideChild.className || '')) return false;
+      if (cardsChild.contains && cardsChild.contains(util)) return false;
+      if (sideChild.contains && sideChild.contains(cards)) return false;
+      if (sideChild.classList.contains('cbt-page-tasks-col')) {
+        sideChild.classList.remove('cbt-page-tasks-col');
       }
-      if (!tasksCol.classList.contains('cbt-page-tasks-col')) {
-        tasksCol.classList.add('cbt-page-tasks-col');
+      if (cardsChild.classList.contains('cbt-page-side-col')) {
+        cardsChild.classList.remove('cbt-page-side-col');
       }
-      if (!sideCol.classList.contains('cbt-page-side-col')) {
-        sideCol.classList.add('cbt-page-side-col');
+      if (!cardsChild.classList.contains('cbt-page-tasks-col')) {
+        cardsChild.classList.add('cbt-page-tasks-col');
       }
-      var pkids = best.parent.children ? Array.from(best.parent.children) : [];
-      if (pkids.length === 2 && pkids.indexOf(tasksCol) >= 0 &&
-          pkids.indexOf(sideCol) >= 0 &&
-          !best.parent.classList.contains('cbt-page-split-row')) {
-        best.parent.classList.add('cbt-page-split-row');
+      if (!sideChild.classList.contains('cbt-page-side-col')) {
+        sideChild.classList.add('cbt-page-side-col');
       }
-      /* Force inline !important so host column CSS or a
-         later Angular style write cannot undo the split;
-         write only when a value actually differs. */
-      function force(el, pct) {
-        if (!el.style || !el.style.setProperty) return;
-        var want = { 'flex': '0 0 ' + pct, 'flex-basis': pct,
-                     'width': pct, 'max-width': pct,
-                     'min-width': '0', 'box-sizing': 'border-box' };
-        Object.keys(want).forEach(function(k) {
-          var cur = el.style.getPropertyValue ?
-            el.style.getPropertyValue(k) : '';
-          var pri = el.style.getPropertyPriority ?
-            el.style.getPropertyPriority(k) : '';
-          if (cur !== want[k] || pri !== 'important') {
-            el.style.setProperty(k, want[k], 'important');
-          }
-        });
+      var kids = common.children ? Array.from(common.children) : [];
+      if (kids.length === 2 &&
+          kids.indexOf(cardsChild) >= 0 && kids.indexOf(sideChild) >= 0 &&
+          !common.classList.contains('cbt-page-split-row')) {
+        common.classList.add('cbt-page-split-row');
       }
-      force(tasksCol, '74%');
-      force(sideCol, '26%');
       return true;
     } catch(eExpandTasks) { return false; }
   }
@@ -5466,7 +5379,7 @@
 
   function injectAllTimers() {
     if (!isDashboardView() || document.hidden) return;
-    /* v23.9.420: keep the expanded Tasks divider tagged
+    /* v23.9.419: keep the expanded Tasks divider tagged
        (idempotent, zero steady-state writes). */
     try { cbtExpandTasksColumn(); } catch(eExpandPass) {}
     _cbtSectionMemo = new WeakMap();
