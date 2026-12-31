@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.435
+// @version      23.9.436
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399GAA'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399GAB'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399GAA', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.435');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399GAB', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.436');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -20693,7 +20693,7 @@
 
     /* ---------------- data ---------------- */
     var cache = { at: 0, list: [], loading: null, hasLoaded: false,
-      upper: [], suffix3: null, suffix4: null };
+      upper: [], suffix3: null, suffix4: null, missingList: [] };
     /* v23.9.347: last-3/last-4 suffix index, built
        once per fetch, so an exact-ending search
        touches only its bucket instead of scanning
@@ -20727,11 +20727,36 @@
           var arr = Array.isArray(d) ? d : (d.packages || d.items || d.data || []);
           /* v343: sort once + uppercase ids once;
              search/suggestions reuse order. */
-          arr = arr.slice().sort(function(a,b){ return ((b&&b.lastModified)||0)-((a&&a.lastModified)||0); });
-          var _upper = arr.map(function(p){ return String((p&&p.scannableId)||'').toUpperCase(); });
+          /* v436 lag: skip the 10k sort when the API
+             already returns newest-first (checked in
+             one pass); missing candidates collected in
+             the same pass that uppercases ids, so the
+             Missing tab never scans 10k rows. */
+          var _sorted = true;
+          for (var _si = 1; _si < arr.length; _si++) {
+            if ((((arr[_si - 1] && arr[_si - 1].lastModified) || 0) <
+                ((arr[_si] && arr[_si].lastModified) || 0))) {
+              _sorted = false; break;
+            }
+          }
+          if (!_sorted) {
+            arr = arr.slice().sort(function(a,b){ return ((b&&b.lastModified)||0)-((a&&a.lastModified)||0); });
+          }
+          var _upper = new Array(arr.length);
+          var _missing = [];
+          for (var _ui = 0; _ui < arr.length; _ui++) {
+            var _p = arr[_ui];
+            _upper[_ui] = String((_p && _p.scannableId) || '')
+              .toUpperCase();
+            if (_p && _p.scannableId && (_p.missing === true ||
+                _p.status === 'MISSING' ||
+                _p.status === 'DAMAGED' ||
+                cbtTrkIsMissingPkg(_p))) _missing.push(_p);
+          }
           var _sfx = cbtTrkBuildSuffixIndex(_upper);
           cache = { at: Date.now(), list: arr, loading: null, hasLoaded: true,
-            upper: _upper, suffix3: _sfx.suffix3, suffix4: _sfx.suffix4 };
+            upper: _upper, suffix3: _sfx.suffix3, suffix4: _sfx.suffix4,
+            missingList: _missing };
           cbtTrkPersistSave(); /* v348 */
           return arr;
         })
@@ -20767,18 +20792,29 @@
           }
         }
       }
+      /* v436 lag: hoist cache identity + uppercase
+         array out of the 10k loop; touch the package
+         object only on a match. Order/caps unchanged. */
+      var _upper = (cache.list === _list && cache.upper)
+        ? cache.upper : null;
+      var _qlen = q.length;
       for (var _i = 0; _i < _list.length; _i++) {
         if (partial.length >= MAX_SHOW &&
             (_exactIdx || exact.length >= MAX_SHOW)) break;
         if (_exactIdx && _exactIdx[_i]) continue;
-        var p = _list[_i];
-        var id = (cache.list === _list && cache.upper[_i] != null) ? cache.upper[_i] : String((p && p.scannableId) || '').toUpperCase();
+        var id = _upper ? _upper[_i]
+          : String((_list[_i] &&
+              _list[_i].scannableId) || '').toUpperCase();
         if (!id) continue;
-        if (!_exactIdx &&
-            (id === q || id.slice(-q.length) === q)) {
-          if (exact.length < MAX_SHOW) exact.push(p);
+        if (!_exactIdx && id.length >= _qlen &&
+            id.slice(-_qlen) === q) {
+          if (exact.length < MAX_SHOW) exact.push(_list[_i]);
         }
-        else if (id.indexOf(q) !== -1) { if (partial.length < MAX_SHOW) partial.push(p); }
+        else if (id.indexOf(q) !== -1) {
+          if (partial.length < MAX_SHOW) {
+            partial.push(_list[_i]);
+          }
+        }
       }
       return { q: q, exact: exact, partial: partial };
     }
@@ -20829,8 +20865,15 @@
     function cbtTrkIsMissingPkg(p) {
       if (!p || !p.scannableId) return false;
       if (p.missing === true) return true;
-      var st = String(p.status || '').trim().toUpperCase();
-      return st === 'MISSING' || st === 'DAMAGED';
+      var st = p.status;
+      if (st === 'MISSING' || st === 'DAMAGED') return true;
+      /* v436 lag: only normalize statuses that could
+         match (no trim/uppercase for every package). */
+      if (!st || (st.length !== 7 && st.length !== 8)) {
+        return false;
+      }
+      var n = String(st).trim().toUpperCase();
+      return n === 'MISSING' || n === 'DAMAGED';
     }
     function cbtTrkMissingHourLoad(hourKey) {
       if (cbtTrkMissingHourState &&
@@ -20861,6 +20904,14 @@
         }
       } catch (eMissSave) {}
     }
+    /* v436 lag: memoized per list identity + clock
+       hour - button label, signature and html in one
+       open share a single compute instead of three
+       10k scans. A refreshed list is a new array, so
+       the memo can never go stale; a new hour misses
+       by hourKey and clears as before. */
+    var cbtTrkMissingMemo = { list: null, hour: '',
+      entries: null };
     function cbtTrkMissingThisHour(list, nowMs) {
       var now = Number(nowMs) || Date.now();
       var d = new Date(now);
@@ -20869,10 +20920,20 @@
       var hourEnd = hourStart + 60 * 60 * 1000;
       var hourKey = d.getFullYear() + '-' + (d.getMonth() + 1) +
         '-' + d.getDate() + '-' + d.getHours();
+      if (list && cbtTrkMissingMemo.list === list &&
+          cbtTrkMissingMemo.hour === hourKey &&
+          cbtTrkMissingMemo.entries) {
+        return cbtTrkMissingMemo.entries;
+      }
       var state = cbtTrkMissingHourLoad(hourKey);
       var changed = false;
       var current = {};
-      (list || []).forEach(function (p) {
+      /* Precomputed candidates for the loaded list;
+         any other list still scans (tests/external). */
+      var _src = (list && typeof cache !== 'undefined' &&
+          cache && cache.list === list && cache.missingList)
+        ? cache.missingList : (list || []);
+      _src.forEach(function (p) {
         if (!cbtTrkIsMissingPkg(p)) return;
         var id = String(p.scannableId);
         current[id] = p;
@@ -20904,22 +20965,28 @@
         return (state.seen[b].at || 0) - (state.seen[a].at || 0);
       });
       if (changed) cbtTrkMissingHourSave(state);
-      return ids.map(function (id) {
+      var entries = ids.map(function (id) {
         return { id: id, at: state.seen[id].at,
           status: state.seen[id].status || 'MISSING',
           location: state.seen[id].location || '',
           p: current[id] || null };
       });
+      if (list) {
+        cbtTrkMissingMemo = { list: list, hour: hourKey,
+          entries: entries };
+      }
+      return entries;
     }
-    function cbtTrkMissingSig(list) {
+    function cbtTrkMissingSig(list, entries) {
       try {
-        return cbtTrkMissingThisHour(list).map(function (e) {
-          return e.id + '@' + e.at;
-        }).join(',');
+        return (entries || cbtTrkMissingThisHour(list))
+          .map(function (e) {
+            return e.id + '@' + e.at;
+          }).join(',');
       } catch (eMissSig) { return ''; }
     }
-    function cbtTrkMissingHourHtml(list, nowMs) {
-      var entries = cbtTrkMissingThisHour(list, nowMs);
+    function cbtTrkMissingHourHtml(list, nowMs, entries) {
+      entries = entries || cbtTrkMissingThisHour(list, nowMs);
       var html = '<div class="cbt-trk-misshour">' +
         '<div class="cbt-trk-misshour-hd">Missing bags ' +
         'this hour' + (entries.length
@@ -20952,17 +21019,24 @@
     /* v433: button label carries the live count;
        sync is cheap (already-loaded list) and only
        writes when the label changed. */
-    function cbtTrkMissingBtnLabel(list, nowMs) {
+    function cbtTrkMissingBtnLabel(list, nowMs, entries) {
       var n = 0;
-      try { n = cbtTrkMissingThisHour(list || cache.list, nowMs).length; }
-      catch (eMissBtn) { n = 0; }
+      try {
+        n = (entries ||
+          cbtTrkMissingThisHour(list || cache.list, nowMs))
+          .length;
+      } catch (eMissBtn) { n = 0; }
       return 'Missing bags this hour (' + n + ')';
     }
-    function cbtTrkSyncMissingBtn() {
+    var cbtTrkMissBtnEl = null;
+    function cbtTrkSyncMissingBtn(entries) {
       if (!panel) return;
-      var btn = panel.querySelector('.cbt-trk-missbtn');
+      var btn = cbtTrkMissBtnEl ||
+        panel.querySelector('.cbt-trk-missbtn');
       if (!btn) return;
-      var label = cbtTrkMissingBtnLabel(cache.list);
+      cbtTrkMissBtnEl = btn;
+      var label = cbtTrkMissingBtnLabel(cache.list, null,
+        entries);
       if (btn.textContent !== label) btn.textContent = label;
     }
     /* v433: missing-bags view inside the same fixed
@@ -20987,16 +21061,27 @@
       cbtTrkView = 'missing';
       cbtTrkSyncAssocVisibility();
       cbtTrkSyncTabVisibility();
-      cbtTrkSyncMissingBtn();
-      /* Always paint the kept snapshot / waiting
-         text; signature is namespaced per tab so a
-         stale list signature can never skip it. */
-      body._cbtTrkSig = 'missing|' +
-        cbtTrkMissingSig(cache.list);
-      body.innerHTML = '<div class="cbt-trk-listwrap">' +
-        '<div class="cbt-trk-sec" aria-hidden="true">&nbsp;</div>' +
-        cbtTrkMissingHourHtml(cache.list) + '</div>';
-      body.scrollTop = 0;
+      /* v436 (user Dec 31, 2026 1:32pm): Missing
+         shows ONLY heading + waiting/rows - never a
+         previous tab's results. Clear the body first
+         (package rows gone), associate rows hard-
+         hidden by the tab class, then paint. One
+         missing compute feeds button+sig+html; an
+         unchanged signature skips the repaint. */
+      var _entries = cbtTrkMissingThisHour(cache.list);
+      cbtTrkSyncMissingBtn(_entries);
+      var _sig = 'missing|' +
+        cbtTrkMissingSig(cache.list, _entries);
+      if (body._cbtTrkSig !== _sig ||
+          body.innerHTML.indexOf('cbt-trk-misshour') < 0) {
+        body.innerHTML = '';
+        body._cbtTrkSig = _sig;
+        body.innerHTML = '<div class="cbt-trk-listwrap">' +
+          '<div class="cbt-trk-sec" aria-hidden="true">&nbsp;</div>' +
+          cbtTrkMissingHourHtml(cache.list, null, _entries) +
+          '</div>';
+        body.scrollTop = 0;
+      }
       cbtTrkScheduleAutoRefresh();
     }
     function cbtTrkShowPkgSuggestions() {
@@ -21031,14 +21116,16 @@
         var _next = { q: '',
           exact: cbtTrkSuggestions(list), partial: [],
           listLength: list.length, suggest: true };
+        /* v436 lag: signature is the suggestion rows
+           only - a missing-set change updates the
+           button count, never repaints these rows. */
         var _sig = _next.exact.map(function (p) {
           return p.scannableId;
-        }).join(',') + '|miss:' + cbtTrkMissingSig(list);
+        }).join(',');
         var _cur = cbtTrkResults && cbtTrkResults.suggest
           ? cbtTrkResults.exact.map(function (p) {
               return p.scannableId;
-            }).join(',') + '|miss:' +
-            cbtTrkMissingSig(cache.list) : null;
+            }).join(',') : null;
         cbtTrkResults = _next;
         cbtTrkSyncMissingBtn();
         if (_sig !== _cur) {
@@ -21620,7 +21707,8 @@
           cache = { at: blob.at, list: blob.pkgs,
             loading: null, hasLoaded: true,
             upper: upper, suffix3: sfx.suffix3,
-            suffix4: sfx.suffix4 };
+            suffix4: sfx.suffix4,
+            missingList: blob.pkgs.filter(cbtTrkIsMissingPkg) };
         }
         if (blob.p1h) {
           try {
@@ -22722,6 +22810,15 @@
        the body via assocactive - the Dec 31 bug). */
     '#' + PANEL_ID + ':not(.cbt-trk-assocactive)' +
       ' .cbt-trk-ares{display:none}' +
+    /* v436: hard per-tab hide - associate rows can
+       never show on LAST 4 / Missing (even at 0
+       missing, body is heading+waiting only), and
+       the body can never stay hidden on Missing. */
+    '#' + PANEL_ID + '.cbt-trk-tab-package .cbt-trk-ares,' +
+    '#' + PANEL_ID + '.cbt-trk-tab-missing .cbt-trk-ares' +
+      '{display:none!important}' +
+    '#' + PANEL_ID + '.cbt-trk-tab-missing .cbt-trk-body' +
+      '{display:flex!important}' +
     /* v23.9.321: associate suggestions look exactly
        like package suggestions (user Dec 26, 2026
        1:35pm smi screenshot: row faint, huge black
@@ -23796,6 +23893,15 @@
     var _cbtTrkAssocSig = null;
     function cbtTrkRenderAssoc() {
       if (!aRes || !aInput) return;
+      /* v436 lag: off the associate tab this was a
+         full batching scan + P-1-H ensure + preload
+         on every refresh/P-1-H completion, painting
+         rows nobody could see. Kept rows stay as
+         left; ShowAssocTab renders fresh on return. */
+      if (cbtTrkActiveTab !== 'assoc') {
+        cbtTrkSyncTabVisibility();
+        return;
+      }
       var _html = cbtTrkAssocHtml(aInput.value);
       /* v343: skip DOM replacement when unchanged
          (P-1-H completions re-rendered all rows).
@@ -23820,6 +23926,18 @@
         !!(aRes && aRes.innerHTML);
       panel.classList.toggle('cbt-trk-assocactive',
         _assocOn);
+      /* v436: explicit tab class drives the hard
+         CSS hide above, whatever else toggles. */
+      panel.classList.toggle('cbt-trk-tab-package',
+        cbtTrkActiveTab === 'package');
+      panel.classList.toggle('cbt-trk-tab-assoc',
+        cbtTrkActiveTab === 'assoc');
+      panel.classList.toggle('cbt-trk-tab-missing',
+        cbtTrkActiveTab === 'missing');
+      if (aRes && aRes.setAttribute) {
+        aRes.setAttribute('aria-hidden',
+          _assocOn ? 'false' : 'true');
+      }
     }
     function cbtTrkRestoreSavedPkg() {
       if (!cbtTrkSavedPkg) return;
@@ -23832,6 +23950,14 @@
        restore as left; LAST 4 + missing untouched. */
     function cbtTrkShowAssocTab() {
       if (!panel || !body) return;
+      /* v436 lag: focus then click both fire this -
+         already on the associate tab with rows kept,
+         the second call is a no-op (typing and
+         P-1-H completions still render directly). */
+      if (cbtTrkActiveTab === 'assoc' &&
+          cbtTrkView === 'list' && aRes && aRes.innerHTML) {
+        return;
+      }
       cbtTrkRestoreSavedPkg();
       cbtTrkCloseItemPop();
       cbtTrkSetWide(false);
@@ -24911,12 +25037,15 @@
           var _mwrap = body.querySelector ?
             body.querySelector('.cbt-trk-listwrap') : null;
           var _mkeep = _mwrap ? _mwrap.scrollTop : 0;
-          var _msig = 'missing|' + cbtTrkMissingSig(list);
+          var _mentries = cbtTrkMissingThisHour(list);
+          var _msig = 'missing|' +
+            cbtTrkMissingSig(list, _mentries);
           if (body._cbtTrkSig !== _msig) {
             body._cbtTrkSig = _msig;
             body.innerHTML = '<div class="cbt-trk-listwrap">' +
               '<div class="cbt-trk-sec" aria-hidden="true">&nbsp;</div>' +
-              cbtTrkMissingHourHtml(list) + '</div>';
+              cbtTrkMissingHourHtml(list, null, _mentries) +
+              '</div>';
             var _mwrap2 = body.querySelector ?
               body.querySelector('.cbt-trk-listwrap') : null;
             if (_mwrap2 && _mkeep) _mwrap2.scrollTop = _mkeep;
@@ -24956,7 +25085,7 @@
           cbtTrkResults = { q: '',
             exact: cbtTrkSuggestions(list), partial: [],
             listLength: list.length, suggest: true };
-          var _sig2 = 'package|suggest|' + cbtTrkResults.exact.map(function(p){return p.scannableId+'@'+(p.lastModified||0);}).join(',') + '|miss:' + cbtTrkMissingSig(list);
+          var _sig2 = 'package|suggest|' + cbtTrkResults.exact.map(function(p){return p.scannableId+'@'+(p.lastModified||0);}).join(',');
           if (body._cbtTrkSig !== _sig2) { body._cbtTrkSig = _sig2; body.innerHTML = cbtTrkListHtml(cbtTrkResults); cbtTrkPreloadResults(cbtTrkResults); }
           var swrap2 = body.querySelector ?
             body.querySelector('.cbt-trk-listwrap') : null;
@@ -25769,10 +25898,22 @@
       cbtTrkScheduleAutoRefresh();
       cbtTrkSyncMissingBtn();
       if (cbtTrkResults) {
-        body._cbtTrkSig = null;
-        body.innerHTML = cbtTrkListHtml(cbtTrkResults);
-        body.scrollTop = 0;
-        cbtTrkPreloadResults(cbtTrkResults);
+        /* v436 lag: repaint + preload only when the
+           body is not already showing these results
+           (tab round-trip LAST->assoc->LAST repaints
+           once, focus+click never repaints twice). */
+        var _psig = 'package|' + (cbtTrkResults.q || '') +
+          '|' + (cbtTrkResults.exact || []).concat(
+            cbtTrkResults.partial || []).map(function (p) {
+              return p.scannableId;
+            }).join(',');
+        if (body._cbtTrkSig !== _psig ||
+            !body.innerHTML) {
+          body._cbtTrkSig = _psig;
+          body.innerHTML = cbtTrkListHtml(cbtTrkResults);
+          body.scrollTop = 0;
+          cbtTrkPreloadResults(cbtTrkResults);
+        }
         if (!input.value && cbtTrkPkgSuggest) {
           cbtTrkShowPkgSuggestions();
         }
