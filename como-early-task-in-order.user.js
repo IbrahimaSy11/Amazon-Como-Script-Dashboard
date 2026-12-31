@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.427
+// @version      23.9.428
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399GS'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399GT'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399GS', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.427');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399GT', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.428');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -955,11 +955,16 @@
        v23.9.427 (user Dec 30, 2026 9:16pm screenshot):
        card restyled to match the Batcher Timers panel
        (navy gradient, blue border/glow, accent bar),
-       no X, username bigger, hold name 1s to open. */
+       no X, username bigger, hold name 1s to open.
+       v23.9.428 (user Dec 30, 2026 9:20pm): hold the
+       photo too, not just the username — photo and
+       name both show. The photo must not start a
+       native image drag while held. */
     .cbt-native-assoc-cell:not(.cbt-native-assoc-label-cell) .cbt-native-assoc-name,
     img.cbt-native-badge-photo {
       cursor: pointer; user-select: none;
       -webkit-user-select: none; -webkit-touch-callout: none;
+      -webkit-user-drag: none;
     }
     #cbt-badge-zoom-overlay {
       position: fixed; inset: 0; z-index: 2147483000;
@@ -5197,6 +5202,7 @@
         if (slot.getAttribute('fetchpriority') !== 'low') slot.setAttribute('fetchpriority', 'low');
         if (slot.getAttribute('width') !== '40') slot.setAttribute('width', '40');
         if (slot.getAttribute('height') !== '40') slot.setAttribute('height', '40');
+        if (slot.getAttribute('draggable') !== 'false') slot.setAttribute('draggable', 'false');
         if (slot.getAttribute('alt') !== '') slot.setAttribute('alt', '');
         if (slot.dataset.cbtBadgeLogin !== login) slot.dataset.cbtBadgeLogin = login;
         if (slot.dataset.cbtBadgeSrc !== src) slot.dataset.cbtBadgeSrc = src;
@@ -12600,8 +12606,14 @@
        (user Dec 30, 2026 9:05pm).
        v23.9.427 (user Dec 30, 2026 9:16pm): hold the
        name/photo for one second to open; a short click
-       stays normal (native row click, no overlay), so
-       nothing is prevented on press. The click that
+       stays normal (native row click, no overlay).
+       v23.9.428 (user Dec 30, 2026 9:20pm): hold on
+       the photo itself too, not just the username —
+       both open the card showing photo and name, and
+       the photo press is drag-proofed below so a
+       native image drag cannot cancel the hold; only
+       that press default is prevented, the click
+       still fires. The click that
        follows a completed hold is swallowed once, so
        releasing does not close the card or open the
        task. Only the name/photo inside a real-login
@@ -12668,6 +12680,14 @@
         if (e.isPrimary === false) return;
         var login = cbtBadgeZoomLogin(e.target);
         if (!login) return;
+        if (e.target.closest('.cbt-native-badge-photo')) {
+          /* Hold on the photo itself (v428): stop the
+             native image drag/selection that would
+             cancel the hold. preventDefault on press
+             does not stop the click, so a short click
+             on the photo stays normal. */
+          e.preventDefault();
+        }
         cbtCancelBadgeHold();
         _cbtBadgeHold = { login: login, pointerId: e.pointerId,
           x: e.clientX || 0, y: e.clientY || 0 };
@@ -12690,6 +12710,14 @@
       }, true);
       document.addEventListener('pointerup', cbtCancelBadgeHold, true);
       document.addEventListener('pointercancel', cbtCancelBadgeHold, true);
+      document.addEventListener('dragstart', function(e) {
+        /* Holding the photo/name must never become a
+           native drag (v428). */
+        if (cbtBadgeZoomLogin(e.target)) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      }, true);
       document.addEventListener('contextmenu', function(e) {
         /* Long-press must not pop the browser menu over
            the name/photo while the hold is running. */
