@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.438
+// @version      23.9.440
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399GAD'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399GAF'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399GAD', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.438');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399GAF', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.440');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -20853,7 +20853,7 @@
        exact bag IDs resolve via the existing probe,
        unresolved warnings show an honest task row.
        v438: checkbox next to each row, double-click
-       toggles printed/resolved/found/in-cart; checked
+       toggles printed/resolve/in-cart; checked
        persists in the hour snapshot, clears next
        hour; total count unchanged by checked. */
     var CBT_TRK_MISSING_HOUR_KEY = 'cbt_trk_missing_hour_v1';
@@ -21268,8 +21268,10 @@
     }
     /* v438 (user Dec 31, 2026 2:45pm): checkbox next
        to each missing row. Double-click toggles
-       checked = printed / resolved / found / put in
+       checked = printed / resolve / put in
        the cart; double-click again undoes. Single
+       v440 (user Dec 31, 2026 2:49pm): badge says
+       RESOLVE; heading '✓ n RESOLVE'.
        click on the checkbox does nothing (never opens
        detail). Checked persists in the hour snapshot
        (GM storage) and clears at the new hour with
@@ -21318,11 +21320,11 @@
     function cbtTrkMissingHourHtml(list, nowMs, entries) {
       entries = entries || cbtTrkMissingThisHour(list, nowMs);
       var total = cbtTrkMissingTotal(entries);
-      var found = cbtTrkMissingResolvedTotal(entries);
+      var resolved = cbtTrkMissingResolvedTotal(entries);
       var html = '<div class="cbt-trk-misshour">' +
         '<div class="cbt-trk-misshour-hd">Missing bags ' +
         'this hour' + (total ? ' (' + total + ')' : '') +
-        (found ? ' · ✓ ' + found + ' found' : '') +
+        (resolved ? ' · ✓ ' + resolved + ' RESOLVE' : '') +
         '</div>';
       if (!entries.length) {
         html += '<div class="cbt-trk-misshour-wait">' +
@@ -21338,11 +21340,11 @@
               (e.checked ? 'true' : 'false') +
               '" tabindex="0" data-a="missing-check" ' +
               'data-key="' + cbtTrkEsc(e.id) +
-              '" title="Double-click: printed / resolved' +
-              ' / found / in cart">✓</span>';
+              '" title="Double-click: printed / resolve' +
+              ' / in cart">✓</span>';
             var badge = e.checked
-              ? '<span class="cbt-trk-badge b-found">' +
-                'FOUND</span>'
+              ? '<span class="cbt-trk-badge b-resolve">' +
+                'RESOLVE</span>'
               : '<span class="cbt-trk-badge b-mis">' +
                 cbtTrkEsc(e.status) + '</span>';
             var doneCls = e.checked
@@ -23173,18 +23175,23 @@
        (data auto-refreshes). Inputs get
        padding-right so typed text never goes
        under the inside text; outer bar length/
-       edges still match exactly. */
+       edges still match exactly.
+       v439: that inside writing bigger (user
+       Dec 31, 2026 2:46pm) - 12px -> 15px
+       semibold both bars, padding-right widened
+       to match so nothing overlaps/clips. */
     '#' + PANEL_ID + ' .cbt-trk-prow,' +
       '#' + PANEL_ID + ' .cbt-trk-arow{position:relative}' +
     '#' + PANEL_ID + ' .cbt-trk-barmeta{position:absolute;' +
       'right:12px;top:50%;transform:translateY(-50%);' +
-      'font-size:12px;color:var(--trk-muted);' +
+      'font-size:15px;font-weight:600;' +
+      'color:var(--trk-muted);' +
       'letter-spacing:normal;white-space:nowrap;' +
       'pointer-events:none}' +
     '#' + PANEL_ID + ' .cbt-trk-prow input.cbt-trk-q{' +
-      'padding-right:238px}' +
+      'padding-right:302px}' +
     '#' + PANEL_ID + ' .cbt-trk-arow input.cbt-trk-q{' +
-      'padding-right:182px}' +
+      'padding-right:232px}' +
     /* v23.9.305: second search bar (associate name)
        below the package bar, same input style/size;
        results scroll in their own capped area so
@@ -23409,7 +23416,7 @@
       'font-size:12px;color:var(--trk-muted);' +
       'font-family:inherit;letter-spacing:0}' +
     /* v438: missing-row checkbox, double-click only.
-       Checked = green box, white check, FOUND badge,
+       Checked = green box, white check, RESOLVE badge,
        label struck through but still readable. */
     '#' + PANEL_ID + ' .cbt-trk-misscheck{flex:0 0 auto;' +
       'width:22px;height:22px;border-radius:6px;' +
@@ -23470,7 +23477,7 @@
       'border-radius:4px;padding:1px 6px;margin-right:4px}' +
     '#' + PANEL_ID + ' .b-ok{background:var(--trk-ok-bg);color:var(--trk-ok-text)}' +
     '#' + PANEL_ID + ' .b-mis{background:var(--trk-mis-bg);color:var(--trk-mis-text)}' +
-    '#' + PANEL_ID + ' .b-found{background:var(--trk-ok-bg);color:var(--trk-ok-text)}' +
+    '#' + PANEL_ID + ' .b-resolve{background:var(--trk-ok-bg);color:var(--trk-ok-text)}' +
     '#' + PANEL_ID + ' .b-st{background:var(--trk-st-bg);color:var(--trk-st-text)}' +
     '#' + PANEL_ID + ' .cbt-trk-acts{margin-top:8px;display:flex;gap:6px;flex-wrap:wrap}' +
     '#' + PANEL_ID + ' .cbt-trk-acts button{font-size:12px;padding:5px 9px;border-radius:6px}' +
