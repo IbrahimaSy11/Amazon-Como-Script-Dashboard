@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.417
+// @version      23.9.418
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399GI'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399GJ'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399GI', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.417');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399GJ', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.418');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -876,7 +876,7 @@
          never a measured px width. Floor keeps the title/
          time full zoomed in. */
       flex: 0 1 10% !important; width: 10% !important;
-      min-width: min(92px, 12.5%) !important;
+      min-width: min(84px, 12%) !important;
       max-width: 100% !important;
       float: left; position: relative; z-index: 1; overflow: visible;
       display: flex; align-items: center; justify-content: center;
@@ -989,34 +989,54 @@
        label in cbtTagNativeColumns. */
     /* v23.9.417: Id/Destination/Cart/s/Driver shrink so
        Progress gets 20.5% and the whole bar shows. */
+    /* v23.9.418: Id/Destination/Driver shrink further so
+       Progress gets 24.5% — track line both sides of the
+       label+badge like the user's second image (Dec 30,
+       2026 7:29pm). Shares still sum to 100. */
     .cbt-native-assoc-row > .cbt-col-id {
-      flex: 0 1 6% !important; min-width: min(36px, 5%) !important;
+      flex: 0 1 5.5% !important; min-width: min(28px, 4.5%) !important;
     }
     .cbt-native-assoc-row > .cbt-col-destination {
-      flex: 0 1 7% !important; min-width: min(40px, 6%) !important;
+      flex: 0 1 6.5% !important; min-width: min(32px, 5.5%) !important;
     }
     .cbt-native-assoc-row > .cbt-col-cart {
-      flex: 0 1 6.5% !important; min-width: min(32px, 5%) !important;
+      flex: 0 1 6.5% !important; min-width: min(28px, 5%) !important;
     }
+    /* v23.9.418: Batch/Time Left floors trimmed a little
+       (text still full) so floors+gaps fit with the
+       wider Progress track. */
     .cbt-native-assoc-row > .cbt-col-batch {
-      flex: 0 1 11.5% !important; min-width: min(108px, 14%) !important;
+      flex: 0 1 11.5% !important; min-width: min(96px, 13%) !important;
       white-space: nowrap !important; overflow: visible !important;
     }
     .cbt-native-assoc-row > .etf-col-cell {
       flex: 0 1 11% !important; width: 11% !important;
-      min-width: min(92px, 12.5%) !important; max-width: 100% !important;
+      min-width: min(84px, 12%) !important; max-width: 100% !important;
       box-sizing: border-box !important;
     }
     .cbt-native-assoc-row > .cbt-col-driver {
-      flex: 0 1 11.5% !important; min-width: min(48px, 8%) !important;
+      flex: 0 1 8.5% !important; min-width: min(36px, 7%) !important;
       overflow: visible !important;
     }
     /* v23.9.417: whole Progress bar fully inside the row
        (user Dec 30, 2026 7:24pm: badge clipped at edge).
        Wider 20.5% share, 176px floor, right padding, and
        inner bar/label/badge constrained to the cell. */
+    /* v23.9.418: see the line like the second image (user
+       Dec 30, 2026 7:29pm) — full track line left AND
+       right of BATCHING/CREATED + badge. v417 inner rules
+       let segments shrink to min-width 0 (line vanished)
+       and forced every direct child to width 100%
+       (sibling pieces overflowed, badge clipped).
+       Progress 24.5% share, 216px floor; track segments
+       keep min-width min(28px,14%) and grow into the free
+       space either side; a native progress-bar fill
+       keeps its own % (shrink only, no grow); container
+       full cell width so gray track reaches inside the
+       right padding; badge flex none + nowrap, never
+       clipped. */
     .cbt-native-assoc-row > .cbt-col-progress {
-      flex: 0 1 20.5% !important; min-width: min(176px, 21%) !important;
+      flex: 0 1 24.5% !important; min-width: min(216px, 25%) !important;
       box-sizing: border-box !important;
       padding-right: clamp(12px, 1.2%, 20px) !important;
       overflow: visible !important;
@@ -1025,11 +1045,25 @@
       max-width: 100% !important; box-sizing: border-box !important;
     }
     .cbt-native-assoc-row > .cbt-col-progress > * {
-      width: 100% !important; min-width: 0 !important;
+      max-width: 100% !important; min-width: 0 !important;
     }
-    .cbt-native-assoc-row > .cbt-col-progress [class*="progress"],
-    .cbt-native-assoc-row > .cbt-col-progress [class*="bar"] {
-      flex-shrink: 1 !important; min-width: 0 !important;
+    .cbt-native-assoc-row > .cbt-col-progress > *:only-child {
+      width: 100% !important;
+    }
+    .cbt-native-assoc-row > .cbt-col-progress [class*="progress"]:not([class*="bar"]) {
+      width: 100% !important; max-width: 100% !important;
+      min-width: 0 !important;
+    }
+    .cbt-native-assoc-row > .cbt-col-progress [class*="bar"]:not([class*="progress-bar"]) {
+      flex: 1 1 auto !important;
+      min-width: min(28px, 14%) !important; max-width: 100% !important;
+    }
+    .cbt-native-assoc-row > .cbt-col-progress [class*="progress-bar"] {
+      flex-shrink: 1 !important;
+      min-width: min(28px, 14%) !important; max-width: 100% !important;
+    }
+    .cbt-native-assoc-row > .cbt-col-progress [class*="badge"] {
+      flex: 0 0 auto !important; white-space: nowrap !important;
     }
     /* Header titles full, aligned with the same shares. */
     .job-card-header.cbt-native-assoc-row > div {
@@ -4610,7 +4644,7 @@
       if (!force && _cbtDueWidthPx && current === _cbtDueWidthPx) return;
       _cbtDueWidthPx = '10%';
       [['flex', '0 1 10%'], ['width', '10%'],
-       ['min-width', 'min(92px, 12.5%)'],
+       ['min-width', 'min(84px, 12%)'],
        ['max-width', '100%']].forEach(function(pair) {
         if (!dueCol.style.getPropertyValue ||
             dueCol.style.getPropertyValue(pair[0]) !== pair[1] ||
@@ -4634,12 +4668,18 @@
      floor 176px; row right padding clamp(8px,0.8%,16px)
      and Progress cell right padding clamp(12px,1.2%,20px)
      keep the whole bar/badge inside the row edge. */
+  /* v23.9.418: Progress 24.5% floor 216px so the track
+     line shows both sides of label+badge; Id/Destination/
+     Driver pay, Batch/Time Left/Actual Due floors trim.
+     progressTrackMin mirrors the CSS segment min-width
+     min(28px,14% of inner); progressLabelRoom is what
+     remains for label+badge between the two lines. */
   var CBT_NATIVE_COLUMN_SHARES = [
-    ['id', 6, 36, 5], ['destination', 7, 40, 6],
-    ['cart', 6.5, 32, 5], ['task', 16, 156, 20],
-    ['batch', 11.5, 108, 14], ['timeleft', 11, 92, 12.5],
-    ['actualdue', 10, 92, 12.5], ['driver', 11.5, 48, 8],
-    ['progress', 20.5, 176, 21]
+    ['id', 5.5, 28, 4.5], ['destination', 6.5, 32, 5.5],
+    ['cart', 6.5, 28, 5], ['task', 16, 156, 20],
+    ['batch', 11.5, 96, 13], ['timeleft', 11, 84, 12],
+    ['actualdue', 10, 84, 12], ['driver', 8.5, 36, 7],
+    ['progress', 24.5, 216, 25]
   ];
   function cbtNativeColumnPlan(rowWidth) {
     var W0 = Math.max(0, Number(rowWidth) || 0);
@@ -4685,9 +4725,13 @@
       });
       if (!changed) break;
     }
+    var progressInner = widths.progress - progressPad;
+    var progressTrackMin = Math.min(28, progressInner * 0.14);
     return { rowWidth: W0, usableWidth: W, gap: gap,
       rightPad: rightPad, progressPad: progressPad,
-      progressInner: widths.progress - progressPad,
+      progressInner: progressInner,
+      progressTrackMin: progressTrackMin,
+      progressLabelRoom: progressInner - 2 * progressTrackMin,
       widths: widths, floors: floors };
   }
 
