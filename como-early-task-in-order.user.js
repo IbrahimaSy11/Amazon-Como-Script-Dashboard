@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.431
+// @version      23.9.433
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399GW'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399GY'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399GW', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.431');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399GY', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.433');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -20795,6 +20795,190 @@
       }
       return out;
     }
+    /* v23.9.432/433 (user Dec 31, 2026 1:11-1:13pm):
+       Missing bags this hour in Search Package - a
+       full-width button the same length/width/height
+       as the search bar under the bars; clicking it
+       shows all missing bags this hour inside the
+       same fixed menu, Back returns to the
+       recommendations/search. Source is
+       the already-loaded packages list only - no new
+       fetch or polling. A package counts when
+       missing===true or status is MISSING/DAMAGED and
+       its lastModified (flagged-time proxy) falls in
+       the current clock hour. First-seen times persist
+       in GM storage keyed by store + hour; a new hour
+       prunes the previous hour completely, so old
+       missing bags clear and the section waits for
+       this hour's. Limit: the packages API proves a
+       missing/damaged package, not bag-vs-package. */
+    var CBT_TRK_MISSING_HOUR_KEY = 'cbt_trk_missing_hour_v1';
+    var cbtTrkMissingHourState = null;
+    function cbtTrkPkgTimeMs(v) {
+      if (v == null || v === '') return 0;
+      var n = Number(v);
+      if (isFinite(n) && n > 0) {
+        return n > 1e12 ? Math.floor(n) : Math.floor(n * 1000);
+      }
+      var t = Date.parse(String(v));
+      return isFinite(t) ? t : 0;
+    }
+    function cbtTrkIsMissingPkg(p) {
+      if (!p || !p.scannableId) return false;
+      if (p.missing === true) return true;
+      var st = String(p.status || '').trim().toUpperCase();
+      return st === 'MISSING' || st === 'DAMAGED';
+    }
+    function cbtTrkMissingHourLoad(hourKey) {
+      if (cbtTrkMissingHourState &&
+          cbtTrkMissingHourState.hour === hourKey &&
+          cbtTrkMissingHourState.store === storeId) {
+        return cbtTrkMissingHourState;
+      }
+      var seen = {};
+      try {
+        if (typeof gmGet === 'function') {
+          var raw = gmGet(CBT_TRK_MISSING_HOUR_KEY, null);
+          var blob = typeof raw === 'string' ? JSON.parse(raw) : raw;
+          if (blob && blob.store === storeId &&
+              blob.hour === hourKey && blob.seen &&
+              typeof blob.seen === 'object') {
+            seen = blob.seen;
+          }
+        }
+      } catch (eMissLoad) { seen = {}; }
+      cbtTrkMissingHourState = { store: storeId,
+        hour: hourKey, seen: seen };
+      return cbtTrkMissingHourState;
+    }
+    function cbtTrkMissingHourSave(state) {
+      try {
+        if (typeof gmSet === 'function') {
+          gmSet(CBT_TRK_MISSING_HOUR_KEY, JSON.stringify(state));
+        }
+      } catch (eMissSave) {}
+    }
+    function cbtTrkMissingThisHour(list, nowMs) {
+      var now = Number(nowMs) || Date.now();
+      var d = new Date(now);
+      var hourStart = new Date(d.getFullYear(), d.getMonth(),
+        d.getDate(), d.getHours(), 0, 0, 0).getTime();
+      var hourEnd = hourStart + 60 * 60 * 1000;
+      var hourKey = d.getFullYear() + '-' + (d.getMonth() + 1) +
+        '-' + d.getDate() + '-' + d.getHours();
+      var state = cbtTrkMissingHourLoad(hourKey);
+      var changed = false;
+      var current = {};
+      (list || []).forEach(function (p) {
+        if (!cbtTrkIsMissingPkg(p)) return;
+        var id = String(p.scannableId);
+        current[id] = p;
+        var t = cbtTrkPkgTimeMs(p.lastModified);
+        if (t >= hourStart && t < hourEnd && !state.seen[id]) {
+          var _st = String(p.status || '').trim().toUpperCase();
+          state.seen[id] = { at: t,
+            status: (_st === 'MISSING' || _st === 'DAMAGED')
+              ? _st : 'MISSING' };
+          changed = true;
+        }
+      });
+      /* Resolved/no-longer-missing and previous-hour
+         entries clear; only this hour stays. */
+      Object.keys(state.seen).forEach(function (id) {
+        var e = state.seen[id];
+        if (!current[id] || !e || !(e.at >= hourStart &&
+            e.at < hourEnd)) {
+          delete state.seen[id];
+          changed = true;
+        }
+      });
+      var ids = Object.keys(state.seen).sort(function (a, b) {
+        return (state.seen[b].at || 0) - (state.seen[a].at || 0);
+      }).slice(0, 100);
+      if (Object.keys(state.seen).length > ids.length) {
+        var kept = {};
+        ids.forEach(function (id) { kept[id] = state.seen[id]; });
+        state.seen = kept;
+        changed = true;
+      }
+      if (changed) cbtTrkMissingHourSave(state);
+      return ids.map(function (id) {
+        return { id: id, at: state.seen[id].at,
+          status: state.seen[id].status || 'MISSING',
+          p: current[id] };
+      });
+    }
+    function cbtTrkMissingSig(list) {
+      try {
+        return cbtTrkMissingThisHour(list).map(function (e) {
+          return e.id + '@' + e.at;
+        }).join(',');
+      } catch (eMissSig) { return ''; }
+    }
+    function cbtTrkMissingHourHtml(list) {
+      var entries = cbtTrkMissingThisHour(list);
+      var html = '<div class="cbt-trk-misshour">' +
+        '<div class="cbt-trk-misshour-hd">Missing bags ' +
+        'this hour' + (entries.length
+          ? ' (' + entries.length + ')' : '') + '</div>';
+      if (!entries.length) {
+        html += '<div class="cbt-trk-misshour-wait">' +
+          'Waiting for this hour\'s missing bags</div>';
+      } else {
+        html += '<div class="cbt-trk-listgrid">' +
+          entries.map(function (e) {
+            var when = new Date(e.at).toLocaleTimeString([],
+              { hour: 'numeric', minute: '2-digit' });
+            return '<div class="cbt-trk-idrow cbt-trk-rowtext ' +
+              'cbt-trk-missrow" role="button" tabindex="0" ' +
+              'data-a="missing-detail" data-id="' +
+              cbtTrkEsc(e.id) + '" data-status="' +
+              cbtTrkEsc(e.status) + '" title="Show details">' +
+              '<span class="cbt-trk-missid">' +
+              cbtTrkEsc(e.id) + '</span>' +
+              '<span class="cbt-trk-badge b-mis">' +
+              cbtTrkEsc(e.status) + '</span>' +
+              '<span class="cbt-trk-misswhen">' +
+              cbtTrkEsc(when) + '</span></div>';
+          }).join('') + '</div>';
+      }
+      return html + '</div>';
+    }
+    /* v433: button label carries the live count;
+       sync is cheap (already-loaded list) and only
+       writes when the label changed. */
+    function cbtTrkMissingBtnLabel(list) {
+      var n = 0;
+      try { n = cbtTrkMissingThisHour(list || cache.list).length; }
+      catch (eMissBtn) { n = 0; }
+      return 'Missing bags this hour (' + n + ')';
+    }
+    function cbtTrkSyncMissingBtn() {
+      if (!panel) return;
+      var btn = panel.querySelector('.cbt-trk-missbtn');
+      if (!btn) return;
+      var label = cbtTrkMissingBtnLabel(cache.list);
+      if (btn.textContent !== label) btn.textContent = label;
+    }
+    /* v433: missing-bags view inside the same fixed
+       menu (bars + button stay, body swaps). Back
+       returns to recommendations/search; the 30s
+       auto-refresh repaints it so a new hour clears
+       the previous hour and shows the waiting text. */
+    function cbtTrkShowMissingHour() {
+      if (!panel || !body) return;
+      cbtTrkDetailFromMissing = false;
+      cbtTrkCloseItemPop();
+      cbtTrkSetWide(false);
+      cbtTrkView = 'missing';
+      cbtTrkSyncAssocVisibility();
+      cbtTrkSyncMissingBtn();
+      body.innerHTML = '<div class="cbt-trk-listwrap">' +
+        '<div class="cbt-trk-sec" aria-hidden="true">&nbsp;</div>' +
+        cbtTrkMissingHourHtml(cache.list) + '</div>';
+      body.scrollTop = 0;
+      cbtTrkScheduleAutoRefresh();
+    }
     function cbtTrkShowPkgSuggestions() {
       if (!panel || !body || !input) return;
       if (cbtTrkView !== 'list' || input.value) return;
@@ -20812,6 +20996,7 @@
           partial: [], listLength: cache.list.length,
           suggest: true };
         body.innerHTML = cbtTrkListHtml(cbtTrkResults);
+        cbtTrkSyncMissingBtn();
         cbtTrkPreloadResults(cbtTrkResults);
       }
       cbtTrkGetPackages(false).then(function (list) {
@@ -20826,12 +21011,14 @@
           listLength: list.length, suggest: true };
         var _sig = _next.exact.map(function (p) {
           return p.scannableId;
-        }).join(',');
+        }).join(',') + '|miss:' + cbtTrkMissingSig(list);
         var _cur = cbtTrkResults && cbtTrkResults.suggest
           ? cbtTrkResults.exact.map(function (p) {
               return p.scannableId;
-            }).join(',') : null;
+            }).join(',') + '|miss:' +
+            cbtTrkMissingSig(cache.list) : null;
         cbtTrkResults = _next;
+        cbtTrkSyncMissingBtn();
         if (_sig !== _cur) {
           body.innerHTML = cbtTrkListHtml(cbtTrkResults);
         }
@@ -22460,6 +22647,25 @@
        the package list/body is untouched. Hidden
        outside the list/search view. */
     '#' + PANEL_ID + ' .cbt-trk-arow{margin-top:10px}' +
+    /* v433: Missing bags button - same length,
+       width and height as the LAST 4 search bar
+       (full row, border-box, fixed 54px, same
+       font/border/radius/background). */
+    '#' + PANEL_ID + ' .cbt-trk-missbtnrow{margin-top:10px}' +
+    '#' + PANEL_ID + ' button.cbt-trk-missbtn{flex:1;min-width:0;' +
+      'box-sizing:border-box;width:100%;height:54px;' +
+      'font-size:20px;letter-spacing:1px;font-weight:400;' +
+      'text-transform:none;text-align:left;' +
+      'font-family:var(--cb-mono,Consolas,monospace);' +
+      'padding:8px 12px;border-radius:8px;' +
+      'border:2px solid var(--trk-border2);' +
+      'background:var(--trk-bg);color:var(--trk-text);' +
+      'outline:none;cursor:pointer}' +
+    '#' + PANEL_ID + ' button.cbt-trk-missbtn:hover{' +
+      'border-color:var(--trk-accent)}' +
+    '#' + PANEL_ID + ' button.cbt-trk-missbtn:focus-visible{' +
+      'border-color:var(--trk-accent);' +
+      'box-shadow:0 0 0 3px rgba(88,166,255,.14)}' +
     /* v23.9.315: no search bars in detail/items -
        both bars show in the list view only, return
        with query intact on Back to list. */
@@ -22474,6 +22680,7 @@
        bar + QR/details/buttons/Back never jump. */
     '#' + PANEL_ID + '.cbt-trk-detailview .cbt-trk-in{display:block}' +
     '#' + PANEL_ID + '.cbt-trk-detailview .cbt-trk-arow,' +
+      '#' + PANEL_ID + '.cbt-trk-detailview .cbt-trk-missbtnrow,' +
       '#' + PANEL_ID + '.cbt-trk-detailview .cbt-trk-ares{display:none}' +
     '#' + PANEL_ID + '.cbt-trk-detailview .cbt-trk-modal{' +
       'height:min(560px,94vh);max-height:min(560px,94vh)}' +
@@ -22485,6 +22692,7 @@
     '#' + PANEL_ID + '.cbt-trk-detailsearch .cbt-trk-modal{' +
       'height:min(560px,94vh);max-height:min(560px,94vh)}' +
     '#' + PANEL_ID + '.cbt-trk-detailsearch .cbt-trk-arow,' +
+      '#' + PANEL_ID + '.cbt-trk-detailsearch .cbt-trk-missbtnrow,' +
       '#' + PANEL_ID + '.cbt-trk-detailsearch .cbt-trk-ares{display:none}' +
     '#' + PANEL_ID + ' .cbt-trk-ares:empty{display:none}' +
     /* v23.9.321: associate suggestions look exactly
@@ -22627,6 +22835,21 @@
       'outline:2px solid var(--trk-accent);outline-offset:2px}' +
     /* v23.9.285: matching characters highlighted in
        list rows, same style as the detail heading. */
+    '#' + PANEL_ID + ' .cbt-trk-misshour{margin:0 0 14px}' +
+    '#' + PANEL_ID + ' .cbt-trk-misshour-hd{font-size:13px;' +
+      'font-weight:800;letter-spacing:.4px;' +
+      'text-transform:uppercase;color:var(--trk-text);' +
+      'margin:2px 0 8px}' +
+    '#' + PANEL_ID + ' .cbt-trk-misshour-wait{padding:14px 16px;' +
+      'border:1px dashed var(--trk-border2);border-radius:10px;' +
+      'color:var(--trk-muted);font-size:14px;' +
+      'background:var(--trk-surface)}' +
+    '#' + PANEL_ID + ' .cbt-trk-missrow{gap:10px}' +
+    '#' + PANEL_ID + ' .cbt-trk-missid{flex:1;min-width:0;' +
+      'overflow:hidden;text-overflow:ellipsis}' +
+    '#' + PANEL_ID + ' .cbt-trk-misswhen{flex:0 0 auto;' +
+      'font-size:12px;color:var(--trk-muted);' +
+      'font-family:inherit;letter-spacing:0}' +
     '#' + PANEL_ID + ' .cbt-trk-idrow mark{' +
       'background:var(--trk-mark);color:var(--trk-text);' +
       'border-radius:3px;padding:0 2px}' +
@@ -23088,6 +23311,9 @@
        (Show item's own menu) and remembers the open
        detail so Back from items re-renders it. */
     var cbtTrkView = 'list';
+    /* v433: detail opened from the missing-bags
+       view, so Back returns there, not the list. */
+    var cbtTrkDetailFromMissing = false;
     var cbtTrkResults = null;
     var cbtTrkDetail = null;
     /* v23.9.366: true while typing a new search
@@ -24150,12 +24376,13 @@
     function cbtTrkSyncAssocVisibility() {
       if (panel) {
         panel.classList.toggle('cbt-trk-notlist',
-          cbtTrkView !== 'list');
+          cbtTrkView !== 'list' && cbtTrkView !== 'missing');
         /* v23.9.314: list + detail menus middle of
            screen; items = wide centered (v304).
            Back detail/items->list stays centered. */
         panel.classList.toggle('cbt-trk-centered',
           cbtTrkView === 'list' ||
+          cbtTrkView === 'missing' ||
           cbtTrkView === 'detail' ||
           cbtTrkView === 'assocqr');
         /* v23.9.358: detail menu carries the
@@ -24189,6 +24416,10 @@
               'placeholder="ASSOCIATE NAME" ' +
               'autocomplete="off" spellcheck="false">' +
             '<span class="cbt-trk-barmeta cbt-trk-ameta"></span>' +
+          '</div>' +
+          '<div class="cbt-trk-row cbt-trk-missbtnrow">' +
+            '<button type="button" class="cbt-trk-missbtn" ' +
+              'data-a="missing-hour">Missing bags this hour (0)</button>' +
           '</div>' +
           '<div class="cbt-trk-ares"></div>' +
         '</div>' +
@@ -24300,8 +24531,14 @@
           e.target.closest('.cbt-trk-idrow') : null;
         if (row && (e.key === 'Enter' || e.key === ' ')) {
           e.preventDefault();
-          cbtTrkOpenDetail(row.dataset.group,
-            parseInt(row.dataset.idx, 10));
+          if (row.dataset.a === 'missing-detail') {
+            cbtTrkDetailFromMissing = cbtTrkView === 'missing';
+            cbtTrkOpenPackageDetail(row.dataset.id,
+              { status: row.dataset.status || 'MISSING' });
+          } else {
+            cbtTrkOpenDetail(row.dataset.group,
+              parseInt(row.dataset.idx, 10));
+          }
           return;
         }
         /* v23.9.286: Enter/Space on an item card
@@ -24567,7 +24804,8 @@
     }
     function cbtTrkScheduleAutoRefresh() {
       cbtTrkStopAutoRefresh();
-      if (!cbtTrkIsOpen() || cbtTrkView !== 'list') return;
+      if (!cbtTrkIsOpen() ||
+          (cbtTrkView !== 'list' && cbtTrkView !== 'missing')) return;
       cbtTrkAutoRefreshTimer = setTimeout(function () {
         cbtTrkAutoRefreshTimer = null;
         cbtTrkAutoRefreshNow();
@@ -24575,12 +24813,34 @@
     }
     function cbtTrkAutoRefreshNow() {
       if (document.hidden) { cbtTrkScheduleAutoRefresh(); return Promise.resolve(); } /* v343 */
-      if (!cbtTrkIsOpen() || cbtTrkView !== 'list') {
+      if (!cbtTrkIsOpen() ||
+          (cbtTrkView !== 'list' && cbtTrkView !== 'missing')) {
         cbtTrkStopAutoRefresh();
         return Promise.resolve();
       }
       return cbtTrkGetPackages(true).then(function (list) {
-        if (!cbtTrkIsOpen() || cbtTrkView !== 'list') return;
+        if (!cbtTrkIsOpen() ||
+            (cbtTrkView !== 'list' && cbtTrkView !== 'missing')) return;
+        cbtTrkSyncMissingBtn();
+        if (cbtTrkView === 'missing' && body) {
+          /* v433: repaint missing view; a new hour
+             clears the previous hour to waiting. */
+          var _mwrap = body.querySelector ?
+            body.querySelector('.cbt-trk-listwrap') : null;
+          var _mkeep = _mwrap ? _mwrap.scrollTop : 0;
+          var _msig = 'missing|' + cbtTrkMissingSig(list);
+          if (body._cbtTrkSig !== _msig) {
+            body._cbtTrkSig = _msig;
+            body.innerHTML = '<div class="cbt-trk-listwrap">' +
+              '<div class="cbt-trk-sec" aria-hidden="true">&nbsp;</div>' +
+              cbtTrkMissingHourHtml(list) + '</div>';
+            var _mwrap2 = body.querySelector ?
+              body.querySelector('.cbt-trk-listwrap') : null;
+            if (_mwrap2 && _mkeep) _mwrap2.scrollTop = _mkeep;
+          }
+          cbtTrkRenderAssoc();
+          return;
+        }
         cbtTrkSetMeta(list.length.toLocaleString() +
           ' packages loaded · ' +
           new Date(cache.at).toLocaleTimeString());
@@ -24607,7 +24867,7 @@
           cbtTrkResults = { q: '',
             exact: cbtTrkSuggestions(list), partial: [],
             listLength: list.length, suggest: true };
-          var _sig2 = 'suggest|' + cbtTrkResults.exact.map(function(p){return p.scannableId+'@'+(p.lastModified||0);}).join(',');
+          var _sig2 = 'suggest|' + cbtTrkResults.exact.map(function(p){return p.scannableId+'@'+(p.lastModified||0);}).join(',') + '|miss:' + cbtTrkMissingSig(list);
           if (body._cbtTrkSig !== _sig2) { body._cbtTrkSig = _sig2; body.innerHTML = cbtTrkListHtml(cbtTrkResults); cbtTrkPreloadResults(cbtTrkResults); }
           var swrap2 = body.querySelector ?
             body.querySelector('.cbt-trk-listwrap') : null;
@@ -24815,6 +25075,7 @@
       cbtTrkAssocShowAll = false;
       cbtTrkPkgSuggest = false;
       cbtTrkDetailSearch = false;
+      cbtTrkDetailFromMissing = false;
       input.value = '';
       if (aInput) aInput.value = '';
       cbtTrkView = 'list';
@@ -24859,6 +25120,7 @@
       cbtTrkAssocShowAll = false;
       cbtTrkPkgSuggest = false;
       cbtTrkDetailSearch = false;
+      cbtTrkDetailFromMissing = false;
       runSeq++;
       cbtTrkBagSeq++;
       cbtTrkView = 'list';
@@ -24938,6 +25200,16 @@
       }
       e.preventDefault();
       var act = a.dataset.a, id = a.dataset.id;
+      if (act === 'missing-hour') {
+        cbtTrkShowMissingHour();
+        return;
+      }
+      if (act === 'missing-detail') {
+        cbtTrkDetailFromMissing = cbtTrkView === 'missing';
+        cbtTrkOpenPackageDetail(id,
+          { status: a.dataset.status || 'MISSING' });
+        return;
+      }
       if (act === 'back') {
         /* v23.9.284: Back goes items menu -> detail
            menu -> ID list -> Run menu. From the list
@@ -24954,7 +25226,10 @@
         else if (cbtTrkView === 'associtems') cbtTrkShowAssocQr();
         else if (cbtTrkView === 'assocqr') cbtTrkShowList();
         else if (cbtTrkView === 'items') cbtTrkShowDetail();
+        else if (cbtTrkView === 'detail' &&
+            cbtTrkDetailFromMissing) cbtTrkShowMissingHour();
         else if (cbtTrkView === 'detail') cbtTrkShowList();
+        else if (cbtTrkView === 'missing') cbtTrkShowList();
         else {
           cbtTrkClosePanel();
           if (typeof _cbtTrkBackHook === 'function') {
@@ -25327,6 +25602,9 @@
          No-match message row stays as result. */
       var blankSec = '<div class="cbt-trk-sec" aria-hidden="true">&nbsp;</div>';
       var html = '<div class="cbt-trk-listwrap">';
+      /* v433: missing bags live behind the full-width
+         button under the bars - recommendations and
+         typed search show exactly as before. */
       if (exact.length) {
         html += blankSec + grid(exact, 'exact');
       }
@@ -25367,6 +25645,7 @@
       cbtTrkRenderAssoc();
       cbtTrkScheduleAutoRefresh();
       cbtTrkDetail = null;
+      cbtTrkSyncMissingBtn();
       if (body && cbtTrkResults) {
         body.innerHTML = cbtTrkListHtml(cbtTrkResults);
         body.scrollTop = 0;
@@ -25894,6 +26173,14 @@
           return cbtTrkAssocShowAll;
         },
         suggestions: cbtTrkSuggestions,
+        missingThisHour: cbtTrkMissingThisHour,
+        missingHourHtml: cbtTrkMissingHourHtml,
+        missingSig: cbtTrkMissingSig,
+        missingBtnLabel: cbtTrkMissingBtnLabel,
+        syncMissingBtn: cbtTrkSyncMissingBtn,
+        showMissingHour: cbtTrkShowMissingHour,
+        getView: function () { return cbtTrkView; },
+        pkgTimeMs: cbtTrkPkgTimeMs,
         showPkgSuggestions: cbtTrkShowPkgSuggestions,
         getPkgSuggest: function () {
           return cbtTrkPkgSuggest;
