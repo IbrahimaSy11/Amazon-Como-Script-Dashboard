@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.423
+// @version      23.9.424
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399GO'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399GP'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399GO', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.423');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399GP', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.424');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -1012,13 +1012,18 @@
     .cbt-native-assoc-row > .cbt-col-cart {
       flex: 0 1 7.5% !important; min-width: min(32px, 5%) !important;
     }
+    /* v23.9.424: cut front space Batch Target/Time Left
+       (user Dec 30, 2026 8:46pm): Batch 13.5%->11.5%
+       floor 108->100, Time Left 12.5%->10.5% floor
+       92->88, freed 4% to Progress. Full times/labels,
+       percentage gap never closes. */
     .cbt-native-assoc-row > .cbt-col-batch {
-      flex: 0 1 13.5% !important; min-width: min(108px, 14%) !important;
+      flex: 0 1 11.5% !important; min-width: min(100px, 12%) !important;
       white-space: nowrap !important; overflow: visible !important;
     }
     .cbt-native-assoc-row > .etf-col-cell {
-      flex: 0 1 12.5% !important; width: 12.5% !important;
-      min-width: min(92px, 12.5%) !important; max-width: 100% !important;
+      flex: 0 1 10.5% !important; width: 10.5% !important;
+      min-width: min(88px, 11%) !important; max-width: 100% !important;
       box-sizing: border-box !important;
     }
     /* Driver Assignment title + cells: gone from layout
@@ -1038,8 +1043,9 @@
     /* v23.9.422: Progress 22.5% -> 26.5%, floor 192px ->
        224px, biggest share of the removed Driver space,
        whole bar/badge fully inside the right edge. */
+    /* v23.9.424: Progress 26.5%->30.5%, floor 224->248. */
     .cbt-native-assoc-row > .cbt-col-progress {
-      flex: 0 1 26.5% !important; min-width: min(224px, 27%) !important;
+      flex: 0 1 30.5% !important; min-width: min(248px, 31%) !important;
       box-sizing: border-box !important;
       padding-right: clamp(12px, 1.2%, 20px) !important;
       overflow: visible !important;
@@ -4705,9 +4711,9 @@
   var CBT_NATIVE_COLUMN_SHARES = [
     ['id', 6.5, 36, 5], ['destination', 8, 40, 6],
     ['cart', 7.5, 32, 5], ['task', 14, 152, 19],
-    ['batch', 13.5, 108, 14], ['timeleft', 12.5, 92, 12.5],
+    ['batch', 11.5, 100, 12], ['timeleft', 10.5, 88, 11],
     ['actualdue', 11.5, 92, 12.5],
-    ['progress', 26.5, 224, 27]
+    ['progress', 30.5, 248, 31]
   ];
   function cbtNativeColumnPlan(rowWidth) {
     var W0 = Math.max(0, Number(rowWidth) || 0);
