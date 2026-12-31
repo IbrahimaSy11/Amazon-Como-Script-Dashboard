@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.419
+// @version      23.9.421
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399GK'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399GM'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399GK', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.419');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399GM', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.421');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -1015,8 +1015,12 @@
        (user Dec 30, 2026 7:24pm: badge clipped at edge).
        Wider 20.5% share, 176px floor, right padding, and
        inner bar/label/badge constrained to the cell. */
+    /* v23.9.421: Progress 20.5% -> 22.5%, floor 176px ->
+       192px, taking the space freed by narrowing Task
+       Assignment below, so the bar/badge has more room
+       at the right edge. */
     .cbt-native-assoc-row > .cbt-col-progress {
-      flex: 0 1 20.5% !important; min-width: min(176px, 21%) !important;
+      flex: 0 1 22.5% !important; min-width: min(192px, 23%) !important;
       box-sizing: border-box !important;
       padding-right: clamp(12px, 1.2%, 20px) !important;
       overflow: visible !important;
@@ -1085,10 +1089,16 @@
        + full username zoomed in, never clipped, and the
        percentage row gap keeps it clear of the Batch
        Target clock. */
+    /* v23.9.421: decrease the front space Task Assignment
+       holds all the way down a little (user Dec 30, 2026
+       8:28pm, on v419): 16% -> 14%, floor min(156px,20%)
+       -> min(144px,18%), heading same so titles align.
+       Floor still fits 32px photo + full username and
+       full UNASSIGNABLE; freed space goes to Progress. */
     .cbt-native-assoc-cell, .cbt-native-assoc-head-cell {
-      flex: 0 1 16% !important; flex-shrink: 1 !important;
-      width: 16% !important;
-      min-width: min(156px, 20%) !important;
+      flex: 0 1 14% !important; flex-shrink: 1 !important;
+      width: 14% !important;
+      min-width: min(144px, 18%) !important;
       max-width: 100% !important;
       box-sizing: border-box;
     }
@@ -4663,12 +4673,15 @@
      floor 176px; row right padding clamp(8px,0.8%,16px)
      and Progress cell right padding clamp(12px,1.2%,20px)
      keep the whole bar/badge inside the row edge. */
+  /* v23.9.421: Task Assignment 16% -> 14% (floor 156px
+     -> 144px), freed 2% to Progress 20.5% -> 22.5%
+     (floor 176px -> 192px); shares still sum to 100. */
   var CBT_NATIVE_COLUMN_SHARES = [
     ['id', 6, 36, 5], ['destination', 7, 40, 6],
-    ['cart', 6.5, 32, 5], ['task', 16, 156, 20],
+    ['cart', 6.5, 32, 5], ['task', 14, 144, 18],
     ['batch', 11.5, 108, 14], ['timeleft', 11, 92, 12.5],
     ['actualdue', 10, 92, 12.5], ['driver', 11.5, 48, 8],
-    ['progress', 20.5, 176, 21]
+    ['progress', 22.5, 192, 23]
   ];
   function cbtNativeColumnPlan(rowWidth) {
     var W0 = Math.max(0, Number(rowWidth) || 0);
