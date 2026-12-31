@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.422
+// @version      23.9.423
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399GN'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399GO'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399GN', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.422');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399GO', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.423');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -930,12 +930,16 @@
        shrink on the 10s refresh. */
     /* v23.9.408: photo a little bigger (user Dec 30, 2026
        5:39pm) 24px -> 32px native, cell widened below. */
+    /* v23.9.423: associate photo bigger (user Dec 30,
+       2026 8:40pm) 32px -> 40px fixed slot, same
+       geometry before/after load/broken, no row move,
+       stable node/viewport loading kept (no flicker). */
     .cbt-native-badge-photo {
-      display: inline-block; flex: 0 0 32px;
-      width: 32px; min-width: 32px; max-width: 32px;
-      height: 32px; min-height: 32px; max-height: 32px;
+      display: inline-block; flex: 0 0 40px;
+      width: 40px; min-width: 40px; max-width: 40px;
+      height: 40px; min-height: 40px; max-height: 40px;
       border-radius: 50%; object-fit: cover;
-      vertical-align: middle; margin-right: 6px;
+      vertical-align: middle; margin-right: 8px;
       box-sizing: border-box; background: rgba(127,127,127,0.18);
       /* v23.9.407: no Labor link press on Tasks list. */
       cursor: default;
@@ -1110,10 +1114,12 @@
        -> min(144px,18%), heading same so titles align.
        Floor still fits 32px photo + full username and
        full UNASSIGNABLE; freed space goes to Progress. */
+    /* v23.9.423: floor 144px -> 152px for 40px photo,
+       full username/UNASSIGNABLE still fit. */
     .cbt-native-assoc-cell, .cbt-native-assoc-head-cell {
       flex: 0 1 14% !important; flex-shrink: 1 !important;
       width: 14% !important;
-      min-width: min(144px, 18%) !important;
+      min-width: min(152px, 19%) !important;
       max-width: 100% !important;
       box-sizing: border-box;
     }
@@ -4698,7 +4704,7 @@
      shares still sum to 100, 8 columns / 7 gaps. */
   var CBT_NATIVE_COLUMN_SHARES = [
     ['id', 6.5, 36, 5], ['destination', 8, 40, 6],
-    ['cart', 7.5, 32, 5], ['task', 14, 144, 18],
+    ['cart', 7.5, 32, 5], ['task', 14, 152, 19],
     ['batch', 13.5, 108, 14], ['timeleft', 12.5, 92, 12.5],
     ['actualdue', 11.5, 92, 12.5],
     ['progress', 26.5, 224, 27]
@@ -5135,8 +5141,8 @@
         if (slot.getAttribute('loading') !== 'lazy') slot.setAttribute('loading', 'lazy');
         if (slot.getAttribute('decoding') !== 'async') slot.setAttribute('decoding', 'async');
         if (slot.getAttribute('fetchpriority') !== 'low') slot.setAttribute('fetchpriority', 'low');
-        if (slot.getAttribute('width') !== '32') slot.setAttribute('width', '32');
-        if (slot.getAttribute('height') !== '32') slot.setAttribute('height', '32');
+        if (slot.getAttribute('width') !== '40') slot.setAttribute('width', '40');
+        if (slot.getAttribute('height') !== '40') slot.setAttribute('height', '40');
         if (slot.getAttribute('alt') !== '') slot.setAttribute('alt', '');
         if (slot.dataset.cbtBadgeLogin !== login) slot.dataset.cbtBadgeLogin = login;
         if (slot.dataset.cbtBadgeSrc !== src) slot.dataset.cbtBadgeSrc = src;
