@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.430
+// @version      23.9.431
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399GV'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399GW'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399GV', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.430');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399GW', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.431');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -965,7 +965,11 @@
        click never shows the picture.
        v23.9.430 (user Dec 31, 2026 12:24pm): card
        also shows what cart they are currently doing,
-       read from that row at open. */
+       read from that row at open.
+       v23.9.431 (user Dec 31, 2026 12:34pm): the
+       blue-green accent color on top now shows
+       around the surroundings — a gradient border
+       circling the whole card, not just the top. */
     .cbt-native-assoc-cell:not(.cbt-native-assoc-label-cell) .cbt-native-assoc-name,
     img.cbt-native-badge-photo {
       cursor: pointer; user-select: none;
@@ -978,20 +982,22 @@
       background: rgba(13,27,42,0.74); padding: 24px; box-sizing: border-box;
       font-family: -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
     }
+    /* v23.9.431: blue-green gradient border all around
+       the card surroundings (was a top-only accent bar):
+       navy fill clipped to padding-box, gradient clipped
+       to border-box showing through the transparent
+       border on every side, rounded corners kept. */
     .cbt-badge-zoom-card {
       position: relative; overflow: hidden; color: #fff;
-      background: linear-gradient(160deg, #162236 0%, #0d1b2a 70%);
-      border: 1px solid rgba(41,121,255,0.55);
+      background:
+        linear-gradient(160deg, #162236 0%, #0d1b2a 70%) padding-box,
+        linear-gradient(135deg, #2979ff 0%, #00c853 50%, #2979ff 100%) border-box;
+      border: 3px solid transparent;
       border-radius: 18px; padding: 22px 22px 18px;
       max-width: min(92vw, 540px); max-height: 92vh;
       box-shadow: 0 24px 70px rgba(0,0,0,0.60),
-        0 0 0 1px rgba(41,121,255,0.25),
         0 0 42px rgba(41,121,255,0.35);
       text-align: center; box-sizing: border-box;
-    }
-    .cbt-badge-zoom-card::before {
-      content: ""; position: absolute; top: 0; left: 0; right: 0;
-      height: 4px; background: linear-gradient(90deg, #2979ff, #00c853);
     }
     .cbt-badge-zoom-img {
       display: block; width: min(78vw, 440px); height: min(78vw, 440px);
