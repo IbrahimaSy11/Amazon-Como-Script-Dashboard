@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.434
+// @version      23.9.435
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399GZ'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399GAA'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399GZ', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.434');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399GAA', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.435');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -20972,12 +20972,27 @@
        the previous hour and shows the waiting text. */
     function cbtTrkShowMissingHour() {
       if (!panel || !body) return;
+      /* v435: Back returns to the tab he came from;
+         LAST 4 + associate query/results untouched.
+         Returning from a missing detail restores the
+         saved LAST 4 search the detail bar borrowed. */
+      if (cbtTrkActiveTab !== 'missing') {
+        cbtTrkMissingReturnTab = cbtTrkActiveTab;
+      }
+      cbtTrkRestoreSavedPkg();
       cbtTrkDetailFromMissing = false;
       cbtTrkCloseItemPop();
       cbtTrkSetWide(false);
+      cbtTrkActiveTab = 'missing';
       cbtTrkView = 'missing';
       cbtTrkSyncAssocVisibility();
+      cbtTrkSyncTabVisibility();
       cbtTrkSyncMissingBtn();
+      /* Always paint the kept snapshot / waiting
+         text; signature is namespaced per tab so a
+         stale list signature can never skip it. */
+      body._cbtTrkSig = 'missing|' +
+        cbtTrkMissingSig(cache.list);
       body.innerHTML = '<div class="cbt-trk-listwrap">' +
         '<div class="cbt-trk-sec" aria-hidden="true">&nbsp;</div>' +
         cbtTrkMissingHourHtml(cache.list) + '</div>';
@@ -20986,11 +21001,11 @@
     }
     function cbtTrkShowPkgSuggestions() {
       if (!panel || !body || !input) return;
-      if (cbtTrkView !== 'list' || input.value) return;
+      if (cbtTrkView !== 'list' || input.value ||
+          cbtTrkActiveTab !== 'package') return;
       cbtTrkPkgSuggest = true;
-      /* One search at a time: suggestions are a
-         result, so associate text/rows clear. */
-      cbtTrkClearAssocSearch();
+      /* v435: suggestions never clear the associate
+         tab's query/results (independent tabs). */
       var seq = ++runSeq;
       /* v347: paint the last good list instantly
          even when stale; the fetch below refreshes
@@ -21000,6 +21015,7 @@
           exact: cbtTrkSuggestions(cache.list),
           partial: [], listLength: cache.list.length,
           suggest: true };
+        body._cbtTrkSig = null;
         body.innerHTML = cbtTrkListHtml(cbtTrkResults);
         cbtTrkSyncMissingBtn();
         cbtTrkPreloadResults(cbtTrkResults);
@@ -21007,6 +21023,7 @@
       cbtTrkGetPackages(false).then(function (list) {
         if (seq !== runSeq || !cbtTrkPkgSuggest ||
             input.value || cbtTrkView !== 'list' ||
+            cbtTrkActiveTab !== 'package' ||
             !cbtTrkIsOpen()) return;
         cbtTrkSetMeta(list.length.toLocaleString() +
           ' packages loaded \u00b7 ' +
@@ -22700,6 +22717,11 @@
       '#' + PANEL_ID + '.cbt-trk-detailsearch .cbt-trk-missbtnrow,' +
       '#' + PANEL_ID + '.cbt-trk-detailsearch .cbt-trk-ares{display:none}' +
     '#' + PANEL_ID + ' .cbt-trk-ares:empty{display:none}' +
+    /* v435: associate rows kept while on LAST 4 /
+       Missing tabs, but never shown there (they hid
+       the body via assocactive - the Dec 31 bug). */
+    '#' + PANEL_ID + ':not(.cbt-trk-assocactive)' +
+      ' .cbt-trk-ares{display:none}' +
     /* v23.9.321: associate suggestions look exactly
        like package suggestions (user Dec 26, 2026
        1:35pm smi screenshot: row faint, huge black
@@ -23319,6 +23341,15 @@
     /* v433: detail opened from the missing-bags
        view, so Back returns there, not the list. */
     var cbtTrkDetailFromMissing = false;
+    /* v435: independent tabs inside the open menu -
+       'package' (LAST 4), 'assoc', 'missing'. Each
+       keeps its own query + results across switching,
+       Back and detail; only reopening clears bars. */
+    var cbtTrkActiveTab = 'package';
+    var cbtTrkMissingReturnTab = 'package';
+    /* LAST 4 state saved while a missing/external
+       detail borrows the package bar (last4). */
+    var cbtTrkSavedPkg = null;
     var cbtTrkResults = null;
     var cbtTrkDetail = null;
     /* v23.9.366: true while typing a new search
@@ -23767,16 +23798,56 @@
       if (!aRes || !aInput) return;
       var _html = cbtTrkAssocHtml(aInput.value);
       /* v343: skip DOM replacement when unchanged
-         (P-1-H completions re-rendered all rows). */
-      if (_html === _cbtTrkAssocSig) return;
-      _cbtTrkAssocSig = _html;
-      aRes.innerHTML = _html;
-      /* v23.9.321: associate results fill to footer
-         (body hidden) only while they show. */
-      if (panel) {
-        panel.classList.toggle('cbt-trk-assocactive',
-          !!_html);
+         (P-1-H completions re-rendered all rows).
+         v435: only skip when the DOM still holds it -
+         a clobbered/blanked aRes must repaint, and
+         visibility syncs even on the skip path. */
+      if (_html !== _cbtTrkAssocSig ||
+          aRes.innerHTML !== _html) {
+        _cbtTrkAssocSig = _html;
+        aRes.innerHTML = _html;
       }
+      cbtTrkSyncTabVisibility();
+    }
+    /* v435: associate results fill to footer (body
+       hidden) ONLY on the associate tab in list view.
+       On LAST 4 / Missing / detail they stay kept but
+       hidden, so the body always shows. */
+    function cbtTrkSyncTabVisibility() {
+      if (!panel) return;
+      var _assocOn = cbtTrkActiveTab === 'assoc' &&
+        cbtTrkView === 'list' &&
+        !!(aRes && aRes.innerHTML);
+      panel.classList.toggle('cbt-trk-assocactive',
+        _assocOn);
+    }
+    function cbtTrkRestoreSavedPkg() {
+      if (!cbtTrkSavedPkg) return;
+      if (input) input.value = cbtTrkSavedPkg.q;
+      cbtTrkResults = cbtTrkSavedPkg.results;
+      cbtTrkPkgSuggest = cbtTrkSavedPkg.suggest;
+      cbtTrkSavedPkg = null;
+    }
+    /* v435: switch to associate tab - its query/rows
+       restore as left; LAST 4 + missing untouched. */
+    function cbtTrkShowAssocTab() {
+      if (!panel || !body) return;
+      cbtTrkRestoreSavedPkg();
+      cbtTrkCloseItemPop();
+      cbtTrkSetWide(false);
+      cbtTrkActiveTab = 'assoc';
+      cbtTrkView = 'list';
+      cbtTrkDetail = null;
+      cbtTrkAssocShowAll = true;
+      cbtTrkSyncAssocVisibility();
+      cbtTrkRenderAssoc();
+      cbtTrkSyncMissingBtn();
+      cbtTrkScheduleAutoRefresh();
+    }
+    function cbtTrkRestoreTab(tab) {
+      if (tab === 'assoc') cbtTrkShowAssocTab();
+      else if (tab === 'missing') cbtTrkShowMissingHour();
+      else cbtTrkShowPackageTab();
     }
     /* v23.9.345: associate P-1-H QR view, like
        v306 (user Dec 26, 2026 5:54pm: click a
@@ -23878,8 +23949,10 @@
       cbtTrkAssocItems = null;
       cbtTrkBagSeq++;
       cbtTrkSetWide(false);
+      cbtTrkActiveTab = 'assoc';
       cbtTrkView = 'assocqr';
       cbtTrkSyncAssocVisibility();
+      cbtTrkSyncTabVisibility();
       cbtTrkRenderAssocQr();
     }
     function cbtTrkNavAssocQr(dir) {
@@ -24336,17 +24409,13 @@
         cbtTrkAssocTimer = null;
       }
     }
-    /* v23.9.312: one search at a time. Typing in
-       the associate bar clears the package bar
-       text + package results; typing in the
-       package bar clears the associate bar text
-       + associate results. Only a typed character
-       triggers this (the input handlers below) -
-       focus/click alone, Back and auto-refresh
-       never clear. Inside-bar loaded / P-1-H
-       count text is untouched. Sequence guards
-       bump so a search already in flight cannot
-       repaint the cleared side. */
+    /* v435: one-search-at-a-time clearing REMOVED
+       (user Dec 31, 2026 1:26pm) - LAST 4, associate
+       and Missing tabs each keep query + results
+       across switching/Back/detail. These clear
+       helpers remain only for explicit resets;
+       focus/click/typing/auto-refresh never call
+       them on the other tab. */
     function cbtTrkClearPackageSearch() {
       cbtTrkPkgSuggest = false;
       if (!input || (!input.value && !cbtTrkResults &&
@@ -24592,7 +24661,15 @@
       var cbtTrkPkgBarFocus = function () {
         if (cbtTrkView === 'detail' ||
             cbtTrkDetailSearch) return;
-        if (!input.value) cbtTrkShowPkgSuggestions();
+        /* v435: clicking LAST 4 restores its prior
+           query/results (or suggestions when empty);
+           associate + missing stay as left. */
+        if (cbtTrkActiveTab !== 'package' ||
+            cbtTrkView !== 'list') {
+          cbtTrkShowPackageTab();
+        } else if (!input.value) {
+          cbtTrkShowPkgSuggestions();
+        }
       };
       input.addEventListener('focus', cbtTrkPkgBarFocus);
       input.addEventListener('click', cbtTrkPkgBarFocus);
@@ -24604,11 +24681,14 @@
         if (cbtTrkView === 'detail' && cbtTrkDetail) {
           cbtTrkDetailSearch = true;
         }
-        /* v23.9.312: typed here = package search
-           only; associate text/results clear. */
+        /* v435: typed here = package tab; associate
+           query/results kept for when he returns. A
+           new search from a detail replaces the saved
+           LAST 4 state instead of restoring it. */
+        cbtTrkActiveTab = 'package';
         if (input.value) {
           cbtTrkPkgSuggest = false;
-          cbtTrkClearAssocSearch();
+          if (cbtTrkDetailSearch) cbtTrkSavedPkg = null;
         }
         cbtTrkCancelAutoSearch();
         if (input.value.length < 3) {
@@ -24629,10 +24709,11 @@
           cbtTrkSetWide(false);
           cbtTrkView = 'list';
           cbtTrkSyncAssocVisibility();
+          cbtTrkSyncTabVisibility();
           cbtTrkResults = null;
           cbtTrkDetail = null;
           cbtTrkPreloadResults(null);
-          if (body) body.innerHTML = '';
+          if (body) { body._cbtTrkSig = null; body.innerHTML = ''; }
           /* v23.9.329: cleared back to empty while
              focused = suggestions again (1-2 chars
              still shows nothing, as before). */
@@ -24662,13 +24743,10 @@
            shows every P-1-H batching name; typing
            filters, clearing shows all again. */
         var cbtTrkAssocShowAllNow = function () {
-          /* v23.9.329: one search at a time -
-             associate show-all clears package
-             text/results/suggestions, mirror of
-             package suggestions clearing associate. */
-          cbtTrkClearPackageSearch();
-          cbtTrkAssocShowAll = true;
-          cbtTrkRenderAssoc();
+          /* v435: clicking associate restores its
+             query/rows (show-all when empty); LAST 4
+             query/results + missing stay as left. */
+          cbtTrkShowAssocTab();
         };
         aInput.addEventListener('focus',
           cbtTrkAssocShowAllNow);
@@ -24686,12 +24764,11 @@
           }
         });
         aInput.addEventListener('input', function () {
-          /* v23.9.312: typed here = associate
-             search only; package text/results
-             clear on the first typed character. */
-          if (String(aInput.value || '').trim()) {
-            cbtTrkClearPackageSearch();
-          }
+          /* v435: typed here = associate tab; LAST 4
+             query/results kept for when he returns. */
+          cbtTrkActiveTab = 'assoc';
+          cbtTrkView = 'list';
+          cbtTrkSyncAssocVisibility();
           cbtTrkCancelAssocSearch();
           /* v349: associate render is local +
              proof-cache; paint same frame. */
@@ -24852,6 +24929,12 @@
           new Date(cache.at).toLocaleTimeString());
         var q = String((input && input.value) || '')
           .toUpperCase().replace(/[^A-Z0-9]/g, '');
+        /* v435: refresh updates kept state but never
+           paints/blanks another tab's view or query. */
+        if (cbtTrkActiveTab === 'assoc') {
+          cbtTrkRenderAssoc();
+          return;
+        }
         if (q.length >= 3 && body) {
           var wrap = body.querySelector ?
             body.querySelector('.cbt-trk-listwrap') : null;
@@ -24859,7 +24942,7 @@
           var found = cbtTrkSearch(list, q);
           cbtTrkResults = { q: q, exact: found.exact,
             partial: found.partial, listLength: list.length };
-          var _sig1 = q + '|' + found.exact.concat(found.partial).map(function(p){return p.scannableId+'@'+(p.lastModified||0);}).join(',');
+          var _sig1 = 'package|' + q + '|' + found.exact.concat(found.partial).map(function(p){return p.scannableId+'@'+(p.lastModified||0);}).join(',');
           if (body._cbtTrkSig !== _sig1) { body._cbtTrkSig = _sig1; body.innerHTML = cbtTrkListHtml(cbtTrkResults); cbtTrkPreloadResults(cbtTrkResults); }
           var wrap2 = body.querySelector ?
             body.querySelector('.cbt-trk-listwrap') : null;
@@ -24873,7 +24956,7 @@
           cbtTrkResults = { q: '',
             exact: cbtTrkSuggestions(list), partial: [],
             listLength: list.length, suggest: true };
-          var _sig2 = 'suggest|' + cbtTrkResults.exact.map(function(p){return p.scannableId+'@'+(p.lastModified||0);}).join(',') + '|miss:' + cbtTrkMissingSig(list);
+          var _sig2 = 'package|suggest|' + cbtTrkResults.exact.map(function(p){return p.scannableId+'@'+(p.lastModified||0);}).join(',') + '|miss:' + cbtTrkMissingSig(list);
           if (body._cbtTrkSig !== _sig2) { body._cbtTrkSig = _sig2; body.innerHTML = cbtTrkListHtml(cbtTrkResults); cbtTrkPreloadResults(cbtTrkResults); }
           var swrap2 = body.querySelector ?
             body.querySelector('.cbt-trk-listwrap') : null;
@@ -24927,8 +25010,22 @@
     }
     function cbtTrkOpenPackageDetail(packageId, hint, showItems) {
       packageId = String(packageId || '').trim();
+      var _wasOpen435 = cbtTrkIsOpen();
       if (!packageId || !cbtTrkEnsurePanelOpen('Search Package')) {
         return false;
+      }
+      if (!_wasOpen435) {
+        /* Fresh open via detail: bars/tabs start clear
+           (settled reopen rule), nothing stale kept. */
+        cbtTrkActiveTab = 'package';
+        cbtTrkMissingReturnTab = 'package';
+        cbtTrkSavedPkg = null;
+        cbtTrkAssocShowAll = false;
+        cbtTrkResults = null;
+        if (input) input.value = '';
+        if (aInput) aInput.value = '';
+        if (aRes) aRes.innerHTML = '';
+        _cbtTrkAssocSig = null;
       }
       cbtTrkCancelAutoSearch();
       cbtTrkCancelAssocSearch();
@@ -24938,12 +25035,19 @@
       cbtTrkSetWide(false);
       cbtTrkAssocQr = null;
       cbtTrkAssocItems = null;
-      cbtTrkAssocShowAll = false;
+      /* v435: detail borrows the package bar - save
+         LAST 4 query/results/suggestions to restore
+         on Back; associate query/rows untouched. */
+      if (!cbtTrkSavedPkg) {
+        cbtTrkSavedPkg = {
+          q: input ? input.value : '',
+          results: cbtTrkResults,
+          suggest: cbtTrkPkgSuggest };
+      }
       cbtTrkPkgSuggest = false;
       cbtTrkDetailSearch = false;
       var last4 = packageId.slice(-4).toUpperCase();
       if (input) input.value = last4;
-      if (aInput) aInput.value = '';
       var seq = ++runSeq;
       cbtTrkBagSeq++;
       var want = packageId.toUpperCase();
@@ -25082,8 +25186,13 @@
       cbtTrkPkgSuggest = false;
       cbtTrkDetailSearch = false;
       cbtTrkDetailFromMissing = false;
+      cbtTrkActiveTab = 'package';
+      cbtTrkMissingReturnTab = 'package';
+      cbtTrkSavedPkg = null;
       input.value = '';
       if (aInput) aInput.value = '';
+      if (aRes) aRes.innerHTML = '';
+      _cbtTrkAssocSig = null;
       cbtTrkView = 'list';
       cbtTrkSyncAssocVisibility();
       cbtTrkRenderAssoc();
@@ -25091,7 +25200,7 @@
       cbtTrkDetail = null;
       runSeq++;
       cbtTrkBagSeq++;
-      if (body) body.innerHTML = '';
+      if (body) { body._cbtTrkSig = null; body.innerHTML = ''; }
       /* v23.9.330: bars start clear AND package
          suggestions show immediately - opening
          Search lands on the LAST 4 bar, so he
@@ -25127,6 +25236,9 @@
       cbtTrkPkgSuggest = false;
       cbtTrkDetailSearch = false;
       cbtTrkDetailFromMissing = false;
+      cbtTrkActiveTab = 'package';
+      cbtTrkMissingReturnTab = 'package';
+      cbtTrkSavedPkg = null;
       runSeq++;
       cbtTrkBagSeq++;
       cbtTrkView = 'list';
@@ -25236,7 +25348,9 @@
         else if (cbtTrkView === 'detail' &&
             cbtTrkDetailFromMissing) cbtTrkShowMissingHour();
         else if (cbtTrkView === 'detail') cbtTrkShowList();
-        else if (cbtTrkView === 'missing') cbtTrkShowList();
+        else if (cbtTrkView === 'missing') {
+          cbtTrkRestoreTab(cbtTrkMissingReturnTab);
+        }
         else {
           cbtTrkClosePanel();
           if (typeof _cbtTrkBackHook === 'function') {
@@ -25637,6 +25751,41 @@
       }
       return html;
     }
+    /* v435: LAST 4 tab as left - prior query/results
+       repaint, empty bar shows suggestions again.
+       Associate + missing state untouched. */
+    function cbtTrkShowPackageTab() {
+      if (!panel || !body) return;
+      cbtTrkRestoreSavedPkg();
+      cbtTrkDetailSearch = false;
+      cbtTrkCloseItemPop();
+      cbtTrkBagSeq++;
+      cbtTrkSetWide(false);
+      cbtTrkActiveTab = 'package';
+      cbtTrkView = 'list';
+      cbtTrkDetail = null;
+      cbtTrkSyncAssocVisibility();
+      cbtTrkSyncTabVisibility();
+      cbtTrkScheduleAutoRefresh();
+      cbtTrkSyncMissingBtn();
+      if (cbtTrkResults) {
+        body._cbtTrkSig = null;
+        body.innerHTML = cbtTrkListHtml(cbtTrkResults);
+        body.scrollTop = 0;
+        cbtTrkPreloadResults(cbtTrkResults);
+        if (!input.value && cbtTrkPkgSuggest) {
+          cbtTrkShowPkgSuggestions();
+        }
+      } else if (input && input.value.length >= 3) {
+        cbtTrkRun();
+      } else {
+        body._cbtTrkSig = null;
+        body.innerHTML = '';
+        if (input && !input.value) {
+          cbtTrkShowPkgSuggestions();
+        }
+      }
+    }
     function cbtTrkShowList() {
       cbtTrkDetailSearch = false;
       cbtTrkCloseItemPop();
@@ -25647,30 +25796,10 @@
          however many matches - one column of always-
          big rows, scrolling inside the list. */
       cbtTrkSetWide(false);
-      cbtTrkView = 'list';
-      cbtTrkSyncAssocVisibility();
-      cbtTrkRenderAssoc();
-      cbtTrkScheduleAutoRefresh();
       cbtTrkDetail = null;
-      cbtTrkSyncMissingBtn();
-      if (body && cbtTrkResults) {
-        body.innerHTML = cbtTrkListHtml(cbtTrkResults);
-        body.scrollTop = 0;
-        cbtTrkPreloadResults(cbtTrkResults);
-      } else if (body) {
-        /* Back from associate QR/items, no package
-           search: no stale grid behind the bars,
-           associate rows stay (one search). With
-           no associate search either and the
-           package bar empty (v23.9.330), package
-           suggestions show, same as opening. */
-        body.innerHTML = '';
-        if (input && !input.value &&
-            !cbtTrkAssocShowAll &&
-            !(aInput && String(aInput.value || '').trim())) {
-          cbtTrkShowPkgSuggestions();
-        }
-      }
+      /* v435: Back lands on the tab he was on, with
+         that tab's query/results exactly as left. */
+      cbtTrkRestoreTab(cbtTrkActiveTab);
     }
     function cbtTrkOpenDetail(group, idx) {
       if (!cbtTrkResults || !body) return;
@@ -25709,6 +25838,8 @@
       cbtTrkSetWide(false);
       cbtTrkView = 'detail';
       cbtTrkSyncAssocVisibility();
+      cbtTrkSyncTabVisibility();
+      body._cbtTrkSig = null;
       body.innerHTML = cbtTrkCard(cbtTrkDetail.p, cbtTrkDetail.q,
         false, true);
       body.scrollTop = 0;
@@ -25842,8 +25973,10 @@
       /* Typing a new search returns to the list view.
          v366: from detail, results replace only the
          content area - detail kept, size kept. */
+      cbtTrkActiveTab = 'package';
       cbtTrkView = 'list';
       cbtTrkSyncAssocVisibility();
+      cbtTrkSyncTabVisibility();
       if (!cbtTrkDetailSearch) cbtTrkDetail = null;
       /* v347: search the last good list instantly
          (suffix index), refresh behind the paint
@@ -25863,6 +25996,17 @@
       }
       return cbtTrkGetPackages(!!force).then(function (list) {
         if (seq !== runSeq) return null;
+        /* v435: switched tabs while loading - keep the
+           results for LAST 4, never paint over the
+           associate/missing view he is looking at. */
+        if (cbtTrkActiveTab !== 'package' &&
+            !cbtTrkDetailSearch) {
+          var _foundBg = cbtTrkSearch(list, q);
+          cbtTrkResults = { q: q, exact: _foundBg.exact,
+            partial: _foundBg.partial,
+            listLength: list.length };
+          return null;
+        }
         cbtTrkSetMeta(list.length.toLocaleString() + ' packages loaded · ' +
           new Date(cache.at).toLocaleTimeString());
         if (!q) { body.innerHTML = ''; return null; }
@@ -26186,6 +26330,12 @@
         missingBtnLabel: cbtTrkMissingBtnLabel,
         syncMissingBtn: cbtTrkSyncMissingBtn,
         showMissingHour: cbtTrkShowMissingHour,
+        showPackageTab: cbtTrkShowPackageTab,
+        showAssocTab: cbtTrkShowAssocTab,
+        restoreTab: cbtTrkRestoreTab,
+        getActiveTab: function () {
+          return cbtTrkActiveTab;
+        },
         getView: function () { return cbtTrkView; },
         pkgTimeMs: cbtTrkPkgTimeMs,
         showPkgSuggestions: cbtTrkShowPkgSuggestions,
