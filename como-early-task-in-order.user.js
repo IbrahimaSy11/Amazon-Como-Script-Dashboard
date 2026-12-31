@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.429
+// @version      23.9.430
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399GU'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399GV'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399GU', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.429');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399GV', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.430');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -962,7 +962,10 @@
        native image drag while held.
        v23.9.429 (user Dec 30, 2026 9:25pm): double-
        click instead of holding, so a mistaken single
-       click never shows the picture. */
+       click never shows the picture.
+       v23.9.430 (user Dec 31, 2026 12:24pm): card
+       also shows what cart they are currently doing,
+       read from that row at open. */
     .cbt-native-assoc-cell:not(.cbt-native-assoc-label-cell) .cbt-native-assoc-name,
     img.cbt-native-badge-photo {
       cursor: pointer; user-select: none;
@@ -1004,6 +1007,18 @@
       text-shadow: 0 2px 14px rgba(41,121,255,0.55);
       word-break: break-all;
     }
+    /* v23.9.430: current cart lines under the username. */
+    .cbt-badge-zoom-cart {
+      margin-top: 14px; padding-top: 12px; text-align: left;
+      border-top: 1px solid rgba(41,121,255,0.35);
+      font-size: 17px; line-height: 1.45; color: #dbeafe;
+      word-break: break-word;
+    }
+    .cbt-badge-zoom-cart-line { margin-top: 2px; }
+    .cbt-badge-zoom-cart-label {
+      color: #7dd3fc; font-weight: 700;
+    }
+    .cbt-badge-zoom-cart-value { color: #fff; font-weight: 600; }
     /* v23.9.405: photo same line as name (user Dec 30, 2026
        5:19pm photo: badge stacked above the login). The
        native Task Assignment cell is a flex row: fixed 26px
@@ -12619,7 +12634,14 @@
        stays normal (native row click, no overlay),
        so a mistaken click never shows the picture;
        only a double-click on the photo/name opens
-       the card. Only the name/photo inside a real-login
+       the card.
+       v23.9.430 (user Dec 31, 2026 12:24pm): the
+       card also puts what cart they are currently
+       doing — Cart/s, Progress status/count,
+       Destination, Batch Target and Time Left /
+       Actual Due read from that row's DOM at open,
+       no fetch; no cart on the row says No cart.
+       Only the name/photo inside a real-login
        Task Assignment cell; ASSIGNABLE/UNASSIGNABLE
        labels, junk text, panel names (v425 Labor) and
        the rest of the row are untouched. No Labor link
@@ -12642,12 +12664,89 @@
       if (/^(ASSIGNABLE|UNASSIGNABLE)$/i.test(login)) return '';
       return login;
     }
+    function cbtBadgeZoomCleanText(el) {
+      return String((el && el.textContent) || '')
+        .replace(/\s+/g, ' ').trim();
+    }
+    /* Current cart info from the clicked row only (v430).
+       Columns are role-tagged (cbt-col-cart/-destination/
+       -batch/-progress); heading-label index is the
+       fallback when a fresh row is not tagged yet. Own
+       Time Left / Actual Due cells read directly. No
+       fetch, nothing invented: missing fields omitted,
+       an empty Cart/s says No cart. */
+    function cbtBadgeZoomCartInfo(target) {
+      var lines = [];
+      try {
+        var cell = target && target.closest
+          ? target.closest('.cbt-native-assoc-cell') : null;
+        if (!cell) return lines;
+        var row = cell.closest('.cbt-native-assoc-row') ||
+          cell.parentNode;
+        if (!row || !row.querySelector) return lines;
+        var native = Array.from(row.children || []).filter(function(col) {
+          return col && col.classList &&
+            !col.classList.contains('etf-col-cell') &&
+            !col.classList.contains('etf-due-cell') &&
+            /(^|\s)col-/.test(col.className || '');
+        });
+        var byHeading = function(re) {
+          var heading = document.querySelector('div.row.job-card-header');
+          if (!heading) return null;
+          var labels = Array.from(heading.children || []).filter(function(col) {
+            return col && col.classList &&
+              !col.classList.contains('etf-col-cell') &&
+              !col.classList.contains('etf-due-cell') &&
+              /(^|\s)col-/.test(col.className || '');
+          });
+          var idx = labels.findIndex(function(col) {
+            return re.test(cbtBadgeZoomCleanText(col));
+          });
+          return idx >= 0 ? (native[idx] || null) : null;
+        };
+        var colText = function(cls, re) {
+          var el = row.querySelector('.' + cls) || byHeading(re);
+          return cbtBadgeZoomCleanText(el);
+        };
+        var cart = colText('cbt-col-cart', /cart/i);
+        if (!cart || cart === '-' || cart === '—') {
+          lines.push(['Cart', 'No cart']);
+        } else {
+          lines.push(['Cart', cart]);
+        }
+        var progress = colText('cbt-col-progress', /progress/i);
+        if (progress) {
+          var pm = progress.match(
+            /(BATCHING|DROPPING|PICKING|STAGED|PARTIALLY\s*BATCHED|PROBLEM\s*SOLVE|ASSIGNED|HOLD)\b[^0-9]*(\d+\s*\/\s*\d+)?/i);
+          lines.push(['Status', pm
+            ? (pm[1].toUpperCase() + (pm[2] ? ' ' + pm[2].replace(/\s+/g, '') : ''))
+            : progress]);
+        }
+        var destination = colText('cbt-col-destination', /destination/i);
+        if (destination && destination !== '-' && destination !== '—') {
+          lines.push(['Destination', destination]);
+        }
+        var batch = colText('cbt-col-batch', /batch\s*target/i);
+        var bm = batch.match(/\d{1,2}:\d{2}\s*(?:AM|PM)/i);
+        if (bm) lines.push(['Batch Target', bm[0].toUpperCase()]);
+        var timeLeft = cbtBadgeZoomCleanText(
+          row.querySelector('.etf-col-cell'));
+        if (timeLeft && !/^time left$/i.test(timeLeft)) {
+          lines.push(['Time Left', timeLeft]);
+        }
+        var actualDue = cbtBadgeZoomCleanText(
+          row.querySelector('.etf-due-cell'));
+        var am = actualDue.match(/\d{1,2}:\d{2}\s*(?:AM|PM)/i);
+        if (am) lines.push(['Actual Due', am[0].toUpperCase()]);
+      } catch (eCartInfo) {}
+      return lines;
+    }
     function cbtCloseBadgeZoom() {
       var old = document.getElementById('cbt-badge-zoom-overlay');
       if (old && old.parentNode) old.parentNode.removeChild(old);
       return !!old;
     }
-    function cbtOpenBadgeZoom(login) {
+    function cbtOpenBadgeZoom(login, cartLines) {
       if (!/^[A-Za-z0-9._-]+$/.test(String(login || ''))) return false;
       cbtCloseBadgeZoom();
       var overlay = document.createElement('div');
@@ -12664,6 +12763,24 @@
       caption.textContent = login;
       card.appendChild(img);
       card.appendChild(caption);
+      var lines = Array.isArray(cartLines) && cartLines.length
+        ? cartLines : [['Cart', 'No cart']];
+      var cartBox = document.createElement('div');
+      cartBox.className = 'cbt-badge-zoom-cart';
+      lines.forEach(function(line) {
+        var rowEl = document.createElement('div');
+        rowEl.className = 'cbt-badge-zoom-cart-line';
+        var label = document.createElement('span');
+        label.className = 'cbt-badge-zoom-cart-label';
+        label.textContent = line[0] + ': ';
+        var value = document.createElement('span');
+        value.className = 'cbt-badge-zoom-cart-value';
+        value.textContent = line[1];
+        rowEl.appendChild(label);
+        rowEl.appendChild(value);
+        cartBox.appendChild(rowEl);
+      });
+      card.appendChild(cartBox);
       overlay.appendChild(card);
       (document.body || document.documentElement).appendChild(overlay);
       return true;
@@ -12675,7 +12792,7 @@
            big card (v429); a single click never does. */
         var login = cbtBadgeZoomLogin(e.target);
         if (!login) return;
-        if (cbtOpenBadgeZoom(login)) {
+        if (cbtOpenBadgeZoom(login, cbtBadgeZoomCartInfo(e.target))) {
           e.preventDefault();
           e.stopPropagation();
         }
