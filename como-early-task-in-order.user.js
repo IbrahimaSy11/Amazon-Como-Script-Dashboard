@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.436
+// @version      23.9.437
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399GAB'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399GAC'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399GAB', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.436');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399GAC', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.437');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -20848,9 +20848,10 @@
        - resolved, status change, leaving the loaded
        list, or a refresh never removes its row; only
        the clock-hour change clears all, so the next
-       hour waits for its own missing bags. Limit: the
-       packages API proves a
-       missing/damaged package, not bag-vs-package. */
+       hour waits for its own missing bags. v437: task
+       warning badges are a second source (see below);
+       exact bag IDs resolve via the existing probe,
+       unresolved warnings show an honest task row. */
     var CBT_TRK_MISSING_HOUR_KEY = 'cbt_trk_missing_hour_v1';
     var cbtTrkMissingHourState = null;
     function cbtTrkPkgTimeMs(v) {
@@ -20867,34 +20868,55 @@
       if (p.missing === true) return true;
       var st = p.status;
       if (st === 'MISSING' || st === 'DAMAGED') return true;
-      /* v436 lag: only normalize statuses that could
-         match (no trim/uppercase for every package). */
       if (!st || (st.length !== 7 && st.length !== 8)) {
         return false;
       }
       var n = String(st).trim().toUpperCase();
       return n === 'MISSING' || n === 'DAMAGED';
     }
-    function cbtTrkMissingHourLoad(hourKey) {
+    function cbtTrkMissingHourLoad(hourKey, hourStart) {
       if (cbtTrkMissingHourState &&
           cbtTrkMissingHourState.hour === hourKey &&
           cbtTrkMissingHourState.store === storeId) {
         return cbtTrkMissingHourState;
       }
-      var seen = {};
+      var seen = {}, suppress = {};
       try {
         if (typeof gmGet === 'function') {
           var raw = gmGet(CBT_TRK_MISSING_HOUR_KEY, null);
           var blob = typeof raw === 'string' ? JSON.parse(raw) : raw;
-          if (blob && blob.store === storeId &&
-              blob.hour === hourKey && blob.seen &&
+          if (blob && blob.store === storeId && blob.seen &&
               typeof blob.seen === 'object') {
-            seen = blob.seen;
+            if (blob.hour === hourKey) {
+              seen = blob.seen;
+              if (blob.suppress &&
+                  typeof blob.suppress === 'object') {
+                suppress = blob.suppress;
+              }
+            } else if (hourStart) {
+              /* v437: a warning still showing in the new
+                 hour was last hour's missing bag - clear
+                 it (waiting for this hour) unless its
+                 count grows. Suppress the old count. */
+              var pd = new Date(hourStart - 3600000);
+              var prevKey = pd.getFullYear() + '-' +
+                (pd.getMonth() + 1) + '-' + pd.getDate() +
+                '-' + pd.getHours();
+              if (blob.hour === prevKey) {
+                Object.keys(blob.seen).forEach(function (k) {
+                  var e = blob.seen[k];
+                  if (e && e.kind === 'task') {
+                    suppress[k] = Math.max(1,
+                      Number(e.count) || 1);
+                  }
+                });
+              }
+            }
           }
         }
-      } catch (eMissLoad) { seen = {}; }
+      } catch (eMissLoad) { seen = {}; suppress = {}; }
       cbtTrkMissingHourState = { store: storeId,
-        hour: hourKey, seen: seen };
+        hour: hourKey, seen: seen, suppress: suppress };
       return cbtTrkMissingHourState;
     }
     function cbtTrkMissingHourSave(state) {
@@ -20904,14 +20926,213 @@
         }
       } catch (eMissSave) {}
     }
-    /* v436 lag: memoized per list identity + clock
-       hour - button label, signature and html in one
-       open share a single compute instead of three
-       10k scans. A refreshed list is a new array, so
-       the memo can never go stale; a new hour misses
-       by hourKey and clears as before. */
+    /* v437 (user Dec 31, 2026 1:45pm): a bag marked
+       missing on a task (boikovik BATCHING 0/26, red
+       warning 1) never reached the loaded packages
+       list, so the button stayed (0). Scan the native
+       Tasks rows for the missing/damaged warning badge
+       - cheap (~20 cards, no polling, no fetch) - and
+       snapshot the task immediately so the count
+       updates; exact bag IDs resolve behind it via
+       the existing Missing Package QR probe. */
+    function cbtTrkMissingClean(el) {
+      return String((el && el.textContent) || '')
+        .replace(/\s+/g, ' ').trim();
+    }
+    function cbtTrkMissingTaskScan() {
+      var out = [], byKey = {};
+      if (typeof document === 'undefined' || !document ||
+          !document.querySelectorAll) return out;
+      var cards = [];
+      try { cards = document.querySelectorAll('job-card'); }
+      catch (eCards) { return out; }
+      for (var i = 0; i < cards.length; i++) {
+        var card = cards[i];
+        if (!card || !card.querySelector) continue;
+        var badge = null;
+        try {
+          badge = card.querySelector(
+            '.badge-danger,[title*="missing" i],' +
+            '[aria-label*="missing" i],' +
+            '[title*="damaged" i],' +
+            '[aria-label*="damaged" i]');
+        } catch (eBadge) {}
+        var txt = cbtTrkMissingClean(card);
+        var signal = !!badge ||
+          /\b(?:MISSING|DAMAGED)\b/i.test(txt);
+        if (!signal) {
+          try {
+            signal = /Task has missing or damaged packages/i
+              .test(String(card.innerHTML || ''));
+          } catch (eHtml) {}
+        }
+        if (!signal) continue;
+        var count = 0;
+        var bm = cbtTrkMissingClean(badge).match(/\d+/);
+        if (bm) count = parseInt(bm[0], 10);
+        if (!count) {
+          var wm = txt.match(/[⚠▲△]\s*(\d+)/);
+          if (wm) count = parseInt(wm[1], 10);
+        }
+        if (!count || count < 1) count = 1;
+        if (count > 99) count = 99;
+        var a = null;
+        try { a = card.querySelector('a'); } catch (eA) {}
+        var ref = cbtTrkMissingClean(a);
+        var jobId = '';
+        try {
+          var href = (a && a.getAttribute &&
+            a.getAttribute('href')) || '';
+          var hm = String(href).match(/jobId=([^&#]+)/i);
+          if (hm) {
+            try { jobId = decodeURIComponent(hm[1]); }
+            catch (eDec) { jobId = hm[1]; }
+          }
+        } catch (eHref) {}
+        if (!ref && !jobId) continue;
+        var col = function (cls) {
+          try {
+            return cbtTrkMissingClean(
+              card.querySelector('.' + cls));
+          } catch (eCol) { return ''; }
+        };
+        var assoc = col('cbt-native-assoc-name');
+        var cart = col('cbt-col-cart');
+        var dest = col('cbt-col-destination');
+        var progress = col('cbt-col-progress');
+        var pm = progress.match(
+          /(BATCHING|DROPPING|PICKING|STAGED|CREATED|ASSIGNED|HOLD)\b[^0-9]*(\d+\s*\/\s*\d+)?/i);
+        if (pm) {
+          progress = pm[1].toUpperCase() +
+            (pm[2] ? ' ' + pm[2].replace(/\s+/g, '') : '');
+        }
+        if (typeof taskCache !== 'undefined' && taskCache &&
+            ref && taskCache.get) {
+          var d = taskCache.get(ref);
+          if (d) {
+            if (!assoc) {
+              assoc = String(d.associateId || d.associate ||
+                d.driverAssignment || '');
+            }
+            if (!cart) {
+              cart = String(d.assignedCart || d.cartId ||
+                d.cart || '');
+            }
+            if (!progress &&
+                d.totalExpectedPackages != null) {
+              progress = 'BATCHING ' +
+                (Number(d.packagesBatched) || 0) + '/' +
+                d.totalExpectedPackages;
+            }
+          }
+        }
+        var key = 'task:' + (jobId || ref);
+        var item = { key: key, jobId: jobId, ref: ref,
+          count: count, assoc: assoc, cart: cart,
+          dest: dest, progress: progress };
+        if (byKey[key]) {
+          if (count > byKey[key].count) {
+            byKey[key].count = count;
+          }
+        } else {
+          byKey[key] = item;
+          out.push(item);
+        }
+      }
+      return out;
+    }
+    /* v437: resolve exact missing bag IDs for warning
+       tasks through the existing read-only probe (job
+       JSON, then job-details page; 90s cache inside).
+       One probe per task+count+hour; failures keep the
+       honest task row, never an invented bag ID. */
+    var cbtTrkMissingProbeBusy = {};
+    /* Merge probe results into the hour snapshot;
+       returns exact bag IDs (deduped). */
+    function cbtTrkMissingMergeProbe(st, key, info) {
+      var cur = st && st.seen[key];
+      if (!cur) return [];
+      var pkgs = info && Array.isArray(info.problemPackages)
+        ? info.problemPackages : [];
+      if (!pkgs.length && info &&
+          Array.isArray(info.missingIds)) {
+        pkgs = info.missingIds.map(function (id) {
+          return { id: id, status: 'MISSING' };
+        });
+      }
+      var resolved = cur.resolvedIds || [];
+      pkgs.forEach(function (p) {
+        var id = String((p && p.id) || '').trim();
+        if (!id) return;
+        if (resolved.indexOf(id) < 0) resolved.push(id);
+        if (!st.seen[id]) {
+          st.seen[id] = { at: cur.at, kind: 'pkg',
+            status: String(p.status || 'MISSING')
+              .toUpperCase(),
+            location: String(p.location || ''),
+            cart: String((info && info.cart) ||
+              p.cart || cur.cart || ''),
+            assoc: cur.assoc || '', ref: cur.ref || '' };
+        } else if (!st.seen[id].cart) {
+          st.seen[id].cart = String((info && info.cart) ||
+            p.cart || cur.cart || '');
+          st.seen[id].assoc = st.seen[id].assoc ||
+            cur.assoc || '';
+        }
+      });
+      cur.resolvedIds = resolved;
+      cbtTrkMissingHourSave(st);
+      cbtTrkMissingMemo = { list: null, hour: '',
+        taskSig: '', entries: null };
+      return resolved.slice();
+    }
+    function cbtTrkMissingProbeTasks(tasks, hourKey) {
+      if (typeof afaProbeMissingJobCached !== 'function') {
+        return;
+      }
+      (tasks || []).forEach(function (t) {
+        if (!t.jobId) return;
+        var sig = t.jobId + '|' + t.count + '|' + hourKey;
+        if (cbtTrkMissingProbeBusy[sig]) return;
+        var state = cbtTrkMissingHourState;
+        var seen = state && state.hour === hourKey
+          ? state.seen[t.key] : null;
+        if (!seen || seen.probedSig === sig) return;
+        if ((Number(seen.count) || 0) -
+            ((seen.resolvedIds || []).length) <= 0) return;
+        cbtTrkMissingProbeBusy[sig] = true;
+        var done = function (info) {
+          delete cbtTrkMissingProbeBusy[sig];
+          var st = cbtTrkMissingHourState;
+          if (!st || st.hour !== hourKey) return;
+          var cur = st.seen[t.key];
+          if (!cur) return;
+          cur.probedSig = sig;
+          cbtTrkMissingMergeProbe(st, t.key, info);
+          cbtTrkSyncMissingBtn();
+          if (cbtTrkView === 'missing' && panel && body) {
+            cbtTrkShowMissingHour();
+          }
+        };
+        try {
+          var req = afaProbeMissingJobCached(
+            { id: t.jobId, ref: t.ref,
+              cart: t.cart || '', section: 'Tasks' });
+          if (req && req.then) {
+            req.then(done, function () { done(null); });
+          } else {
+            delete cbtTrkMissingProbeBusy[sig];
+          }
+        } catch (eProbe) {
+          delete cbtTrkMissingProbeBusy[sig];
+        }
+      });
+    }
+    /* v436 lag memo, v437 keyed also by the task
+       warning signature so a new warning repaints and
+       the count updates without a list refresh. */
     var cbtTrkMissingMemo = { list: null, hour: '',
-      entries: null };
+      taskSig: '', entries: null };
     function cbtTrkMissingThisHour(list, nowMs) {
       var now = Number(nowMs) || Date.now();
       var d = new Date(now);
@@ -20920,16 +21141,19 @@
       var hourEnd = hourStart + 60 * 60 * 1000;
       var hourKey = d.getFullYear() + '-' + (d.getMonth() + 1) +
         '-' + d.getDate() + '-' + d.getHours();
+      var tasks = cbtTrkMissingTaskScan();
+      var taskSig = tasks.map(function (t) {
+        return t.key + '#' + t.count;
+      }).join(',');
       if (list && cbtTrkMissingMemo.list === list &&
           cbtTrkMissingMemo.hour === hourKey &&
+          cbtTrkMissingMemo.taskSig === taskSig &&
           cbtTrkMissingMemo.entries) {
         return cbtTrkMissingMemo.entries;
       }
-      var state = cbtTrkMissingHourLoad(hourKey);
+      var state = cbtTrkMissingHourLoad(hourKey, hourStart);
       var changed = false;
       var current = {};
-      /* Precomputed candidates for the loaded list;
-         any other list still scans (tests/external). */
       var _src = (list && typeof cache !== 'undefined' &&
           cache && cache.list === list && cache.missingList)
         ? cache.missingList : (list || []);
@@ -20940,7 +21164,7 @@
         var t = cbtTrkPkgTimeMs(p.lastModified);
         if (t >= hourStart && t < hourEnd && !state.seen[id]) {
           var _st = String(p.status || '').trim().toUpperCase();
-          state.seen[id] = { at: t,
+          state.seen[id] = { at: t, kind: 'pkg',
             status: (_st === 'MISSING' || _st === 'DAMAGED')
               ? _st : 'MISSING',
             location: String(p.locationId ||
@@ -20948,12 +21172,37 @@
           changed = true;
         }
       });
-      /* v434 snapshot: resolved, status-changed, or
-         gone-from-loaded-list entries STAY until the
-         clock hour changes. Storage prunes only at
-         hour rollover (state is keyed by hour, so a
-         new hour starts empty) or for a malformed /
-         out-of-hour record. No cap drops a shown row. */
+      /* v437 task warnings snapshot immediately. Once
+         shown this hour the row stays even if the bag
+         is later staged, resolved, or the warning/task
+         disappears - only the new hour clears it. */
+      tasks.forEach(function (t) {
+        var suppress = Number(state.suppress[t.key]) || 0;
+        var thisHour = t.count - suppress;
+        if (thisHour <= 0 && !state.seen[t.key]) return;
+        var cur = state.seen[t.key];
+        if (!cur) {
+          cur = state.seen[t.key] = { at: now,
+            kind: 'task', status: 'MISSING',
+            count: Math.max(1, thisHour), ref: t.ref,
+            jobId: t.jobId, cart: t.cart || '',
+            assoc: t.assoc || '', dest: t.dest || '',
+            progress: t.progress || '', resolvedIds: [] };
+          changed = true;
+        } else {
+          if (thisHour > (Number(cur.count) || 0)) {
+            cur.count = thisHour;
+            changed = true;
+          }
+          ['cart', 'assoc', 'dest', 'progress', 'ref',
+            'jobId'].forEach(function (f) {
+            if (t[f] && cur[f] !== t[f]) {
+              cur[f] = t[f];
+              changed = true;
+            }
+          });
+        }
+      });
       Object.keys(state.seen).forEach(function (id) {
         var e = state.seen[id];
         if (!e || !(e.at >= hourStart && e.at < hourEnd)) {
@@ -20961,36 +21210,60 @@
           changed = true;
         }
       });
-      var ids = Object.keys(state.seen).sort(function (a, b) {
-        return (state.seen[b].at || 0) - (state.seen[a].at || 0);
-      });
       if (changed) cbtTrkMissingHourSave(state);
-      var entries = ids.map(function (id) {
-        return { id: id, at: state.seen[id].at,
-          status: state.seen[id].status || 'MISSING',
-          location: state.seen[id].location || '',
-          p: current[id] || null };
+      var entries = [];
+      Object.keys(state.seen).forEach(function (id) {
+        var e = state.seen[id];
+        if (e.kind === 'task') {
+          var remaining = (Number(e.count) || 0) -
+            ((e.resolvedIds || []).length);
+          if (remaining <= 0) return;
+          entries.push({ id: id, at: e.at, kind: 'task',
+            status: e.status || 'MISSING',
+            count: remaining, ref: e.ref || '',
+            jobId: e.jobId || '', cart: e.cart || '',
+            assoc: e.assoc || '', dest: e.dest || '',
+            progress: e.progress || '', location: '',
+            p: null });
+        } else {
+          entries.push({ id: id, at: e.at, kind: 'pkg',
+            status: e.status || 'MISSING', count: 1,
+            location: e.location || '',
+            cart: e.cart || '', assoc: e.assoc || '',
+            ref: e.ref || '', p: current[id] || null });
+        }
+      });
+      entries.sort(function (a, b) {
+        return (b.at || 0) - (a.at || 0);
       });
       if (list) {
         cbtTrkMissingMemo = { list: list, hour: hourKey,
-          entries: entries };
+          taskSig: taskSig, entries: entries };
       }
+      cbtTrkMissingProbeTasks(tasks, hourKey);
       return entries;
+    }
+    function cbtTrkMissingTotal(entries) {
+      return (entries || []).reduce(function (sum, e) {
+        return sum + Math.max(1, Number(e.count) || 1);
+      }, 0);
     }
     function cbtTrkMissingSig(list, entries) {
       try {
         return (entries || cbtTrkMissingThisHour(list))
           .map(function (e) {
-            return e.id + '@' + e.at;
+            return e.id + '@' + e.at + '#' +
+              (Number(e.count) || 1);
           }).join(',');
       } catch (eMissSig) { return ''; }
     }
     function cbtTrkMissingHourHtml(list, nowMs, entries) {
       entries = entries || cbtTrkMissingThisHour(list, nowMs);
+      var total = cbtTrkMissingTotal(entries);
       var html = '<div class="cbt-trk-misshour">' +
         '<div class="cbt-trk-misshour-hd">Missing bags ' +
-        'this hour' + (entries.length
-          ? ' (' + entries.length + ')' : '') + '</div>';
+        'this hour' + (total ? ' (' + total + ')' : '') +
+        '</div>';
       if (!entries.length) {
         html += '<div class="cbt-trk-misshour-wait">' +
           'Waiting for this hour\'s missing bags</div>';
@@ -20999,15 +21272,44 @@
           entries.map(function (e) {
             var when = new Date(e.at).toLocaleTimeString([],
               { hour: 'numeric', minute: '2-digit' });
+            if (e.kind === 'task') {
+              var parts = ['⚠ ' + e.count + ' missing'];
+              if (e.assoc) parts.push(e.assoc);
+              if (e.cart) parts.push('Cart ' + e.cart);
+              if (e.dest) parts.push('Dest ' + e.dest);
+              if (e.progress) parts.push(e.progress);
+              if (e.ref) parts.push('Task ' + e.ref);
+              return '<div class="cbt-trk-idrow ' +
+                'cbt-trk-rowtext cbt-trk-missrow" ' +
+                'role="button" tabindex="0" ' +
+                'data-a="missing-task" data-job="' +
+                cbtTrkEsc(e.jobId || '') + '" data-ref="' +
+                cbtTrkEsc(e.ref || '') + '" data-key="' +
+                cbtTrkEsc(e.id) + '" data-cart="' +
+                cbtTrkEsc(e.cart || '') + '" data-assoc="' +
+                cbtTrkEsc(e.assoc || '') +
+                '" title="Show label, cart and item">' +
+                '<span class="cbt-trk-missid">' +
+                cbtTrkEsc(parts.join(' · ')) + '</span>' +
+                '<span class="cbt-trk-badge b-mis">' +
+                cbtTrkEsc(e.status) + '</span>' +
+                '<span class="cbt-trk-misswhen">' +
+                cbtTrkEsc(when) + '</span></div>';
+            }
+            var label = e.id;
+            if (e.assoc) label += ' · ' + e.assoc;
+            if (e.cart) label += ' · Cart ' + e.cart;
             return '<div class="cbt-trk-idrow cbt-trk-rowtext ' +
               'cbt-trk-missrow" role="button" tabindex="0" ' +
               'data-a="missing-detail" data-id="' +
               cbtTrkEsc(e.id) + '" data-status="' +
               cbtTrkEsc(e.status) + '" data-location="' +
-              cbtTrkEsc(e.location || '') +
-              '" title="Show details">' +
+              cbtTrkEsc(e.location || '') + '" data-cart="' +
+              cbtTrkEsc(e.cart || '') + '" data-assoc="' +
+              cbtTrkEsc(e.assoc || '') +
+              '" title="Show label, cart and item">' +
               '<span class="cbt-trk-missid">' +
-              cbtTrkEsc(e.id) + '</span>' +
+              cbtTrkEsc(label) + '</span>' +
               '<span class="cbt-trk-badge b-mis">' +
               cbtTrkEsc(e.status) + '</span>' +
               '<span class="cbt-trk-misswhen">' +
@@ -21016,15 +21318,11 @@
       }
       return html + '</div>';
     }
-    /* v433: button label carries the live count;
-       sync is cheap (already-loaded list) and only
-       writes when the label changed. */
     function cbtTrkMissingBtnLabel(list, nowMs, entries) {
       var n = 0;
       try {
-        n = (entries ||
-          cbtTrkMissingThisHour(list || cache.list, nowMs))
-          .length;
+        n = cbtTrkMissingTotal(entries ||
+          cbtTrkMissingThisHour(list || cache.list, nowMs));
       } catch (eMissBtn) { n = 0; }
       return 'Missing bags this hour (' + n + ')';
     }
@@ -21039,11 +21337,70 @@
         entries);
       if (btn.textContent !== label) btn.textContent = label;
     }
-    /* v433: missing-bags view inside the same fixed
-       menu (bars + button stay, body swaps). Back
-       returns to recommendations/search; the 30s
-       auto-refresh repaints it so a new hour clears
-       the previous hour and shows the waiting text. */
+    /* v437: purpose is tracking + label/cart/Show
+       item, not staging. Task row click resolves the
+       exact bag ID first (fresh probe, bypassing the
+       90s cache), then opens the existing Search
+       Package detail - QR label, cart/location, and
+       Show item exact for that bag. Only if no bag ID
+       can be resolved does it fall back to the native
+       task detail (no invented ID). */
+    function cbtTrkOpenMissingTask(jobId) {
+      if (!jobId || typeof window === 'undefined' ||
+          !window.open || typeof location === 'undefined') {
+        return false;
+      }
+      var url = location.origin + '/store/' +
+        encodeURIComponent(storeId) +
+        '/jobdetails?jobId=' + encodeURIComponent(jobId);
+      window.open(url, '_blank', 'noopener');
+      return true;
+    }
+    function cbtTrkOpenMissingTaskRow(jobId, ref, key,
+        cart, assoc) {
+      cbtTrkDetailFromMissing = true;
+      var st = cbtTrkMissingHourState;
+      var seen = st && key ? st.seen[key] : null;
+      var known = seen && seen.resolvedIds &&
+        seen.resolvedIds.length ? seen.resolvedIds : null;
+      var openBag = function (id) {
+        var bag = st && st.seen[id];
+        cbtTrkOpenPackageDetail(id, {
+          status: (bag && bag.status) || 'MISSING',
+          location: (bag && bag.location) || '',
+          cart: (bag && bag.cart) || cart || '',
+          assoc: (bag && bag.assoc) || assoc || '' });
+      };
+      if (known) { openBag(known[0]); return true; }
+      var probe = typeof afaProbeMissingJob === 'function'
+        ? afaProbeMissingJob
+        : (typeof afaProbeMissingJobCached === 'function'
+          ? afaProbeMissingJobCached : null);
+      if (!jobId || !probe) {
+        return cbtTrkOpenMissingTask(jobId);
+      }
+      try {
+        var req = probe({ id: jobId, ref: ref || '',
+          cart: cart || '', section: 'Tasks' });
+        if (!req || !req.then) {
+          return cbtTrkOpenMissingTask(jobId);
+        }
+        req.then(function (info) {
+          var ids = [];
+          if (st && key && st.seen[key]) {
+            ids = cbtTrkMissingMergeProbe(st, key, info);
+            cbtTrkSyncMissingBtn();
+          } else if (info) {
+            ids = (info.missingIds || []).slice();
+          }
+          if (ids.length) openBag(ids[0]);
+          else cbtTrkOpenMissingTask(jobId);
+        }, function () { cbtTrkOpenMissingTask(jobId); });
+        return true;
+      } catch (eOpenTask) {
+        return cbtTrkOpenMissingTask(jobId);
+      }
+    }
     function cbtTrkShowMissingHour() {
       if (!panel || !body) return;
       /* v435: Back returns to the tab he came from;
@@ -24736,6 +25093,10 @@
             cbtTrkOpenPackageDetail(row.dataset.id,
               { status: row.dataset.status || 'MISSING',
                 location: row.dataset.location || '' });
+          } else if (row.dataset.a === 'missing-task') {
+            cbtTrkOpenMissingTaskRow(row.dataset.job,
+              row.dataset.ref, row.dataset.key,
+              row.dataset.cart, row.dataset.assoc);
           } else {
             cbtTrkOpenDetail(row.dataset.group,
               parseInt(row.dataset.idx, 10));
@@ -25193,13 +25554,29 @@
           /* Not in the loaded package list: detail tab
              still opens for the exact ID with only the
              facts the Missing Package menu already had
-             (status + last known location); nothing
+             (status + last known location/cart); nothing
              else is invented. Show item still works. */
           p = { scannableId: packageId,
             status: (hint && hint.status) || 'MISSING',
             missing: true,
-            locationId: (hint && hint.location) || '',
-            lastKnownLocation: (hint && hint.location) || '' };
+            locationId: (hint &&
+              (hint.location || hint.cart)) || '',
+            lastKnownLocation: (hint &&
+              (hint.location || hint.cart)) || '',
+            _cbtCart: (hint && hint.cart) || '',
+            _cbtAssoc: (hint && hint.assoc) || '' };
+        } else if (hint && (hint.cart || hint.assoc)) {
+          /* Clone so list objects are never mutated;
+             cart/assoc from the Missing row show on
+             the detail label card. */
+          p = Object.assign({}, p, {
+            _cbtCart: hint.cart || p._cbtCart || '',
+            _cbtAssoc: hint.assoc || p._cbtAssoc || '' });
+          if (!p.locationId && !p.lastKnownLocation &&
+              hint.cart) {
+            p.locationId = hint.cart;
+            p.lastKnownLocation = hint.cart;
+          }
         }
         cbtTrkResults = { q: last4, exact: found.exact,
           partial: found.partial,
@@ -25455,7 +25832,15 @@
         cbtTrkDetailFromMissing = cbtTrkView === 'missing';
         cbtTrkOpenPackageDetail(id,
           { status: a.dataset.status || 'MISSING',
-            location: a.dataset.location || '' });
+            location: a.dataset.location || '',
+            cart: a.dataset.cart || '',
+            assoc: a.dataset.assoc || '' });
+        return;
+      }
+      if (act === 'missing-task') {
+        cbtTrkOpenMissingTaskRow(a.dataset.job,
+          a.dataset.ref, a.dataset.key, a.dataset.cart,
+          a.dataset.assoc);
         return;
       }
       if (act === 'back') {
@@ -26051,6 +26436,12 @@
               cbtTrkEsc(cbtTrkPrettyLoc(p.locationId || p.lastKnownLocation)) +
               (p.locationClass ? ' <span>(' + cbtTrkEsc(p.locationClass) + ')</span>' : '') +
               '<br>' +
+            (p._cbtCart
+              ? '<span>Cart:</span> ' + cbtTrkEsc(p._cbtCart) +
+                (p._cbtAssoc
+                  ? ' &nbsp; <span>Associate:</span> ' +
+                    cbtTrkEsc(p._cbtAssoc) : '') + '<br>'
+              : '') +
             '<span>Temp:</span> ' + cbtTrkEsc(p.temperatureZone || '—') +
               ' &nbsp; <span>Type:</span> ' + cbtTrkEsc(p.clientId || '—') + '<br>' +
             '<span>Order:</span> ' + (orders.map(function (o) {
@@ -26470,6 +26861,10 @@
         missingSig: cbtTrkMissingSig,
         missingBtnLabel: cbtTrkMissingBtnLabel,
         syncMissingBtn: cbtTrkSyncMissingBtn,
+        missingTaskScan: cbtTrkMissingTaskScan,
+        missingTotal: cbtTrkMissingTotal,
+        openMissingTask: cbtTrkOpenMissingTask,
+        openMissingTaskRow: cbtTrkOpenMissingTaskRow,
         showMissingHour: cbtTrkShowMissingHour,
         showPackageTab: cbtTrkShowPackageTab,
         showAssocTab: cbtTrkShowAssocTab,
