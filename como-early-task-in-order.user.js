@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.440
+// @version      23.9.441
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399GAF'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399GAG'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399GAF', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.440');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399GAG', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.441');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -20842,20 +20842,24 @@
        fetch or polling. A package counts when
        missing===true or status is MISSING/DAMAGED and
        its lastModified (flagged-time proxy) falls in
-       the current clock hour. First-seen times persist
-       in GM storage keyed by store + hour. v434: once
-       shown this hour a missing bag is a kept snapshot
-       - resolved, status change, leaving the loaded
-       list, or a refresh never removes its row; only
-       the clock-hour change clears all, so the next
-       hour waits for its own missing bags. v437: task
+       the current missing window. v441 (user Dec 31,
+       2026 3:24pm): history clears at fifty-five -
+       the window runs HH:55 to the next HH:55 (e.g.
+       2:55-3:54), so at :55 the snapshot, count and
+       checked clear and it waits for the new window's
+       missing bags. First-seen times persist in GM
+       storage keyed by store + window start. v434:
+       once shown this window a missing bag is a kept
+       snapshot - resolved, status change, leaving the
+       loaded list, or a refresh never removes its
+       row; only the :55 clear removes it. v437: task
        warning badges are a second source (see below);
        exact bag IDs resolve via the existing probe,
        unresolved warnings show an honest task row.
        v438: checkbox next to each row, double-click
        toggles printed/resolve/in-cart; checked
-       persists in the hour snapshot, clears next
-       hour; total count unchanged by checked. */
+       persists in the window snapshot, clears at
+       :55; total count unchanged by checked. */
     var CBT_TRK_MISSING_HOUR_KEY = 'cbt_trk_missing_hour_v1';
     var cbtTrkMissingHourState = null;
     function cbtTrkPkgTimeMs(v) {
@@ -20878,6 +20882,24 @@
       var n = String(st).trim().toUpperCase();
       return n === 'MISSING' || n === 'DAMAGED';
     }
+    /* v441: missing window = HH:55 to next HH:55.
+       Before :55 the window started last hour at :55;
+       at/after :55 it starts this hour at :55, so the
+       previous window's history clears at fifty-five. */
+    function cbtTrkMissingWindow(nowMs) {
+      var d = new Date(Number(nowMs) || Date.now());
+      var start = new Date(d.getFullYear(), d.getMonth(),
+        d.getDate(), d.getHours(), 55, 0, 0);
+      if (d.getTime() < start.getTime()) {
+        start.setHours(start.getHours() - 1);
+      }
+      var hourStart = start.getTime();
+      return { hourStart: hourStart,
+        hourEnd: hourStart + 60 * 60 * 1000,
+        hourKey: start.getFullYear() + '-' +
+          (start.getMonth() + 1) + '-' + start.getDate() +
+          '-' + start.getHours() + '-55' };
+    }
     function cbtTrkMissingHourLoad(hourKey, hourStart) {
       if (cbtTrkMissingHourState &&
           cbtTrkMissingHourState.hour === hourKey &&
@@ -20898,14 +20920,15 @@
                 suppress = blob.suppress;
               }
             } else if (hourStart) {
-              /* v437: a warning still showing in the new
-                 hour was last hour's missing bag - clear
-                 it (waiting for this hour) unless its
-                 count grows. Suppress the old count. */
+              /* v437/v441: a warning still showing in
+                 the new :55 window was the previous
+                 window's missing bag - clear it (waiting
+                 for this window) unless its count grows.
+                 Suppress the old count. */
               var pd = new Date(hourStart - 3600000);
               var prevKey = pd.getFullYear() + '-' +
                 (pd.getMonth() + 1) + '-' + pd.getDate() +
-                '-' + pd.getHours();
+                '-' + pd.getHours() + '-55';
               if (blob.hour === prevKey) {
                 Object.keys(blob.seen).forEach(function (k) {
                   var e = blob.seen[k];
@@ -20914,6 +20937,36 @@
                       Number(e.count) || 1);
                   }
                 });
+              } else {
+                /* v441 migration from the old clock-hour
+                   key: keep entries flagged inside the
+                   new :55 window; task entries from just
+                   before it suppress a still-showing
+                   warning. Older blobs contribute
+                   nothing. */
+                Object.keys(blob.seen).forEach(function (k) {
+                  var e = blob.seen[k];
+                  if (!e) return;
+                  if (e.at >= hourStart &&
+                      e.at < hourStart + 3600000) {
+                    seen[k] = e;
+                  } else if (e.kind === 'task' &&
+                      e.at >= hourStart - 3600000 &&
+                      e.at < hourStart) {
+                    suppress[k] = Math.max(1,
+                      Number(e.count) || 1);
+                  }
+                });
+                if (Object.keys(seen).length &&
+                    blob.suppress &&
+                    typeof blob.suppress === 'object') {
+                  Object.keys(blob.suppress).forEach(
+                    function (k) {
+                      if (!(k in suppress)) {
+                        suppress[k] = blob.suppress[k];
+                      }
+                    });
+                }
               }
             }
           }
@@ -20921,6 +20974,9 @@
       } catch (eMissLoad) { seen = {}; suppress = {}; }
       cbtTrkMissingHourState = { store: storeId,
         hour: hourKey, seen: seen, suppress: suppress };
+      if (hourStart) {
+        cbtTrkMissingHourSave(cbtTrkMissingHourState);
+      }
       return cbtTrkMissingHourState;
     }
     function cbtTrkMissingHourSave(state) {
@@ -21145,12 +21201,10 @@
       taskSig: '', entries: null };
     function cbtTrkMissingThisHour(list, nowMs) {
       var now = Number(nowMs) || Date.now();
-      var d = new Date(now);
-      var hourStart = new Date(d.getFullYear(), d.getMonth(),
-        d.getDate(), d.getHours(), 0, 0, 0).getTime();
-      var hourEnd = hourStart + 60 * 60 * 1000;
-      var hourKey = d.getFullYear() + '-' + (d.getMonth() + 1) +
-        '-' + d.getDate() + '-' + d.getHours();
+      var win = cbtTrkMissingWindow(now);
+      var hourStart = win.hourStart;
+      var hourEnd = win.hourEnd;
+      var hourKey = win.hourKey;
       var tasks = cbtTrkMissingTaskScan();
       var taskSig = tasks.map(function (t) {
         return t.key + '#' + t.count;
@@ -21183,9 +21237,9 @@
         }
       });
       /* v437 task warnings snapshot immediately. Once
-         shown this hour the row stays even if the bag
-         is later staged, resolved, or the warning/task
-         disappears - only the new hour clears it. */
+         shown this window the row stays even if the
+         bag is later staged, resolved, or the
+         warning/task disappears - only :55 clears. */
       tasks.forEach(function (t) {
         var suppress = Number(state.suppress[t.key]) || 0;
         var thisHour = t.count - suppress;
@@ -21273,18 +21327,16 @@
        v440 (user Dec 31, 2026 2:49pm): badge says
        RESOLVE; heading '✓ n RESOLVE'.
        click on the checkbox does nothing (never opens
-       detail). Checked persists in the hour snapshot
-       (GM storage) and clears at the new hour with
+       detail). Checked persists in the window
+       snapshot (GM storage) and clears at :55 with
        the rest; the total count stays missing this
-       hour regardless of checked. */
+       window regardless of checked. */
     function cbtTrkToggleMissingChecked(key, nowMs) {
       if (!key) return null;
       var now = Number(nowMs) || Date.now();
-      var d = new Date(now);
-      var hourStart = new Date(d.getFullYear(), d.getMonth(),
-        d.getDate(), d.getHours(), 0, 0, 0).getTime();
-      var hourKey = d.getFullYear() + '-' + (d.getMonth() + 1) +
-        '-' + d.getDate() + '-' + d.getHours();
+      var win = cbtTrkMissingWindow(now);
+      var hourStart = win.hourStart;
+      var hourKey = win.hourKey;
       var state = cbtTrkMissingHourLoad(hourKey, hourStart);
       var e = state.seen[key];
       if (!e) return null;
