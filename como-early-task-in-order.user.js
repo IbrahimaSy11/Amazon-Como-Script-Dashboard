@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.424
+// @version      23.9.425
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399GP'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399GQ'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399GP', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.424');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399GQ', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.425');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -12495,11 +12495,58 @@
 
     });
 
-    /* v23.9.411: no name links anywhere (user Dec 30,
-       2026 6:13pm) — dashboard panel username Labor
-       Tracking click/title removed too, like native
-       Tasks in v407. Names are plain text; row behavior
-       otherwise unchanged. */
+    /* v23.9.425: Batcher Timers name click Labor Tracking
+       restored (user Dec 30, 2026 8:58pm, like v397):
+       clicking a name/login in the Batcher Timers panel
+       (Live/Today/Weekly/Fastest/Names lists, shared
+       name-search results, task-panel rows) opens that
+       associate's Labor Tracking breakdown in a new tab.
+       ONLY the Batcher Timers dashboard: the selector is
+       scoped to #cbt-panel / #cbt-tp, so the native Tasks
+       name/photo keep no link and native row click stays
+       normal (v407/v411). Only the name text is the link;
+       the rest of the row keeps its existing behavior.
+       Search Package associate P-1-H rows
+       (.cbt-trk-assocrow) and assign-autocomplete names
+       (.cbt-ac-nm) are not matched, so their clicks are
+       untouched. No panel photos (v409 kept). Attached
+       once per document, so a panel rebuild can never
+       stack handlers and open duplicate tabs. */
+    function cbtLaborTrackingUrl(login) {
+      var id = String(login == null ? '' : login).trim().split(/\s+/)[0] || '';
+      if (!/^[A-Za-z0-9._-]+$/.test(id)) return '';
+      return 'https://na.store-management.f3.amazon.dev' +
+        '/labortracking/associatebreakdown/search?associates=' +
+        encodeURIComponent(id) + '&relativeDateTimeRange=days%3A1';
+    }
+    function cbtOpenLaborTracking(login) {
+      var url = cbtLaborTrackingUrl(login);
+      if (!url) return false;
+      window.open(url, '_blank', 'noopener');
+      return true;
+    }
+    function cbtDashboardNameEl(target) {
+      if (!target || !target.closest) return null;
+      var el = target.closest('#cbt-panel .cbt-assoc, #cbt-panel .cbt-name-cell,' +
+        ' #cbt-panel .cbt-search-row-name, #cbt-tp .cbt-tp-row-name');
+      if (!el || el.closest('.cbt-trk-assocrow')) return null;
+      return el;
+    }
+    if (!document._cbtLaborNameLinkAttached) {
+      document._cbtLaborNameLinkAttached = true;
+      document.addEventListener('click', function(e) {
+        var el = cbtDashboardNameEl(e.target);
+        if (!el) return;
+        if (cbtOpenLaborTracking(el.textContent)) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      });
+      document.addEventListener('mouseover', function(e) {
+        var el = cbtDashboardNameEl(e.target);
+        if (el && !el.title) el.title = 'Open Labor Tracking';
+      });
+    }
     document.addEventListener('input', function(e) {
       if (e.target.id === 'cbt-unified-search-input') {
         setDashboardSearchTerm(e.target.value);
