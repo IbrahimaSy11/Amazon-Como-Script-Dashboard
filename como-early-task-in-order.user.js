@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.428
+// @version      23.9.429
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399GT'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399GU'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399GT', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.428');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399GU', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.429');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -959,7 +959,10 @@
        v23.9.428 (user Dec 30, 2026 9:20pm): hold the
        photo too, not just the username — photo and
        name both show. The photo must not start a
-       native image drag while held. */
+       native image drag while held.
+       v23.9.429 (user Dec 30, 2026 9:25pm): double-
+       click instead of holding, so a mistaken single
+       click never shows the picture. */
     .cbt-native-assoc-cell:not(.cbt-native-assoc-label-cell) .cbt-native-assoc-name,
     img.cbt-native-badge-photo {
       cursor: pointer; user-select: none;
@@ -12607,16 +12610,16 @@
        v23.9.427 (user Dec 30, 2026 9:16pm): hold the
        name/photo for one second to open; a short click
        stays normal (native row click, no overlay).
-       v23.9.428 (user Dec 30, 2026 9:20pm): hold on
-       the photo itself too, not just the username —
-       both open the card showing photo and name, and
-       the photo press is drag-proofed below so a
-       native image drag cannot cancel the hold; only
-       that press default is prevented, the click
-       still fires. The click that
-       follows a completed hold is swallowed once, so
-       releasing does not close the card or open the
-       task. Only the name/photo inside a real-login
+       v23.9.428 (user Dec 30, 2026 9:20pm): the photo
+       itself too, not just the username — both open
+       the card showing photo and name, drag-proofed
+       so a native image drag cannot interfere.
+       v23.9.429 (user Dec 30, 2026 9:25pm): double-
+       click instead of holding — a single click
+       stays normal (native row click, no overlay),
+       so a mistaken click never shows the picture;
+       only a double-click on the photo/name opens
+       the card. Only the name/photo inside a real-login
        Task Assignment cell; ASSIGNABLE/UNASSIGNABLE
        labels, junk text, panel names (v425 Labor) and
        the rest of the row are untouched. No Labor link
@@ -12667,75 +12670,25 @@
     }
     if (!document._cbtBadgeZoomAttached) {
       document._cbtBadgeZoomAttached = true;
-      var _cbtBadgeHoldTimer = null;
-      var _cbtBadgeHold = null;
-      var _cbtBadgeSuppressClick = false;
-      function cbtCancelBadgeHold() {
-        if (_cbtBadgeHoldTimer) clearTimeout(_cbtBadgeHoldTimer);
-        _cbtBadgeHoldTimer = null;
-        _cbtBadgeHold = null;
-      }
-      document.addEventListener('pointerdown', function(e) {
-        if (e.button !== undefined && e.button !== 0) return;
-        if (e.isPrimary === false) return;
+      document.addEventListener('dblclick', function(e) {
+        /* Double-click the photo or username opens the
+           big card (v429); a single click never does. */
         var login = cbtBadgeZoomLogin(e.target);
         if (!login) return;
-        if (e.target.closest('.cbt-native-badge-photo')) {
-          /* Hold on the photo itself (v428): stop the
-             native image drag/selection that would
-             cancel the hold. preventDefault on press
-             does not stop the click, so a short click
-             on the photo stays normal. */
+        if (cbtOpenBadgeZoom(login)) {
           e.preventDefault();
+          e.stopPropagation();
         }
-        cbtCancelBadgeHold();
-        _cbtBadgeHold = { login: login, pointerId: e.pointerId,
-          x: e.clientX || 0, y: e.clientY || 0 };
-        _cbtBadgeHoldTimer = setTimeout(function() {
-          var hold = _cbtBadgeHold;
-          cbtCancelBadgeHold();
-          if (hold && cbtOpenBadgeZoom(hold.login)) {
-            _cbtBadgeSuppressClick = true;
-          }
-        }, 1000);
       }, true);
-      document.addEventListener('pointermove', function(e) {
-        if (!_cbtBadgeHold) return;
-        if (e.pointerId !== undefined &&
-            _cbtBadgeHold.pointerId !== undefined &&
-            e.pointerId !== _cbtBadgeHold.pointerId) return;
-        var dx = (e.clientX || 0) - _cbtBadgeHold.x;
-        var dy = (e.clientY || 0) - _cbtBadgeHold.y;
-        if (dx * dx + dy * dy > 100) cbtCancelBadgeHold();
-      }, true);
-      document.addEventListener('pointerup', cbtCancelBadgeHold, true);
-      document.addEventListener('pointercancel', cbtCancelBadgeHold, true);
       document.addEventListener('dragstart', function(e) {
-        /* Holding the photo/name must never become a
-           native drag (v428). */
+        /* The photo/name must never become a native
+           drag (v428, kept for double-click). */
         if (cbtBadgeZoomLogin(e.target)) {
           e.preventDefault();
           e.stopPropagation();
         }
       }, true);
-      document.addEventListener('contextmenu', function(e) {
-        /* Long-press must not pop the browser menu over
-           the name/photo while the hold is running. */
-        if ((_cbtBadgeHold || _cbtBadgeSuppressClick) &&
-            cbtBadgeZoomLogin(e.target)) {
-          e.preventDefault();
-          e.stopPropagation();
-        }
-      }, true);
       document.addEventListener('click', function(e) {
-        if (_cbtBadgeSuppressClick) {
-          /* The release click after a completed hold:
-             swallow once, card stays open. */
-          _cbtBadgeSuppressClick = false;
-          e.preventDefault();
-          e.stopPropagation();
-          return;
-        }
         var overlay = document.getElementById('cbt-badge-zoom-overlay');
         if (overlay && e.target && overlay.contains(e.target)) {
           /* Outside the card: close. Card/photo click
@@ -12745,8 +12698,8 @@
           e.stopPropagation();
           return;
         }
-        /* Short click on name/photo: normal native row
-           click, no overlay (hold 1s opens, v427). */
+        /* Single click on name/photo: normal native row
+           click, no overlay (double-click opens, v429). */
       }, true);
       document.addEventListener('keydown', function(e) {
         if ((e.key === 'Escape' || e.key === 'Esc') && cbtCloseBadgeZoom()) {
@@ -12757,8 +12710,9 @@
       document.addEventListener('mouseover', function(e) {
         if (!e.target || !e.target.closest) return;
         var hit = e.target.closest('.cbt-native-badge-photo, .cbt-native-assoc-name');
-        if (hit && cbtBadgeZoomLogin(e.target) && !hit.title) {
-          hit.title = 'Hold to view photo';
+        if (hit && cbtBadgeZoomLogin(e.target) &&
+            (!hit.title || hit.title === 'Hold to view photo')) {
+          hit.title = 'Double-click to view photo';
         }
       });
     }
