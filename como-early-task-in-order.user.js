@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.441
+// @version      23.9.442
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399GAG'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399GAH'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399GAG', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.441');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399GAH', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.442');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -5575,6 +5575,15 @@
 
   function tickTimers() {
     if (document.hidden || !isDashboardView()) return;
+    /* v23.9.442 lag: zero tasks (DOM proof, 3s-cached) and
+       no header/card means no Time Left hosts and nothing
+       to sort - skip the host pass + sort query this tick. */
+    try {
+      if (typeof cbtNativeZeroProof === 'function' &&
+          cbtNativeZeroProof() &&
+          !document.querySelector(
+            'job-card, div.row.job-card-header')) return;
+    } catch(eTickZero) {}
     try { cbtTimerHostPass(true); } catch(eTick) {}
     /* v23.9.377: heal-sort on the existing 1s tick — if any
        reload mutation was missed (container replaced, heading
@@ -6181,6 +6190,76 @@
     if (old) old.remove();
   }
 
+  /* v23.9.442: native zero proof. The rendered headings
+     "Tasks (0)" (and "Packages (0)" when present) prove
+     the dashboard really rendered with no work - unlike a
+     reload-blank shell with no headings and no job-cards,
+     and unlike a transient empty API read while tasks are
+     visible. Result cached 3s (lag: panel health, stats
+     and the 1s tick all ask; the heading walker runs at
+     most once per cache window, and afaSectionCount
+     caches the heading element itself). */
+  var _cbtZeroProofCache = { at: 0, store: '', value: false };
+  var _cbtNativeZeroSince = 0;
+  var _cbtNativeZeroClearedStore = '';
+  function cbtNativeZeroProof() {
+    try {
+      if (!isDashboardView() || document.hidden) return false;
+      var now = Date.now();
+      if (_cbtZeroProofCache.store === STORE_ID &&
+          now - _cbtZeroProofCache.at < 3000)
+        return _cbtZeroProofCache.value;
+      var tasks = afaSectionCount(
+        /^Tasks\s*\(\d+\)\s*:?\s*$/i);
+      var value = false;
+      if (tasks === 0) {
+        var pkgs = afaSectionCount(
+          /^Packages\s*\(\d+\)\s*:?\s*$/i);
+        value = (pkgs == null || pkgs === 0);
+      }
+      _cbtZeroProofCache = { at: now, store: STORE_ID,
+        value: value };
+      return value;
+    } catch(eZeroProof) { return false; }
+  }
+  /* Clear the whole strip to a real 0 and overwrite the
+     persisted cache, so a reload cannot repaint the stale
+     numbers. Writes once per zero episode (lag). */
+  function cbtClearStatsToZero() {
+    try {
+      var cur = (typeof _cbtStatsCurrent !== 'undefined')
+        ? _cbtStatsCurrent : null;
+      var alreadyZero = !!(cur && cur.store === STORE_ID &&
+        Number(cur.args && cur.args[0]) === 0 &&
+        Number(String(cur.args && cur.args[1]).split(' ')[0]) === 0 &&
+        Number(cur.args && cur.args[2]) === 0);
+      if (alreadyZero &&
+          _cbtNativeZeroClearedStore === STORE_ID) return true;
+      _cbtStatsCurrent = { store: STORE_ID,
+        args: [0, 0, 0, 'gray',
+          'No tasks on the dashboard right now'],
+        at: Date.now() };
+      _cbtStatsFreshThisSession = true;
+      _cbtStatsRevision++;
+      _cbtNativeZeroClearedStore = STORE_ID;
+      try { cbtClearStatsStale(); } catch(eZeroStale) {}
+      updateStats.apply(null, _cbtStatsCurrent.args);
+      [['cbt-stat-tasks', '0'],
+       ['cbt-stat-unassigned', '0']].forEach(function(pair) {
+        var el = document.getElementById(pair[0]);
+        if (el && el.textContent !== pair[1])
+          el.textContent = pair[1];
+      });
+      try {
+        localStorage.setItem('cbt_stats_cache',
+          JSON.stringify({ store: STORE_ID,
+            args: _cbtStatsCurrent.args, tasks: '0',
+            unassigned: '0', at: _cbtStatsCurrent.at }));
+      } catch(eZeroCache) {}
+      return true;
+    } catch(eClearZero) { return false; }
+  }
+
   var _cbtLastCountsAt = 0;
   function cbtUpdateTaskCounts() {
     /* v343: coalesce duplicate scans per stats cycle. */
@@ -6221,6 +6300,27 @@
     if(total==null)total=cards;
     pending=Math.min(total,pending);
     [['cbt-stat-tasks',total],['cbt-stat-unassigned',pending]].forEach(function(pair){var el=document.getElementById(pair[0]);if(el && el.textContent!==String(pair[1]))el.textContent=String(pair[1]);});
+    /* v23.9.442: sustained DOM zero (Tasks (0) heading, no
+       visible cards, Packages (0)/absent for 2s+) clears
+       stale Batchers/Recommended/Remaining even if the
+       stats API never returns an empty read. A single
+       transient zero only starts the clock. */
+    try {
+      if (total === 0 && cards === 0 &&
+          typeof cbtNativeZeroProof === 'function' &&
+          cbtNativeZeroProof()) {
+        var _zeroNow = Date.now();
+        var _zeroSince = (typeof _cbtNativeZeroSince !== 'undefined')
+          ? _cbtNativeZeroSince : 0;
+        if (!_zeroSince) _cbtNativeZeroSince = _zeroNow;
+        else if (_zeroNow - _zeroSince >= 2000 &&
+            typeof cbtClearStatsToZero === 'function')
+          cbtClearStatsToZero();
+      } else {
+        _cbtNativeZeroSince = 0;
+        if (total > 0) _cbtNativeZeroClearedStore = '';
+      }
+    } catch(eSustainedZero) {}
     } finally { _cbtSectionMemo = priorSectionMemo; _cbtSiblingMemo = priorSiblingMemo; }
   }
 
@@ -6239,7 +6339,10 @@
   }
   function cbtApplyCurrentStats(data) {
     var signature=String(STORE_ID)+'|'+Math.floor(Date.now()/5000)+'|'+data.map(function(d){return cbtTaskSignature(d)+'|'+String(d.operationState || '')+'|'+String(d.jobBatchTarget || d.batchTarget || '');}).join('\n');
-    if(signature===_cbtStatsInputSignature && _cbtStatsCurrent){_cbtStatsSeenAt=Date.now();return;}
+    if(signature===_cbtStatsInputSignature && _cbtStatsCurrent &&
+        !((!data || !data.length) &&
+          typeof cbtNativeZeroProof === 'function' &&
+          cbtNativeZeroProof())){_cbtStatsSeenAt=Date.now();return;}
     _cbtStatsInputSignature=signature;
     /* v23.9.230: an empty summary/snapshot is "no data yet", not a
        real zero, until real stats have landed at least once THIS
@@ -6251,6 +6354,15 @@
        while Tasks 47 / Unassigned 25 were already in the DOM). The
        cache paint does NOT count as fresh. A genuine drop to zero
        still applies once real stats exist this session. */
+    /* v23.9.442: empty API + DOM zero proof is a real
+       zero, not boot noise - let it apply (and persist)
+       even on the first session, instead of keeping the
+       saved Batchers/Recommended/Remaining forever. The
+       guard below still protects boot (no headings) and
+       transient empties while tasks are visible. */
+    if ((!data || !data.length) && !_cbtStatsFreshThisSession &&
+        typeof cbtNativeZeroProof === 'function' &&
+        cbtNativeZeroProof()) _cbtStatsFreshThisSession = true;
     if ((!data || !data.length) && !_cbtStatsFreshThisSession){_cbtStatsSeenAt=Date.now();return;}
     var jobs=cbtRecUniqueJobs(data),calc=cbtRecCalculate(data,Date.now());
     /* v23.9.225 (audit H3): a cart with null totalExpectedPackages used to
@@ -6268,6 +6380,9 @@
     if(recommended>0)color=actual>=recommended?'#3fb950':((recommended-actual>=3 || actual/recommended<0.75)?'#f85149':'#e3b341');
     _cbtStatsCurrent={store:STORE_ID,args:[actual,remaining,recommended,color,cbtRecTooltip(calc,recommended)],at:Date.now()};
     _cbtStatsFreshThisSession=true; /* v23.9.230: real stats landed this session — an empty read after this is a genuine zero, not boot noise */
+    if (actual > 0 || recommended > 0 || Number(String(remaining).split(' ')[0]) > 0) {
+      try { _cbtNativeZeroClearedStore = ''; _cbtNativeZeroSince = 0; } catch(eZeroEpisode) {}
+    }
     try { cbtClearStatsStale(); } catch(eClearStale) {} /* v23.9.243: a good fetch clears the stale marker (see cbtMarkStatsStale) */
     _cbtStatsRevision++;
     /* v23.9.228: the stats strip stays visible while collapsed, so the
@@ -6347,6 +6462,12 @@
       if(!raw) return null;
       var c=JSON.parse(raw);
       if(!c || c.store!==STORE_ID || !Array.isArray(c.args) || c.args.length<3) return null;
+      /* v23.9.442: a cache older than 2h (or undated) is
+         another shift's numbers - never paint it. The
+         first fetch / DOM zero proof repopulates. */
+      var _cacheAge = Date.now() - (Number(c.at) || 0);
+      if (!c.at || _cacheAge > 7200000 || _cacheAge < -300000)
+        return null;
       return c;
     } catch(e){ return null; }
   }
@@ -11812,9 +11933,24 @@
      leaves it mounted (v235), and the v251 synchronous unpark puts
      it back before the next paint on return. */
   /* v23.9.409: reload-blank self-heal state. Native
-     content = a real job-card rendered. */
+     content = a real job-card rendered.
+     v23.9.442: rendered Tasks/Packages headings are also
+     native content - a zero-task dashboard (Tasks (0),
+     Packages (0), Utilization present, no job-cards) is
+     a real rendered dashboard, not a reload blank. The
+     old job-card-only test parked the panel after 15s
+     and blocked remount until a task dropped, so the
+     panel disappeared on its own and needed a reload.
+     A blank shell (no headings, no cards) still parks. */
   function cbtNativeDashboardContent() {
-    try { return !!document.querySelector('job-card'); } catch(e) { return false; }
+    try {
+      if (document.querySelector('job-card')) return true;
+      if (typeof cbtNativeZeroProof === 'function' &&
+          cbtNativeZeroProof()) return true;
+      return typeof afaSectionCount === 'function' &&
+        afaSectionCount(
+          /^Tasks\s*\(\d+\)\s*:?\s*$/i) != null;
+    } catch(e) { return false; }
   }
   /* State on the function itself: findMountPoint may be
      extracted alone by tests, typeof guard keeps it safe. */
@@ -11858,7 +11994,9 @@
        An empty shell/header alone (reload blank) never
        gets a panel inserted into the Angular tree. */
     var fb = document.querySelector('div.container-fluid.job-cards');
-    if (fb && fb.parentNode && fb.querySelector && fb.querySelector('job-card')) {
+    if (fb && fb.parentNode && fb.querySelector &&
+        (fb.querySelector('job-card') ||
+         cbtNativeDashboardContent())) {
       return { el: fb, mode: 'before', fallback: true };
     }
     return null;
