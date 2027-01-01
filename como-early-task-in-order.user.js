@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         COMO - Early Task In Order With Timer & Batcher Dashboard
 // @namespace    https://github.com/uny2-ops
-// @version      23.9.443
+// @version      23.9.444
 // @description  Batcher dashboard with local reports, Run actions, task order, Time Left, and QR — the dashboard itself runs on COMO only; the highlight-text QR generator works on any site
 // @author       Ibrahsyw
 // @match        https://como-operations-dashboard-iad.iad.proxy.amazon.com/*
@@ -46,11 +46,11 @@
      stack network hooks and observers; the documentElement guard keeps
      the check safe if the document has no root element yet. */
   if (document.documentElement && (document.documentElement.hasAttribute('data-cbt-runtime') ||
-      document.documentElement.hasAttribute('data-cbt-runtime-v2399GAI'))) return;
+      document.documentElement.hasAttribute('data-cbt-runtime-v2399GAJ'))) return;
   if (document.documentElement) {
     document.documentElement.setAttribute('data-cbt-runtime', '1');
-    document.documentElement.setAttribute('data-cbt-runtime-v2399GAI', '1');
-    document.documentElement.setAttribute('data-cbt-version', '23.9.443');
+    document.documentElement.setAttribute('data-cbt-runtime-v2399GAJ', '1');
+    document.documentElement.setAttribute('data-cbt-version', '23.9.444');
   }
 
   /* v23.9.239: qrcode-generator (MIT, Kazuhiko Arase) moved up from
@@ -21058,10 +21058,13 @@
        warning badges are a second source (see below);
        exact bag IDs resolve via the existing probe,
        unresolved warnings show an honest task row.
-       v438: checkbox next to each row, double-click
-       toggles printed/resolve/in-cart; checked
-       persists in the window snapshot, clears at
-       :55; total count unchanged by checked. */
+       v438: checkbox next to each row; checked =
+       printed/resolve/in-cart, persists in the
+       window snapshot, clears at :55; total count
+       unchanged by checked. v444 (user Jan 1, 2027
+       5:43pm): one click toggles check/undo, no
+       double-click; checkbox click never opens
+       detail, row/label click detail unchanged. */
     var CBT_TRK_MISSING_HOUR_KEY = 'cbt_trk_missing_hour_v1';
     var cbtTrkMissingHourState = null;
     function cbtTrkPkgTimeMs(v) {
@@ -21755,16 +21758,18 @@
       }, 0);
     }
     /* v438 (user Dec 31, 2026 2:45pm): checkbox next
-       to each missing row. Double-click toggles
-       checked = printed / resolve / put in
-       the cart; double-click again undoes. Single
+       to each missing row; checked = printed /
+       resolve / put in the cart.
        v440 (user Dec 31, 2026 2:49pm): badge says
        RESOLVE; heading '✓ n RESOLVE'.
-       click on the checkbox does nothing (never opens
-       detail). Checked persists in the window
-       snapshot (GM storage) and clears at :55 with
-       the rest; the total count stays missing this
-       window regardless of checked. */
+       v444 (user Jan 1, 2027 5:43pm): ONE click on
+       the checkbox toggles check/undo - no more
+       double-click. Checkbox click never opens
+       detail; row/label click detail unchanged.
+       Checked persists in the window snapshot (GM
+       storage) and clears at :55 with the rest; the
+       total count stays missing this window
+       regardless of checked. */
     function cbtTrkToggleMissingChecked(key, nowMs) {
       if (!key) return null;
       var now = Number(nowMs) || Date.now();
@@ -21784,14 +21789,6 @@
         cbtTrkShowMissingHour();
       }
       return e.checked;
-    }
-    function cbtTrkOnPanelDblClick(e) {
-      var chk = e.target && e.target.closest
-        ? e.target.closest('.cbt-trk-misscheck') : null;
-      if (!chk) return;
-      e.preventDefault();
-      e.stopPropagation();
-      cbtTrkToggleMissingChecked(chk.dataset.key);
     }
     function cbtTrkMissingSig(list, entries) {
       try {
@@ -21826,7 +21823,7 @@
               (e.checked ? 'true' : 'false') +
               '" tabindex="0" data-a="missing-check" ' +
               'data-key="' + cbtTrkEsc(e.id) +
-              '" title="Double-click: printed / resolve' +
+              '" title="Click: printed / resolve' +
               ' / in cart">✓</span>';
             var badge = e.checked
               ? '<span class="cbt-trk-badge b-resolve">' +
@@ -25599,8 +25596,9 @@
       aMeta = panel.querySelector('.cbt-trk-ameta');
       panel.querySelector('.cbt-trk-x').onclick = cbtTrkClosePanel;
       panel.addEventListener('click', cbtTrkOnPanelClick);
-      panel.addEventListener('dblclick',
-        cbtTrkOnPanelDblClick);
+      /* v444: no dblclick listener - the missing
+         checkbox toggles on one click (panel click
+         handler, missing-check branch). */
       /* v347: hovering/focusing a result row warms
          its lookup before the click (low priority,
          deduped by cache/loading inside GetBag). */
@@ -25695,8 +25693,11 @@
         var missChk = e.target.closest ?
           e.target.closest('.cbt-trk-misscheck') : null;
         if (missChk && (e.key === 'Enter' || e.key === ' ')) {
-          /* v438: checkbox is double-click only. */
+          /* v444: Enter/Space toggles like one click;
+             never opens the row detail. */
           e.preventDefault();
+          e.stopPropagation();
+          cbtTrkToggleMissingChecked(missChk.dataset.key);
           return;
         }
         var row = e.target.closest ?
@@ -26444,8 +26445,13 @@
         return;
       }
       if (act === 'missing-check') {
-        /* v438: single click does nothing; only
-           double-click toggles checked. */
+        /* v444: one click toggles check/undo. The
+           checkbox is nested in the row, but closest
+           [data-a] hit the checkbox first, so this
+           never opens detail; row/label clicks still
+           hit missing-detail/missing-task below. */
+        e.stopPropagation();
+        cbtTrkToggleMissingChecked(a.dataset.key);
         return;
       }
       if (act === 'missing-detail') {
@@ -27491,7 +27497,6 @@
         openMissingTaskRow: cbtTrkOpenMissingTaskRow,
         toggleMissingChecked: cbtTrkToggleMissingChecked,
         missingResolvedTotal: cbtTrkMissingResolvedTotal,
-        onPanelDblClick: cbtTrkOnPanelDblClick,
         showMissingHour: cbtTrkShowMissingHour,
         showPackageTab: cbtTrkShowPackageTab,
         showAssocTab: cbtTrkShowAssocTab,
